@@ -16,6 +16,7 @@ struct PreviewApp: App {
             case "review": Review(plan: false)
             case "plan": Review(plan: true)
             case "record": Record()
+            case "scan": RoomBar()
             default: RootView()
             }
         }
@@ -54,6 +55,25 @@ struct Record: View {
         }
     }
 }
+struct RoomBar: View {
+    var map: PhotoMap {
+        var m = PhotoMap()
+        let p: [SIMD2<Float>] = [[0, 0], [5, 0], [5, 3.6], [0, 3.6], [0, 0]]
+        for i in 0..<4 { for j in 0..<10 {
+            let a = p[i] + (p[i + 1] - p[i]) * Float(j) / 10, b = p[i] + (p[i + 1] - p[i]) * Float(j + 1) / 10
+            m.strips.append(.init(a: a, b: b, seen: i < 2 || (i == 2 && j < 4)))
+        } }
+        m.share = 0.6; m.count = 27; m.eye = [2.2, 1.6]; m.look = simd_normalize([1, -0.6])
+        m.advice = PhotoMap.advise([1, 3.6], m.eye, m.look, 0.6, 4)
+        return m
+    }
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [.gray, .brown], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack { HStack(alignment: .top) { CloseButton {}; Spacer(); MiniMap(map: map) }; Spacer(); RoomScanBar(map: map, flash: nil, snap: { _ in }, finish: {}) }.padding()
+        }
+    }
+}
 struct Review: View {
     let plan: Bool
     @State var pieces: [RoomPiece] = {
@@ -62,6 +82,6 @@ struct Review: View {
             RoomPiece(name: $0.0, mesh: m, center: .zero, axis: [1, 0, 0], size: $0.1, known: true, hasShape: true) }
     }()
     var body: some View {
-        RoomReview(scene: RoomScene.make(panels: [], pieces: [pieces[0]]), plan: demoPlan().image(), pieces: $pieces, saving: false, changed: {}, save: {}, close: {}, showPlan: plan)
+        RoomReview(scene: RoomScene.make(panels: [], pieces: [pieces[0]]), plan: demoPlan().image(), pieces: $pieces, saving: false, changed: {}, save: {}, close: {}, object: .constant("Садова 5"), name: .constant("Вітальня"), note: "Фото: 46, стін на фото 92%", showPlan: plan)
     }
 }

@@ -2,17 +2,24 @@ import SwiftUI
 import RoomPlan
 import SceneKit
 import ARKit
+import ImageIO
 import simd
 
 final class RoomScanController: UIViewController, RoomCaptureViewDelegate, RoomCaptureSessionDelegate {
     var onResult: ((Result<CapturedRoom, Error>) -> Void)?
     private(set) var anchors: [ARMeshAnchor] = []
-    private(set) var frames: [Keyframe] = []
+    private(set) var photos: [RoomPhoto] = []
+    var onMap: ((PhotoMap) -> Void)?
+    var onSnap: ((String) -> Void)?
+    static let limit = 140
+    private var walls: [PhotoMap.Wall] = []
+    private var picker = PhotoPicker()
+    private var ticks = 0
+    private var writing = 0
+    private let shots = (try? ScanStore.tempFolder("foto")) ?? FileManager.default.temporaryDirectory
     private let arSession = ARSession()
     private var roomView: RoomCaptureView!
     private var timer: Timer?
-    private var lastPose: simd_float4x4?
-    private var encoding = false
     private let queue = DispatchQueue(label: "ua.skan3d.frames", qos: .utility)
     private let context = CIContext()
 
@@ -28,7 +35,7 @@ final class RoomScanController: UIViewController, RoomCaptureViewDelegate, RoomC
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         roomView.captureSession.run(configuration: RoomCaptureSession.Configuration())
-        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.collect() }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.collect() }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -48,40 +55,92 @@ final class RoomScanController: UIViewController, RoomCaptureViewDelegate, RoomC
         DispatchQueue.main.async {
             let c = (self.arSession.configuration as? ARWorldTrackingConfiguration) ?? ARWorldTrackingConfiguration()
             c.sceneReconstruction = .mesh
+            if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { c.frameSemantics.insert(.sceneDepth) }
             self.arSession.run(c)
         }
     }
 
-    /// Збирає сітку й кадри з різних ракурсів.
+    /// Живий план від RoomPlan: за ним видно, які стіни ще без фото.
+    func captureSession(_ session: RoomCaptureSession, didUpdate room: CapturedRoom) {
+        let w = Self.walls(room)
+        DispatchQueue.main.async { self.walls = w }
+    }
+
+    static func walls(_ room: CapturedRoom) -> [PhotoMap.Wall] {
+        room.walls.map { .init(transform: $0.transform, width: $0.dimensions.x, height: $0.dimensions.y) }
+    }
+
+    /// Збирає сітку й різкі фото з різних ракурсів.
     private func collect() {
         guard let f = arSession.currentFrame else { return }
-        let found = f.anchors.compactMap { $0 as? ARMeshAnchor }
-        if !found.isEmpty { anchors = found }
-
-        let pose = f.camera.transform
-        if let last = lastPose {
-            let d = simd_distance(pose.columns.3, last.columns.3)
-            let turn = simd_dot(pose.columns.2, last.columns.2)
-            if d < 0.35 && turn > 0.95 { return }
+        ticks += 1
+        if ticks % 5 == 0 {
+            let found = f.anchors.compactMap { $0 as? ARMeshAnchor }
+            if !found.isEmpty { anchors = found }
+            onMap?(PhotoMap(walls: walls, photos: photos, camera: f.camera.transform))
         }
-        guard !encoding, frames.count < 160, case .normal = f.camera.trackingState else { return }
-        encoding = true
-        lastPose = pose
-        let scale: Float = 0.5, image = f.capturedImage
-        var k = f.camera.intrinsics
-        k[0][0] *= scale; k[1][1] *= scale; k[2][0] *= scale; k[2][1] *= scale
-        queue.async {
-            let ci = CIImage(cvPixelBuffer: image).transformed(by: CGAffineTransform(scaleX: CGFloat(scale), y: CGFloat(scale)))
-            let data = self.context.jpegRepresentation(of: ci, colorSpace: CGColorSpaceCreateDeviceRGB())
+        guard case .normal = f.camera.trackingState else { return }
+        let want = picker.want(f.camera.transform, time: f.timestamp, exposure: Float(f.camera.exposureDuration), focal: f.camera.intrinsics[0][0])
+        if want, writing < 3, photos.count < Self.limit { store(f, blur: picker.blur, note: "") }
+    }
+
+    /// Фото важливого місця на вимогу: у найвищій якості, яку дає камера.
+    func snap(_ note: String) {
+        arSession.captureHighResolutionFrame { [weak self] frame, _ in
             DispatchQueue.main.async {
-                self.encoding = false
-                if let data {
-                    self.frames.append(Keyframe(jpeg: data, pose: pose, intrinsics: k,
-                                                width: Float(ci.extent.width), height: Float(ci.extent.height)))
-                }
+                guard let self, let f = frame ?? self.arSession.currentFrame else { return }
+                self.store(f, blur: 0, note: note)
             }
         }
     }
+
+    private func store(_ f: ARFrame, blur: Float, note: String) {
+        writing += 1
+        let image = f.capturedImage, k = f.camera.intrinsics, pose = f.camera.transform
+        let map = f.sceneDepth?.depthMap ?? arSession.currentFrame?.sceneDepth?.depthMap
+        let url = shots.appendingPathComponent(UUID().uuidString + ".jpg")
+        queue.async {
+            // Пікселі лишаються як у камері, а позначка орієнтації повертає фото для перегляду.
+            let ci = CIImage(cvPixelBuffer: image).settingProperties([kCGImagePropertyOrientation as String: 6])
+            let quality = [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.82]
+            var photo: RoomPhoto?
+            if let data = self.context.jpegRepresentation(of: ci, colorSpace: CGColorSpaceCreateDeviceRGB(), options: quality),
+               (try? data.write(to: url)) != nil {
+                var p = RoomPhoto(url: url, pose: pose, k: SIMD4<Float>(k[0][0], k[1][1], k[2][0], k[2][1]),
+                                  size: SIMD2<Float>(Float(ci.extent.width), Float(ci.extent.height)), blur: blur, note: note)
+                if let map {
+                    let (d, w, h) = LaptopScanModel.depth(map)
+                    p.depth = d; p.depthWidth = w; p.depthHeight = h
+                    let z = Float(d[h / 2 * w + w / 2]) / 1000
+                    if !note.isEmpty, z > 0.1 {
+                        let q = pose * SIMD4<Float>(0, 0, -z, 1)
+                        p.at = SIMD3<Float>(q.x, q.y, q.z)
+                    }
+                }
+                photo = p
+            }
+            DispatchQueue.main.async {
+                self.writing -= 1
+                if let photo { self.photos.append(photo) }
+                if !note.isEmpty { self.onSnap?(photo == nil ? "Фото не збереглося, спробуй ще раз" : "\(note): фото збережено") }
+            }
+        }
+    }
+
+    /// Кадри для розпізнавання речей беруться з тих самих фото.
+    var frames: [Keyframe] {
+        photos.compactMap { p in
+            guard let d = try? Data(contentsOf: p.url, options: .mappedIfSafe) else { return nil }
+            return Keyframe(jpeg: d, pose: p.pose, intrinsics: simd_float3x3([p.k.x, 0, 0], [0, p.k.y, 0], [p.k.z, p.k.w, 1]), width: p.size.x, height: p.size.y)
+        }
+    }
+
+    /// Виконує дію, щойно останнє фото записано на диск.
+    func settled(_ done: @escaping () -> Void) {
+        queue.async { DispatchQueue.main.async(execute: done) }
+    }
+
+    func cleanup() { try? FileManager.default.removeItem(at: shots) }
 
     func captureView(shouldPresent roomDataForProcessing: CapturedRoomData, error: Error?) -> Bool { true }
 
@@ -101,15 +160,24 @@ final class RoomScanModel: ObservableObject {
     @Published var error: String?
     @Published var saved: String?
     @Published var saving = false
+    @Published var map = PhotoMap()
+    @Published var flash: String?
+    @Published var name = ""
+    @Published var object = UserDefaults.standard.string(forKey: "object") ?? ""
     let controller = RoomScanController()
     private var panels: [RoomScene.Panel] = []
 
     init() {
+        controller.onMap = { [weak self] in self?.map = $0 }
+        controller.onSnap = { [weak self] text in
+            self?.flash = text
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { if self?.flash == text { self?.flash = nil } }
+        }
         controller.onResult = { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, self.finishing, self.room == nil else { return }
                 switch result {
-                case .success(let room): self.analyze(room)
+                case .success(let room): self.controller.settled { self.analyze(room) }
                 case .failure(let e): self.error = e.localizedDescription
                 }
             }
@@ -160,6 +228,21 @@ final class RoomScanModel: ObservableObject {
             } ?? [])
     }
 
+    private static func file(_ room: CapturedRoom, _ pieces: [RoomPiece], object: String, name: String) -> RoomFile {
+        func s(_ l: [CapturedRoom.Surface]) -> [RoomFile.Surface] { l.map { .init(t: RoomFile.flat($0.transform), w: $0.dimensions.x, h: $0.dimensions.y) } }
+        var f = RoomFile()
+        f.object = object.trimmingCharacters(in: .whitespaces)
+        f.name = name.trimmingCharacters(in: .whitespaces)
+        f.created = ISO8601DateFormatter().string(from: Date())
+        f.walls = s(room.walls); f.doors = s(room.doors); f.windows = s(room.windows); f.openings = s(room.openings)
+        f.floorY = room.floors.first?.transform.columns.3.y
+            ?? room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
+        f.things = pieces.map { p in
+            .init(name: p.name, center: [p.center.x, p.center.y, p.center.z], axis: [p.axis.x, p.axis.y, p.axis.z], size: [p.size.x, p.size.y, p.size.z])
+        }
+        return f
+    }
+
     private static func panels(_ room: CapturedRoom) -> [RoomScene.Panel] {
         func make(_ name: String, _ list: [CapturedRoom.Surface], _ color: UIColor, _ t: CGFloat) -> [RoomScene.Panel] {
             list.map { .init(name: name, transform: $0.transform, width: $0.dimensions.x, height: $0.dimensions.y, color: color, thickness: t) }
@@ -173,6 +256,8 @@ final class RoomScanModel: ObservableObject {
     func save() {
         guard let room, !saving else { return }
         saving = true
+        UserDefaults.standard.set(object, forKey: "object")
+        let file = Self.file(room, pieces, object: object, name: name), walls = RoomScanController.walls(room), shots = controller.photos
         let pieces = pieces, panels = panels
         Task {
             do {
@@ -188,8 +273,10 @@ final class RoomScanModel: ObservableObject {
                     try plan.dxf().write(to: folder.appendingPathComponent("plan.dxf"), atomically: true, encoding: .utf8)
                     try RoomReport.text(room, pieces: pieces)
                         .write(to: folder.appendingPathComponent("rozmiry.txt"), atomically: true, encoding: .utf8)
+                    try file.write(to: folder, photos: PhotoMap.choose(shots, walls: walls))
                 }.value
-                saved = "Збережено 3D-кімнату, план у PDF і DXF та розміри."
+                controller.cleanup()
+                saved = "Збережено кімнату, план, розміри й фото стін. " + (WebServer.shared.paired ? "На ноутбук усе піде саме, коли він буде поруч." : "З'єднай телефон із ноутбуком, щоб відкрити кімнату там.")
             } catch {
                 self.error = error.localizedDescription
             }
@@ -313,7 +400,9 @@ struct RoomScanView: View {
 
     private var review: some View {
         RoomReview(scene: model.scene, plan: model.plan, pieces: $model.pieces, saving: model.saving,
-                   changed: model.rebuild, save: model.save, close: { dismiss() })
+                   changed: model.rebuild, save: model.save, close: { model.controller.cleanup(); dismiss() },
+                   object: $model.object, name: $model.name,
+                   note: "Фото: \(model.map.count), стін на фото \(Int(model.map.share * 100))%")
     }
 
     var body: some View {
@@ -327,13 +416,17 @@ struct RoomScanView: View {
             } else {
                 RoomContainer(controller: model.controller).ignoresSafeArea()
                 VStack {
-                    HStack { CloseButton { dismiss() }; Spacer() }
+                    HStack(alignment: .top) {
+                        CloseButton { model.controller.cleanup(); dismiss() }
+                        Spacer()
+                        if !model.finishing { MiniMap(map: model.map) }
+                    }
                     Spacer()
                     if model.finishing {
                         ProgressView(model.progress > 0 ? "Впізнаю предмети: \(Int(model.progress * 100))%" : "Обробляю…")
                             .padding().background(.ultraThinMaterial, in: Capsule())
                     } else {
-                        Button("Завершити") { model.finish() }.buttonStyle(TapeButton())
+                        RoomScanBar(map: model.map, flash: model.flash, snap: model.controller.snap, finish: model.finish)
                     }
                 }
                 .padding()

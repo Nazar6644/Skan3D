@@ -3,6 +3,7 @@ import QuickLook
 import SceneKit
 import SceneKit.ModelIO
 import ModelIO
+import ImageIO
 
 extension Scan {
     /// «Предмет 2026-12-31 12-00-00» → «Предмет».
@@ -120,6 +121,23 @@ struct ScanCard: View {
     }
 }
 
+struct PhotoThumb: View {
+    let url: URL
+    @State private var image: UIImage?
+    var body: some View {
+        ZStack { Ink.line; if let image { Image(uiImage: image).resizable().scaledToFill() } }
+            .frame(width: 90, height: 120).clipShape(RoundedRectangle(cornerRadius: 6))
+            .task {
+                let u = url
+                image = await Task.detached(priority: .utility) { () -> UIImage? in
+                    let o = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360] as [CFString: Any]
+                    guard let s = CGImageSourceCreateWithURL(u as CFURL, nil), let c = CGImageSourceCreateThumbnailAtIndex(s, 0, o as CFDictionary) else { return nil }
+                    return UIImage(cgImage: c)
+                }.value
+            }
+    }
+}
+
 struct ScanDetailView: View {
     let scan: Scan
     @State private var preview: URL?
@@ -140,14 +158,24 @@ struct ScanDetailView: View {
                     Image(uiImage: i).resizable().scaledToFit()
                 }
                 VStack(spacing: 0) {
-                    ForEach(scan.files, id: \.path) { file in
+                    let shots = scan.files.filter { $0.lastPathComponent.hasPrefix("foto-") }
+                    if !shots.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Фото: \(shots.count)").foregroundStyle(Ink.ink).padding(.horizontal, 20)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 8) { ForEach(shots, id: \.path) { u in Button { preview = u } label: { PhotoThumb(url: u) } } }.padding(.horizontal, 20)
+                            }.frame(height: 120)
+                        }.padding(.vertical, 14)
+                        Divider().padding(.leading, 20)
+                    }
+                    ForEach(scan.files.filter { !$0.lastPathComponent.hasPrefix("foto-") }, id: \.path) { file in
                         HStack(spacing: 12) {
                             Button { preview = file } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(Self.purpose(file)).foregroundStyle(Ink.ink)
                                     Text(file.lastPathComponent + ", " + Self.size(file)).font(.subheadline).foregroundStyle(Ink.soft)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
-                            }.disabled(["zip", "s3d", "dxf"].contains(file.pathExtension))
+                            }.disabled(["zip", "s3d", "dxf", "bin", "json"].contains(file.pathExtension))
                             ShareLink(item: file) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }
                                 .accessibilityLabel("Поділитися")
                         }
@@ -172,6 +200,8 @@ struct ScanDetailView: View {
         case "room.usdz": return "Кімната, спрощена"
         case "plan.pdf": return "План для друку"
         case "plan.dxf": return "План для FreeCAD і AutoCAD"
+        case "kimnata.json": return "Кімната для програми Windows"
+        case "glybyna.bin": return "Глибина до фото"
         case "rozmiry.txt": return "Розміри текстом"
         case "foto.png": return "Фото з розмірами"
         default: break

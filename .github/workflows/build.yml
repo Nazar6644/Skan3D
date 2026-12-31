@@ -18,6 +18,10 @@ jobs:
         run: |
           swiftc -O -o /tmp/room Sources/RoomDetail.swift Sources/RoomScene.swift Sources/RoomVision.swift Sources/STL.swift Tests/room/main.swift
           /tmp/room
+      - name: Test room photos
+        run: |
+          swiftc -O -o /tmp/photos Sources/RoomPhotos.swift Tests/photos/main.swift
+          /tmp/photos
       - name: Test recording format
         run: |
           swiftc -o /tmp/frames Sources/FrameFile.swift Tests/frames/main.swift
@@ -69,7 +73,7 @@ jobs:
           D=$(xcrun simctl list devices available | grep -m1 -E "iPhone [0-9]+ Pro \(" | grep -oE "[0-9A-F-]{36}")
           xcrun simctl boot $D; xcrun simctl bootstatus $D -b
           xcrun simctl install $D pre/Build/Products/Debug-iphonesimulator/Preview.app
-          for s in home library laptop guide detail review plan record; do
+          for s in home library laptop guide detail review plan record scan; do
             [ $s = guide ] && xcrun simctl ui $D appearance dark || xcrun simctl ui $D appearance light
             xcrun simctl launch --terminate-running-process $D ua.skan3d.preview -screen $s; sleep 7
             xcrun simctl io $D screenshot /tmp/$s.png; sips -Z 1100 -s format jpeg -s formatOptions 70 /tmp/$s.png --out /tmp/$s.jpg >/dev/null

@@ -10,7 +10,11 @@ struct RoomReview: View {
     let changed: () -> Void
     let save: () -> Void
     let close: () -> Void
+    @Binding var object: String
+    @Binding var name: String
+    let note: String
     @State var showPlan = false
+    @FocusState private var typing: Bool
 
     var body: some View {
         NavigationStack {
@@ -27,8 +31,12 @@ struct RoomReview: View {
                             SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
                         }
                     }
-                }.frame(height: 300)
+                }.frame(height: typing ? 0 : 250).clipped()
                 List {
+                    Section(note) {
+                        TextField("Об'єкт, наприклад Садова 5", text: $object).focused($typing).listRowBackground(Ink.sheet)
+                        TextField("Кімната, наприклад Кухня", text: $name).focused($typing).listRowBackground(Ink.sheet)
+                    }
                     Section("Знайдено предметів: \(pieces.count)") {
                         ForEach($pieces) { $piece in
                             HStack(spacing: 12) {

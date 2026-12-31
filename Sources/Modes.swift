@@ -24,7 +24,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .object: return "Кухоль, іграшка, ваза. Обходиш навколо"
         case .laptop: return "Крісло, стіл. Детально, модель складе ноутбук"
         case .mesh: return "Авто, меблі, двір. Швидко, груба форма"
-        case .room: return "Стіни, вікна, меблі та план із розмірами"
+        case .room: return "Стіни з фото, вікна, меблі та план із розмірами"
         case .photos: return "Серія фото в архіві для Meshroom чи RealityScan"
         case .measureRoom: return "Стіни, вікна, площа"
         case .measureObject: return "До міліметрів"
@@ -67,8 +67,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
             ("tortoise", "Рухайся повільно: так форма точніша."),
             ("scissors", "Зайве довкола потім обріжеш у Blender.")]
         case .room: return [
-            ("figure.walk", "Обійди кімнату вздовж стін, тримаючи телефон рівно."),
-            ("chair", "Потім підійди до кожної речі на 1–2 м і зніми її з кількох боків."),
+            ("figure.walk", "Іди колом за крок-два від стін і тримай телефон на протилежну стіну. Фото зробляться самі."),
+            ("map", "Жовте на мініплані ще без фото: наведи туди камеру. Щит чи стояк зніми кнопкою «Фото місця»."),
             ("curtains.closed", "Дзеркала завісь: крізь них сканер бачить зайву кімнату.")]
         case .photos: return [
             ("photo.stack", "Обходь предмет: сусідні фото мають перекриватися на дві третини."),

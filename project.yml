@@ -45,6 +45,8 @@ targets:
       - Sources/RoomReview.swift
       - Sources/RoomDetail.swift
       - Sources/RoomScene.swift
+      - Sources/RoomPhotos.swift
+      - Sources/MiniMap.swift
       - Sources/Plan2D.swift
       - Sources/STL.swift
     settings:

@@ -83,7 +83,7 @@ final class LaptopScanModel: NSObject, ObservableObject, ARSessionDelegate {
         }
     }
 
-    nonisolated private static func depth(_ b: CVPixelBuffer) -> ([UInt16], Int, Int) {
+    nonisolated static func depth(_ b: CVPixelBuffer) -> ([UInt16], Int, Int) {
         CVPixelBufferLockBaseAddress(b, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
         let w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b), row = CVPixelBufferGetBytesPerRow(b)
