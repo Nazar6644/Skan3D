@@ -14,6 +14,10 @@ jobs:
         run: |
           swiftc -O -o /tmp/measure Sources/ObjectMeasure.swift Tests/measure/main.swift
           /tmp/measure
+      - name: Test room objects
+        run: |
+          swiftc -O -o /tmp/room Sources/RoomDetail.swift Sources/RoomScene.swift Sources/RoomVision.swift Sources/STL.swift Tests/room/main.swift
+          /tmp/room
       - name: Generate Xcode project
         run: |
           brew install xcodegen
