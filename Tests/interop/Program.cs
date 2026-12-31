@@ -18,7 +18,7 @@ Need((await c.Sync(_ => { })).Any(g => g.File == "model.stl" && g.Size == 300000
     var again = new Client(Path.Combine(args[2], "state.txt")) { Address = args[0], Key = c.Key, Folder = c.Folder };
     try { await again.Sync(_ => { if (++calls == 1) throw new DiskError("обрив"); }); } catch (DiskError) { }
     long left = part.GetFiles().Select(f => f.Length).DefaultIfEmpty(0).Max();
-    Need((await again.Sync(_ => { })).Any(g => g.File == "model.stl" && g.Size == 3000000), $"interop: продовження з {left} байтів");
+    Need(left > 0 && (await again.Sync(_ => { })).Any(g => g.File == "model.stl" && g.Size == 3000000), $"interop: продовження з {left} байтів");
 }
 var up = Path.Combine(args[2], "up.stl");
 File.WriteAllBytes(up, Tunnel.Random(1500000));

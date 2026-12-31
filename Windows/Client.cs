@@ -191,7 +191,7 @@ namespace Skan3D
                     int n = (int)Math.Min(left, part.Length);
                     await to.WriteAsync(part, 0, n);
                     left -= n;
-                    report?.Invoke(Size - left);
+                    if (n > 0) report?.Invoke(Size - left);
                     if (left == 0) return;
                     part = await T.Receive();
                 }
