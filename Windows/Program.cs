@@ -25,11 +25,15 @@ namespace Skan3D
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length == 2 && args[0] == "--selftest") { Test(args[1]); return; }
             if (args.Length == 2 && args[0] == "--shot") {
-                // Перевірка працює без головного циклу, тому контекст вікна ставимо самі.
-                WindowsFormsSynchronizationContext.AutoInstall = false;
-                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
-                try { MainForm.Shots(args[1]); } catch (Exception e) { File.WriteAllText(args[1] + ".txt", "SHOT FAILED " + e); Environment.Exit(1); }
+                try
+                {
+                    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+                    // Перевірка працює без головного циклу, тому контекст вікна ставимо самі.
+                    WindowsFormsSynchronizationContext.AutoInstall = false;
+                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                    MainForm.Shots(args[1]);
+                }
+                catch (Exception e) { File.WriteAllText(args[1] + ".txt", "SHOT FAILED " + e); Environment.Exit(1); }
                 return;
             }
             using (var one = new Mutex(true, "Skan3D-Windows", out bool first))
