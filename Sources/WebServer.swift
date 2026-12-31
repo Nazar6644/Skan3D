@@ -18,6 +18,7 @@ final class WebServer: ObservableObject {
     @Published var byCable = false
 
     private var listener: NWListener?
+    private var sharing = false
     private let queue = DispatchQueue(label: "ua.skan3d.web")
     private let store: KeyStore
     // Стан нижче змінюється лише в queue.
@@ -34,6 +35,7 @@ final class WebServer: ObservableObject {
     }
 
     func openSharing(code: String = Crypt.newCode()) {
+        sharing = true
         self.code = code
         queue.async {
             self.salt = Crypt.random(16)
@@ -43,6 +45,7 @@ final class WebServer: ObservableObject {
     }
 
     func closeSharing() {
+        sharing = false
         queue.async { self.pending = nil }
         setBrowser(false)
         if !paired { stop() }
@@ -126,7 +129,10 @@ final class WebServer: ObservableObject {
                 guard let first else { link.cancel(); return }
                 if isPending, self.pending == key {
                     self.pending = nil
+                    self.salt = Crypt.random(16)
                     self.keys.append(key)
+                    // Використаний код більше не діє: показуємо новий.
+                    DispatchQueue.main.async { if self.sharing { self.openSharing() } }
                     self.store.save(self.keys)
                 }
                 DispatchQueue.main.async { self.paired = true; self.lastSeen = Date(); self.byCable = cable }
