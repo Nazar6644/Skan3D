@@ -6,8 +6,15 @@ import AVFoundation
 
 @main
 struct Skan3DApp: App {
+    @Environment(\.scenePhase) private var phase
+
     var body: some SwiftUI.Scene {
         WindowGroup { HomeView().tint(.teal) }
+            .onChange(of: phase) { _, now in
+                // iOS зупиняє мережу у фоні, тому після повернення вмикаємо зв'язок знову.
+                if now == .background { WebServer.shared.stop() }
+                if now == .active, WebServer.shared.paired { WebServer.shared.start() }
+            }
     }
 }
 
@@ -106,9 +113,9 @@ struct HomeView: View {
             }
             .navigationTitle("Скан 3D")
             .onAppear(perform: reload)
+            .onReceive(NotificationCenter.default.publisher(for: .scansChanged)) { _ in reload() }
             .toolbar {
                 Button { transferring = true } label: { Label("На комп'ютер", systemImage: "laptopcomputer.and.arrow.down") }
-                    .disabled(scans.isEmpty)
             }
             .sheet(isPresented: $transferring) { TransferView() }
         }

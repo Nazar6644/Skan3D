@@ -12,8 +12,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Скан 3D
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "6"
         NSCameraUsageDescription: Камера потрібна, щоб сканувати предмети й приміщення.
         NSLocalNetworkUsageDescription: Потрібно, щоб передавати скани на комп'ютер по Wi-Fi.
         UIFileSharingEnabled: true

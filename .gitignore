@@ -2,3 +2,6 @@ build/
 Generated/
 *.xcodeproj
 *.ipa
+out/
+Windows/bin/
+Windows/obj/

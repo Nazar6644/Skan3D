@@ -43,3 +43,27 @@ jobs:
           name: Skan3D
           path: Skan3D.ipa
           if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build program
+        run: dotnet build Windows/Skan3D.csproj -c Release -o out
+      - name: Test sync and window
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = "1"
+          Start-Process python -ArgumentList "Windows/test_server.py" -NoNewWindow
+          Start-Sleep 3
+          Start-Process out/Skan3D.exe -ArgumentList "--selftest","http://127.0.0.1:8080","111222","$pwd\test-out" -Wait
+          Get-Content test-out/result.txt -Encoding UTF8
+          if (-not (Select-String -Path test-out/result.txt -Pattern "PC TEST OK")) { exit 1 }
+          Start-Process out/Skan3D.exe -ArgumentList "--shot","$pwd\shot.png" -Wait
+          "SHOT " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\shot.png"))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skan3D-Windows
+          path: out/Skan3D.exe
+          if-no-files-found: error
