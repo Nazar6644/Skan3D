@@ -18,6 +18,11 @@ jobs:
         run: |
           swiftc -O -o /tmp/room Sources/RoomDetail.swift Sources/RoomScene.swift Sources/RoomVision.swift Sources/STL.swift Tests/room/main.swift
           /tmp/room
+      - name: Test recording format
+        run: |
+          swiftc -o /tmp/frames Sources/FrameFile.swift Tests/frames/main.swift
+          /tmp/frames
+          python3 Tests/frames/check.py
       - name: Generate Xcode project
         run: |
           brew install xcodegen

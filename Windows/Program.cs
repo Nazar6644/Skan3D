@@ -68,6 +68,9 @@ namespace Skan3D
                     c.Token = "x";
                     try { await c.Sync(_ => { }); Need(false, "чужий ключ"); } catch (NotPaired) { Need(true, "чужий ключ відхилено"); }
                 }).GetAwaiter().GetResult();
+                var fused = Fusion.SelfTest(dir);
+                log.AppendLine(fused);
+                if (!fused.StartsWith("ok")) throw new Exception("fusion");
                 log.AppendLine("PC TEST OK");
             }
             catch (Exception e) { log.AppendLine("PC TEST FAILED " + e); }
@@ -86,7 +89,8 @@ namespace Skan3D
         readonly ListView list = new ListView();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Client client;
-        bool quitting, told;
+        bool quitting, told, working;
+        readonly System.Collections.Generic.HashSet<string> failed = new System.Collections.Generic.HashSet<string>();
 
         public MainForm(bool demo)
         {
@@ -191,6 +195,7 @@ namespace Skan3D
                 Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true);
                 code.Text = "111222";
                 AddRow(new Received { Scan = "Приміщення 2026-12-31 11-55-02", File = "room-full.obj", Path = "", Size = 4300000 });
+                list.Items.Insert(0, new ListViewItem(new[] { "Для ноутбука 2026-12-31 12-20-11", "Складаю модель…", "45%", "" }));
                 AddRow(new Received { Scan = "Дрібний предмет 2026-12-31 12-01-40", File = "model.stl", Path = "", Size = 1900000 });
                 return;
             }
@@ -264,6 +269,46 @@ namespace Skan3D
             pair.Enabled = true;
         }
 
+        /// Шукає записи, для яких ще немає моделі, і складає їх у фоні одну за одною.
+        async void Build()
+        {
+            if (working || !Directory.Exists(client.Folder)) return;
+            working = true;
+            try
+            {
+                while (true)
+                {
+                    var next = Directory.GetDirectories(client.Folder).SelectMany(d => Directory.GetFiles(d, "*.s3d"))
+                        .FirstOrDefault(f => !failed.Contains(f) && !File.Exists(Path.Combine(Path.GetDirectoryName(f), "model.ply")));
+                    if (next == null) break;
+                    var scan = Path.GetFileName(Path.GetDirectoryName(next));
+                    var row = new ListViewItem(new[] { scan, "Складаю модель…", "0%", "" }) { Tag = next };
+                    list.Items.Insert(0, row);
+                    var report = new Progress<int>(p => { if (row.SubItems[1].Text.StartsWith("Складаю")) row.SubItems[2].Text = p + "%"; });
+                    try
+                    {
+                        await Task.Run(() => Fusion.Process(next, ((IProgress<int>)report).Report));
+                        var ply = new FileInfo(Path.Combine(Path.GetDirectoryName(next), "model.ply"));
+                        row.Tag = ply.FullName;
+                        row.SubItems[1].Text = "model.ply, model.stl";
+                        row.SubItems[2].Text = $"{ply.Length / 1048576.0:0.0} МБ";
+                        row.SubItems[3].Text = DateTime.Now.ToString("HH:mm");
+                        tray.ShowBalloonTip(4000, "Модель готова", scan, ToolTipIcon.Info);
+                    }
+                    catch (Exception e)
+                    {
+                        failed.Add(next);
+                        row.SubItems[1].Text = "Не склалося: " + (e is OutOfMemoryException ? "замало пам'яті, скануй меншими частинами" : e.Message);
+                        row.SubItems[2].Text = "";
+                    }
+                    GC.Collect();
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            finally { working = false; }
+        }
+
         async Task Send(string[] files)
         {
             if (client.Token == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "Скан 3D"); return; }
@@ -280,6 +325,7 @@ namespace Skan3D
             bool online = false;
             while (!IsDisposed)
             {
+                Build();
                 try
                 {
                     if (!online)

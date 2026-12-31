@@ -13,7 +13,7 @@ struct ScanDetailView: View {
             HStack {
                 if file.pathExtension == "stl" {
                     NavigationLink { STLView(url: file) } label: { label(file) }
-                } else if file.pathExtension == "zip" {
+                } else if ["zip", "s3d"].contains(file.pathExtension) {
                     label(file)
                 } else {
                     Button { preview = file } label: { label(file) }

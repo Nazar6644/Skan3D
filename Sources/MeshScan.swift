@@ -63,7 +63,7 @@ final class MeshScanModel: ObservableObject {
     }
 }
 
-private struct ARContainer: UIViewRepresentable {
+struct ARContainer: UIViewRepresentable {
     let view: ARView
     func makeUIView(context: Context) -> ARView { view }
     func updateUIView(_ uiView: ARView, context: Context) {}

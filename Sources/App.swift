@@ -19,9 +19,9 @@ struct Skan3DApp: App {
 }
 
 enum ScanMode: String, Identifiable, CaseIterable {
-    case measureRoom, measureObject, object, small, room, mesh, photos
+    case measureRoom, measureObject, object, small, room, mesh, laptop, photos
     static let measuring: [ScanMode] = [.measureRoom, .measureObject]
-    static let scanning: [ScanMode] = [.object, .small, .room, .mesh, .photos]
+    static let scanning: [ScanMode] = [.object, .small, .room, .mesh, .laptop, .photos]
     var id: String { rawValue }
 
     var title: String {
@@ -32,6 +32,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .small: return "Дрібний предмет"
         case .room: return "Приміщення"
         case .mesh: return "Вільний скан"
+        case .laptop: return "Скан для ноутбука"
         case .photos: return "Фото для комп'ютера"
         }
     }
@@ -43,6 +44,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .small: return "Кілька сантиметрів. Знімаєш зблизька, предмет можна крутити."
         case .room: return "Стіни, двері, вікна й речі з їхньою формою. ШІ сам підписує предмети."
         case .mesh: return "Швидка груба форма великих об'єктів: авто, меблі, двір."
+        case .laptop: return "Телефон лише записує, а детальну кольорову модель складає ноутбук."
         case .photos: return "Серія фото, з якої модель рахує комп'ютер. Для будь-якого iPhone."
         }
     }
@@ -54,6 +56,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .small: return "camera.macro"
         case .room: return "house"
         case .mesh: return "viewfinder"
+        case .laptop: return "laptopcomputer"
         case .photos: return "camera"
         }
     }
@@ -64,6 +67,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .measureObject: return ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
         case .small: return PhotogrammetrySession.isSupported
         case .room: return RoomCaptureSession.isSupported
+        case .laptop: return ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
         case .mesh: return ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
         case .photos: return true
         }
@@ -126,6 +130,7 @@ struct HomeView: View {
             case .object: ObjectScanView()
             case .room: RoomScanView()
             case .mesh: MeshScanView()
+            case .laptop: LaptopScanView()
             case .small: PhotoScanView(small: true)
             case .photos: PhotoScanView(small: false)
             }
