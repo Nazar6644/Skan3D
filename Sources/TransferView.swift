@@ -28,9 +28,14 @@ struct TransferView: View {
                 } header: { Text("Програма для Windows") } footer: {
                     Text("Введи код у програмі Skan3D один раз. Обмін шифрується, і скани передаються самі, доки додаток відкритий.")
                 }
-                Section("Як під'єднати без роутера") {
-                    Label("Кабелем: просто під'єднай телефон до ноутбука", systemImage: "cable.connector")
-                    Label("Або ввімкни на iPhone «Режим модема» і під'єднай до нього ноутбук", systemImage: "personalhotspot")
+                Section {
+                    LabeledContent("Адреса телефона", value: server.address.map { $0.replacingOccurrences(of: "http://", with: "").replacingOccurrences(of: ":8080/", with: "") } ?? "Немає Wi-Fi")
+                        .textSelection(.enabled)
+                    Label("Кабелем найнадійніше: під'єднай і розблокуй телефон", systemImage: "cable.connector")
+                    Label("Або та сама мережа Wi-Fi", systemImage: "wifi")
+                    Label("Або «Режим модема» на iPhone, а ноутбук під'єднай до нього", systemImage: "personalhotspot")
+                } header: { Text("Способи з'єднання") } footer: {
+                    Text("Не згортай додаток, доки йде передача. Якщо програма не знаходить телефон, введи в ній цю адресу.")
                 }
                 Section {
                     Toggle("Доступ через браузер", isOn: Binding(get: { server.browserCode != nil }, set: { server.setBrowser($0) }))
@@ -48,11 +53,11 @@ struct TransferView: View {
             .navigationTitle("Ноутбук")
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            Awake.set("link", true)
             server.openSharing()
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            Awake.set("link", false)
             server.closeSharing()
         }
     }

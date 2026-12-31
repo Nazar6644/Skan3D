@@ -96,11 +96,11 @@ struct MeshScanView: View {
             }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            Awake.set("scan", true)
             model.start()
         }
         .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+            Awake.set("scan", false)
             model.stop()
         }
     }

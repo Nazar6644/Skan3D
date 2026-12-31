@@ -176,7 +176,7 @@ struct LaptopScanView: View {
                 .padding()
             }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; model.start() }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; model.stop() }
+        .onAppear { Awake.set("scan", true); model.start() }
+        .onDisappear { Awake.set("scan", false); model.stop() }
     }
 }

@@ -11,6 +11,8 @@ using System.Threading.Tasks;
 namespace Skan3D
 {
     class NotPaired : Exception { }
+    /// Телефон на зв'язку, але файл не записується на диск.
+    class DiskError : Exception { public DiskError(string m) : base(m) { } }
 
     class Received { public string Scan, File, Path; public long Size; }
 
@@ -71,12 +73,10 @@ namespace Skan3D
         }
         public static async Task<bool> IsPhone(string address, int ms = 1500) => await Hello(address, ms) != null;
 
-        /// Спершу кабель, потім остання адреса, потім усі мережі ноутбука, разом із точкою доступу.
-        public static async Task<string> Find(string last)
+        /// Мережі ноутбука, у яких може бути телефон.
+        public static List<System.Net.IPAddress> Networks()
         {
-            if (await IsPhone(Cable)) return Cable;
-            if (!string.IsNullOrEmpty(last) && last != Cable && await IsPhone(last)) return last;
-            var hosts = new HashSet<string>();
+            var o = new List<System.Net.IPAddress>();
             foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
             {
                 if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
@@ -84,19 +84,90 @@ namespace Skan3D
                 {
                     var b = a.Address.GetAddressBytes();
                     // Лише приватні мережі: 10.x, 172.16–31.x, 192.168.x.
-                    if (!(b[0] == 10 || b[0] == 172 && b[1] >= 16 && b[1] < 32 || b[0] == 192 && b[1] == 168)) continue;
-                    for (int i = 1; i < 255; i++) if (i != b[3]) hosts.Add($"{b[0]}.{b[1]}.{b[2]}.{i}:8080");
+                    if (b[0] == 10 || b[0] == 172 && b[1] >= 16 && b[1] < 32 || b[0] == 192 && b[1] == 168) o.Add(a.Address);
                 }
             }
-            using (var gate = new SemaphoreSlim(64))
+            return o;
+        }
+
+        /// Телефон сам оголошує себе в мережі (Bonjour): питаємо, хто тут «Скан 3D».
+        static async Task<List<string>> Announced(List<System.Net.IPAddress> nets, int ms)
+        {
+            var ask = new byte[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }.Concat(new[] { "_skan3d", "_tcp", "local" }.SelectMany(p => new[] { (byte)p.Length }.Concat(Encoding.ASCII.GetBytes(p)))).Concat(new byte[] { 0, 0, 12, 0x80, 1 }).ToArray();
+            var all = await Task.WhenAll(nets.Select(async net =>
             {
-                var found = await Task.WhenAll(hosts.Select(async h =>
+                var found = new List<string>();
+                try
                 {
-                    await gate.WaitAsync();
-                    try { return await IsPhone(h, 600) ? h : null; } finally { gate.Release(); }
-                }));
-                return found.FirstOrDefault(u => u != null);
+                    using (var u = new UdpClient(new System.Net.IPEndPoint(net, 0)))
+                    {
+                        var to = new System.Net.IPEndPoint(System.Net.IPAddress.Parse("224.0.0.251"), 5353);
+                        var end = DateTime.UtcNow.AddMilliseconds(ms);
+                        await u.SendAsync(ask, ask.Length, to);
+                        while (true)
+                        {
+                            int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
+                            if (left <= 0) break;
+                            var get = u.ReceiveAsync();
+                            if (await Task.WhenAny(get, Task.Delay(left)) != get) { _ = get.ContinueWith(x => x.Exception, TaskContinuationOptions.OnlyOnFaulted); break; }
+                            var r = await get;
+                            if (Encoding.ASCII.GetString(r.Buffer).Contains("_skan3d")) { var a = r.RemoteEndPoint.Address + ":8080"; if (!found.Contains(a)) found.Add(a); break; }
+                        }
+                    }
+                }
+                catch (SocketException) { }
+                return found;
+            }));
+            return all.SelectMany(x => x).ToList();
+        }
+
+        /// Перша адреса, що відповіла; решту не чекаємо.
+        static async Task<string> First(IEnumerable<string> list, int ms, int parallel)
+        {
+            var gate = new SemaphoreSlim(parallel);
+            bool stop = false;
+            var run = list.Distinct().Select(async h =>
+            {
+                await gate.WaitAsync();
+                try { return !stop && await IsPhone(h, ms) ? h : null; } finally { gate.Release(); }
+            }).ToList();
+            while (run.Count > 0)
+            {
+                var t = await Task.WhenAny(run);
+                run.Remove(t);
+                if (await t != null) { stop = true; return await t; }
             }
+            return null;
+        }
+
+        /// Кабель, відомі адреси й оголошення телефона одночасно; перебір мережі лише наостанок.
+        public static async Task<string> Find(IEnumerable<string> known)
+        {
+            if (await IsPhone(Cable)) return Cable;
+            var old = known.Where(k => !string.IsNullOrEmpty(k) && k != Cable).ToList();
+            var nets = Networks();
+            var quick = First(old, 2500, 16);
+            var told = Announced(nets, 1500);
+            var hit = await First(await told, 2500, 16) ?? await quick;
+            if (hit != null) return hit;
+            return await First(nets.SelectMany(n => { var b = n.GetAddressBytes(); return Enumerable.Range(1, 254).Where(i => i != b[3]).Select(i => $"{b[0]}.{b[1]}.{b[2]}.{i}:8080"); }), 1200, 96);
+        }
+
+        /// Адреса, яку ввели руками: порт можна не писати.
+        public static string Typed(string s)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(s ?? "", @"(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{2,5}))?");
+            return m.Success ? m.Groups[1].Value + ":" + (m.Groups[2].Success ? m.Groups[2].Value : "8080") : null;
+        }
+
+        /// Чому телефона не видно: конкретно, що зробити.
+        public static async Task<string> Why()
+        {
+            var usb = await Usb.State();
+            if (usb == Usb.Seen) return "Телефон видно через кабель, але додаток «Скан 3D» не відповідає. Розблокуй телефон і відкрий додаток.";
+            var nets = Networks();
+            var cable = usb == Usb.NoService ? "Кабель: служба Apple не працює, відкрий iTunes." : "Кабель: телефон не під'єднано або на ньому не натиснуто «Довіряти».";
+            return cable + "\r\n" + (nets.Count == 0 ? "Wi-Fi: ноутбук не в мережі." : "Wi-Fi: ноутбук у мережі " + string.Join(", ", nets.Select(n => string.Join(".", n.GetAddressBytes().Take(3)) + ".x")) + ". Телефон має бути в тій самій: порівняй із його адресою на вкладці «Ноутбук».");
         }
 
         public async Task Pair(string code)
@@ -109,9 +180,9 @@ namespace Skan3D
 
         class Reply : IDisposable
         {
-            public Tunnel T; public int Status; public long Size; public byte[] Rest;
+            public Tunnel T; public int Status; public long Size, From; public byte[] Rest;
             public void Dispose() => T.Dispose();
-            public async Task Copy(Stream to)
+            public async Task Copy(Stream to, Action<long> report = null)
             {
                 long left = Size;
                 var part = Rest;
@@ -120,6 +191,7 @@ namespace Skan3D
                     int n = (int)Math.Min(left, part.Length);
                     await to.WriteAsync(part, 0, n);
                     left -= n;
+                    report?.Invoke(Size - left);
                     if (left == 0) return;
                     part = await T.Receive();
                 }
@@ -127,7 +199,7 @@ namespace Skan3D
             public async Task<string> Text() { using (var m = new MemoryStream()) { await Copy(m); return Encoding.UTF8.GetString(m.ToArray()); } }
         }
 
-        async Task<Reply> Ask(string method, string path, Stream body = null, long size = 0, byte[] key = null)
+        async Task<Reply> Ask(string method, string path, Stream body = null, long size = 0, byte[] key = null, long from = 0)
         {
             key = key ?? Key ?? throw new NotPaired();
             var t = await Open(Address);
@@ -139,7 +211,7 @@ namespace Skan3D
                 if (Encoding.ASCII.GetString(h, 0, 4) != "S3T1") throw new IOException();
                 if (h[4] != 0) throw new NotPaired();
                 t.Secure(key, nonce, h.Skip(5).ToArray(), false);
-                var head = Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nContent-Length: {size}\r\n\r\n");
+                var head = Encoding.ASCII.GetBytes($"{method} {path} HTTP/1.1\r\nContent-Length: {size}\r\n{(from > 0 ? "X-From: " + from + "\r\n" : "")}\r\n");
                 await t.Send(head, head.Length);
                 if (body != null)
                 {
@@ -159,6 +231,8 @@ namespace Skan3D
                 var lines = Encoding.UTF8.GetString(got.GetRange(0, end).ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.None);
                 var len = lines.First(l => l.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase));
                 var r = new Reply { T = t, Status = int.Parse(lines[0].Split(' ')[1]), Size = long.Parse(len.Substring(15)), Rest = got.Skip(end + 4).ToArray() };
+                var at = lines.FirstOrDefault(l => l.StartsWith("X-From:", StringComparison.OrdinalIgnoreCase));
+                if (at != null) r.From = long.Parse(at.Substring(7));
                 if (r.Status != 200) throw new IOException("Телефон відповів: " + r.Status);
                 return r;
             }
@@ -173,28 +247,73 @@ namespace Skan3D
             return s.Length == 0 ? "_" : s;
         }
 
-        /// Завантажує все, чого ще не було. Видалене на ноутбуці вдруге не качає.
-        public async Task<List<Received>> Sync(Action<string> progress)
+        /// Обрив зв'язку: пробуємо знову, перш ніж вирішити, що телефона немає.
+        static async Task<T> Again<T>(Func<Task<T>> what)
+        {
+            for (int i = 0; ; i++)
+                try { return await what(); }
+                catch (Exception e) when (i < 2 && !(e is NotPaired) && !(e is DiskError)) { await Task.Delay(700 * (i + 1)); }
+        }
+
+        /// OneDrive чи антивірус можуть на мить зайняти файл: це не привід рвати зв'язок.
+        static async Task Disk(Action a)
+        {
+            for (int i = 0; ; i++)
+                try { a(); return; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    if (i >= 12) throw new DiskError(e.Message);
+                    await Task.Delay(400);
+                }
+        }
+
+        /// Недокачане лежить окремо від теки сканів, щоб хмара його не чіпала.
+        string Part(string key, string mark)
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(statePath)), "part");
+            Directory.CreateDirectory(dir);
+            using (var h = System.Security.Cryptography.SHA256.Create()) return Path.Combine(dir, BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(key + "|" + mark)), 0, 12).Replace("-", ""));
+        }
+
+        /// Завантажує все, чого ще не було. Видалене на ноутбуці вдруге не качає. Обірваний файл продовжує.
+        public async Task<List<Received>> Sync(Action<string> progress, Action<Received> ready = null)
         {
             var got = new List<Received>();
-            string text;
-            using (var r = await Ask("GET", "/scans")) text = await r.Text();
-            foreach (var line in text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            var text = await Again(async () => { using (var r = await Ask("GET", "/scans")) return await r.Text(); });
+            var todo = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).Where(p => !(done.TryGetValue(p[0] + "/" + p[1], out var old) && old == p[2] + "|" + p[3])).ToList();
+            long all = todo.Sum(p => long.Parse(p[2])), before = 0;
+            for (int k = 0; k < todo.Count; k++)
             {
-                var p = line.Split('\t');
-                string scan = Uri.UnescapeDataString(p[0]), file = Uri.UnescapeDataString(p[1]), key = p[0] + "/" + p[1], mark = p[2] + "|" + p[3];
-                if (done.TryGetValue(key, out var old) && old == mark) continue;
-                progress($"{scan}: {file}");
-                var dir = Path.Combine(Folder, Safe(scan));
-                Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, Safe(file)), part = path + ".part";
-                using (var r = await Ask("GET", "/file/" + p[0] + "/" + p[1]))
-                using (var to = File.Create(part)) await r.Copy(to);
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(part, path);
+                var p = todo[k];
+                string scan = Uri.UnescapeDataString(p[0]), file = Uri.UnescapeDataString(p[1]), key = p[0] + "/" + p[1], mark = p[2] + "|" + p[3], part = Part(key, mark);
+                long size = long.Parse(p[2]);
+                await Again(async () =>
+                {
+                    long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+                    if (have > size) { File.Delete(part); have = 0; }
+                    using (var r = await Ask("GET", "/file/" + p[0] + "/" + p[1], from: have))
+                    using (var to = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write))
+                    {
+                        // Старий додаток не вміє продовжувати й шле все спочатку.
+                        to.SetLength(r.From); to.Position = r.From;
+                        var last = DateTime.MinValue;
+                        await r.Copy(to, n =>
+                        {
+                            if ((DateTime.UtcNow - last).TotalMilliseconds < 250) return;
+                            last = DateTime.UtcNow;
+                            progress($"Файл {k + 1} з {todo.Count}, {(before + r.From + n) * 100 / Math.Max(1, all)}%. {scan}: {file}");
+                        });
+                    }
+                    return 0;
+                });
+                before += size;
+                var dir = Path.Combine(Folder, Safe(scan)); var path = Path.Combine(dir, Safe(file));
+                await Disk(() => { Directory.CreateDirectory(dir); File.Copy(part, path, true); });
+                try { File.Delete(part); } catch (IOException) { }
                 done[key] = mark;
-                File.WriteAllLines(statePath, done.Select(d => d.Key + "\t" + d.Value));
-                got.Add(new Received { Scan = scan, File = file, Path = path, Size = new FileInfo(path).Length });
+                await Disk(() => File.WriteAllLines(statePath, done.Select(d => d.Key + "\t" + d.Value)));
+                var g = new Received { Scan = scan, File = file, Path = path, Size = new FileInfo(path).Length };
+                got.Add(g); ready?.Invoke(g);
             }
             return got;
         }

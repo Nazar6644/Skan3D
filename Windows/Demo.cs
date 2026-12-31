@@ -186,6 +186,13 @@ namespace Skan3D
             r.Edit(() => { foreach (var w in r.Walls) w.Tape = null; r.Walls[(0 + shift) % 6].Tape = 4.86; r.Walls[(2 + shift) % 6].Tape = 3.26; r.Walls[(4 + shift) % 6].Tape = 1.9; });
             Need(r.Conflict > 0.05, $"суперечливі заміри помічено: {r.Conflict * 100:0} см"); r.Undo();
             File.WriteAllText(Path.Combine(dir, "plan.dxf"), r.Dxf());
+            // Старий вимір: лише plan.dxf і розміри текстом.
+            var old = Path.Combine(dir, "Виміри кімнати 2026-12-31 18-20-06"); Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old, "plan.dxf"), r.Dxf()); File.WriteAllText(Path.Combine(old, "rozmiry.txt"), "Висота: 2.68 м\nУсі стіни 40.0 м²\n\nСтіни\n1. ширина 4.86 м, висота 2.68 м, площа 13.0 м²\n");
+            var o = Room.Load(old); Need(o.Simple && o.Loop == 6 && Math.Abs(o.Area - r.Area) < 0.02 && Math.Abs(o.Height - 2.68) < 1e-6 && o.Walls.Sum(w => w.Holes.Count) == 3 && o.Created.Hour == 18, "старий вимір відкривається як план");
+            var zip = Path.Combine(dir, "a.zip"); if (File.Exists(zip)) File.Delete(zip); System.IO.Compression.ZipFile.CreateFromDirectory(old, zip, System.IO.Compression.CompressionLevel.Fastest, true);
+            var lib = Path.Combine(dir, "Бібліотека"); if (Directory.Exists(lib)) Directory.Delete(lib, true);
+            var one = Library.Import(zip, lib); var two = Library.Import(old, lib); Need(Library.IsRoom(one) && one != two && Library.Scans(lib).Count == 2, "скан додається з архіву й теки");
             // Скан без замкненого контуру теж відкривається.
             var open = Path.Combine(dir, "Незамкнена"); Directory.CreateDirectory(open);
             var js = new JavaScriptSerializer { MaxJsonLength = 100000000 }; var d = js.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(folder, "kimnata.json")));

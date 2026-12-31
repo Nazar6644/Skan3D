@@ -61,7 +61,7 @@ namespace Skan3D
         public void Reload()
         {
             if (Folder == null) return;
-            var all = !Directory.Exists(Folder) ? new List<(string, string, DateTime)>() : Directory.GetDirectories(Folder).Where(d => File.Exists(Path.Combine(d, "kimnata.json"))).Select(d =>
+            var all = !Directory.Exists(Folder) ? new List<(string, string, DateTime)>() : Directory.GetDirectories(Folder).Where(Library.IsRoom).Select(d =>
             {
                 try { var r = Room.Load(d); return (d, (string.IsNullOrEmpty(r.Object) ? "" : r.Object + ": ") + r.Title, r.Created); }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { return (d, Path.GetFileName(d) + " (не читається)", Directory.GetCreationTime(d)); }
@@ -71,6 +71,8 @@ namespace Skan3D
             int at = room == null ? -1 : known.FindIndex(k => k.folder == room.Folder); rooms.SelectedIndex = at; filling = false;
             if (at < 0) { if (known.Count > 0) rooms.SelectedIndex = 0; else { room = null; Bind(); } }
         }
+
+        public void Choose(string folder) { int i = known.FindIndex(k => k.folder == folder); if (i >= 0) rooms.SelectedIndex = i; }
 
         public void Open(string folder)
         {
@@ -226,6 +228,7 @@ namespace Skan3D
                         Change(() => room.TapeHeight = v);
                     });
                     Text("Клацни стіну, щоб виправити її розмір. Подвійне клацання відкриває її фото.");
+                    if (room.Simple) Text("Це вимір без фото, висоту вікон від підлоги в ньому не записано. Щоб мати фото стін, скануй режимом «Приміщення».");
                     if (room.Loop == 0) Text("Стіни не утворили замкнений контур, тому площу не пораховано.", false, Ink.Alert);
                 }
                 if (room.Conflict > 0.01) Text($"Заміри суперечать один одному на {room.Conflict * 100:0} см. Перевір їх ще раз.", false, Ink.Alert);

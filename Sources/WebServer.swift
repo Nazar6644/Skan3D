@@ -17,7 +17,14 @@ final class WebServer: ObservableObject {
     @Published var lastSeen: Date?
     @Published var byCable = false
 
+    /// Файл, який зараз іде на ноутбук, і скільки вже передано.
+    @Published var sending: String?
+    @Published var sentFiles = 0
+
     private var listener: NWListener?
+    private var wanted = false
+    private var bonjour = true
+    private var port: UInt16 = 8080
     private var sharing = false
     private let queue = DispatchQueue(label: "ua.skan3d.web")
     private let store: KeyStore
@@ -62,37 +69,80 @@ final class WebServer: ObservableObject {
         queue.async { self.keys = []; self.store.save([]) }
     }
 
+    /// Після повернення в додаток: зв'язок потрібен і тоді, коли ноутбук ще лише з'єднують.
+    func resume() { if paired || sharing { start(port: port) } }
+
     func start(port: UInt16 = 8080) {
+        self.port = port
+        wanted = true
         guard listener == nil else { address = Self.localIP().map { "http://\($0):\(port)/" }; return }
-        error = nil
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
+            if let tcp = params.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options {
+                tcp.enableKeepalive = true
+                tcp.keepaliveIdle = 10
+                tcp.noDelay = true
+            }
             let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!)
+            // Ноутбук знаходить телефон за цим оголошенням, без перебору адрес.
+            if bonjour { l.service = NWListener.Service(name: nil, type: "_skan3d._tcp") }
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
-            l.stateUpdateHandler = { [weak self] state in
+            l.stateUpdateHandler = { [weak self, weak l] state in
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    // Стара зупинка не має гасити новий сервер.
+                    guard let self, let l, self.listener === l else { return }
                     switch state {
-                    case .ready: self.address = Self.localIP().map { "http://\($0):\(port)/" }
-                    case .failed(let e):
-                        self.error = "Не вдалося запустити передачу: \(e.localizedDescription)"
-                        self.stop()
+                    case .ready:
+                        self.error = nil
+                        self.address = Self.localIP().map { "http://\($0):\(port)/" }
+                    case .failed(let e), .waiting(let e):
+                        self.bonjour = false
+                        self.again(e.localizedDescription)
                     default: break
                     }
                 }
             }
-            l.start(queue: queue)
             listener = l
+            l.start(queue: queue)
         } catch {
-            self.error = error.localizedDescription
+            again(error.localizedDescription)
+        }
+    }
+
+    /// Не вийшло – пробуємо знову, доки зв'язок потрібен.
+    private func again(_ why: String) {
+        listener?.cancel()
+        listener = nil
+        address = nil
+        error = "Зв'язок перезапускається: \(why)"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.wanted, self.listener == nil else { return }
+            self.start(port: self.port)
         }
     }
 
     func stop() {
+        wanted = false
         listener?.cancel()
         listener = nil
         address = nil
+        error = nil
+    }
+
+    private var active = 0
+    private func began(_ name: String) {
+        active += 1
+        DispatchQueue.main.async { self.sending = name }
+    }
+    private func ended(_ whole: Bool) {
+        active -= 1
+        let idle = active == 0
+        DispatchQueue.main.async {
+            if whole { self.sentFiles += 1 }
+            // Між файлами екран лишається ввімкненим.
+            if idle { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.queue.async { if self.active == 0 { DispatchQueue.main.async { self.sending = nil } } } } }
+        }
     }
 
     // MARK: - Вхід
@@ -210,7 +260,7 @@ final class WebServer: ObservableObject {
     private func api(_ c: Link, _ r: Request) {
         if r.path == ["scans"] { return plain(c, "200 OK", list()) }
         if r.path.count == 3, r.path[0] == "file", let file = find(r.path[1], r.path[2]) {
-            return sendFile(c, file, as: r.path[2], deleteAfter: false)
+            return sendFile(c, file, as: r.path[2], deleteAfter: false, from: UInt64(r.headers["x-from"] ?? "") ?? 0)
         }
         if r.path.count == 2, r.path[0] == "upload", r.method == "PUT" { return upload(c, r) }
         plain(c, "404 Not Found", "")
@@ -289,22 +339,26 @@ final class WebServer: ObservableObject {
     }
 
     /// Надсилає частинами, щоб великі скани не займали пам'ять.
-    private func sendFile(_ c: Link, _ url: URL, as name: String, deleteAfter: Bool) {
+    private func sendFile(_ c: Link, _ url: URL, as name: String, deleteAfter: Bool, from: UInt64 = 0) {
         func cleanup() { if deleteAfter { try? FileManager.default.removeItem(at: url) } }
         guard let handle = try? FileHandle(forReadingFrom: url),
-              let size = try? handle.seekToEnd(), (try? handle.seek(toOffset: 0)) != nil else {
+              let size = try? handle.seekToEnd(), (try? handle.seek(toOffset: from <= size ? from : 0)) != nil else {
             cleanup()
             return send(c, "500 Internal Server Error", "Файл не читається.")
         }
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(size)\r\n"
+        // Обірваний файл продовжуємо з того самого місця.
+        let start = from <= size ? from : 0
+        began(name)
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: \(size - start)\r\nX-From: \(start)\r\n"
             + "Content-Disposition: attachment; filename*=UTF-8''\(Self.encode(name))\r\nConnection: close\r\n\r\n"
-        func finish() {
+        func finish(_ whole: Bool = false) {
             try? handle.close()
             cleanup()
+            ended(whole)
         }
         func next() {
             guard let chunk = try? handle.read(upToCount: 262_144), !chunk.isEmpty else {
-                finish()
+                finish(true)
                 c.send(Data(), last: true) { _ in c.cancel() }
                 return
             }

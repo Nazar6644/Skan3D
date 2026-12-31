@@ -63,6 +63,8 @@ namespace Skan3D
         /// Перші Loop стін утворюють замкнений контур.
         public int Loop;
         public bool Square;
+        /// Старий вимір: без фото, висоту вікон від підлоги не записано.
+        public bool Simple;
         public double? TapeHeight;
         public List<Thing> Things = new List<Thing>();
         public List<Photo> Photos = new List<Photo>();
@@ -88,6 +90,7 @@ namespace Skan3D
 
         public static Room Load(string folder)
         {
+            if (!File.Exists(Path.Combine(folder, "kimnata.json"))) return FromDxf(folder);
             var j = Json().Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(folder, "kimnata.json"), Encoding.UTF8));
             if ((string)j["format"] != "skan3d-room") throw new InvalidDataException("Це не файл кімнати");
             if (Convert.ToInt32(j["version"]) > 1) throw new InvalidDataException("Файл із новішої версії додатка: онови програму");
@@ -116,12 +119,55 @@ namespace Skan3D
                 var u = new P2(a[0], a[2]).Unit; var v = new P2(-u.Y, u.X); var o = new P2(m[0], m[2]);
                 r.Things.Add(new Thing { Name = (string)t["name"], Height = s[1], Corners = new[] { o - u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) + v * (s[2] / 2), o - u * (s[0] / 2) + v * (s[2] / 2) } });
             }
+            return r.Finish();
+        }
+
+        Room Finish()
+        {
+            var r = this;
             r.Level();
-            var edits = Path.Combine(folder, "pravky.json");
+            var edits = Path.Combine(Folder, "pravky.json");
             if (File.Exists(edits)) try { r.Restore(File.ReadAllText(edits, Encoding.UTF8)); } catch (Exception) { r.Error = "Файл правок пошкоджено, показую скан без них"; }
             else foreach (var p in r.Photos.Where(p => p.Note != "" && p.At != null)) r.MarkFrom(p);
             r.Solve();
             return r;
+        }
+
+        /// Старі «Виміри кімнати» не мають файлу кімнати, але план і розміри в них є.
+        static Room FromDxf(string folder)
+        {
+            var r = new Room { Folder = folder, Object = "", Name = "", Simple = true, Created = Library.When(folder) };
+            var t = File.ReadAllLines(Path.Combine(folder, "plan.dxf")); var lines = new Dictionary<string, List<(P2 a, P2 b)>>();
+            double N(string s) => double.Parse(s, CultureInfo.InvariantCulture) / 1000;
+            int i = 0;
+            while (i + 1 < t.Length)
+            {
+                if (t[i].Trim() != "0" || t[i + 1].Trim() != "LINE") { i += 2; continue; }
+                var v = new Dictionary<string, string>();
+                for (i += 2; i + 1 < t.Length && t[i].Trim() != "0"; i += 2) v[t[i].Trim()] = t[i + 1].Trim();
+                if (!lines.TryGetValue(v["8"], out var l)) lines[v["8"]] = l = new List<(P2, P2)>();
+                l.Add((new P2(N(v["10"]), -N(v["20"])), new P2(N(v["11"]), -N(v["21"]))));
+            }
+            // Висоти записано поруч текстом, у тому ж порядку.
+            var high = new Dictionary<string, List<double>>(); string part = ""; double all = 2.7; var txt = Path.Combine(folder, "rozmiry.txt");
+            if (File.Exists(txt)) foreach (var s in File.ReadAllLines(txt, Encoding.UTF8))
+                {
+                    var h = System.Text.RegularExpressions.Regex.Match(s, @"висота:? (\d+\.\d+) м", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (s.StartsWith("Висота") && h.Success) all = double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture);
+                    else if (h.Success && s.Length > 0 && char.IsDigit(s[0])) { if (!high.ContainsKey(part)) high[part] = new List<double>(); high[part].Add(double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture)); }
+                    else if (s.Trim() != "") part = s.Trim();
+                }
+            double High(string p, int k, double other) => high.TryGetValue(p, out var l) && k < l.Count ? l[k] : other;
+            if (!lines.TryGetValue("STINY", out var walls)) throw new InvalidDataException("У плані немає стін");
+            r.Build(walls.Select((w, k) => new Raw { A = w.a, B = w.b, H = High("Стіни", k, all) }).Where(w => (w.B - w.A).Length > 0.05).ToList());
+            foreach (var q in new[] { ("DVERI", "doors", "Двері", 2.05), ("VIKNA", "windows", "Вікна", 1.4), ("PROREZY", "openings", "Прорізи", 2.05) })
+                if (lines.TryGetValue(q.Item1, out var l)) for (int k = 0; k + 3 < l.Count; k += 4)
+                    {
+                        double h = High(q.Item3, k / 4, q.Item4);
+                        r.Attach(new Raw { A = (l[k].a + l[k + 1].a) * 0.5, B = (l[k].b + l[k + 1].b) * 0.5, H = h, Bottom = q.Item2 == "windows" ? Math.Max(0, Math.Min(0.9, all - h)) : 0 }, q.Item2);
+                    }
+            if (lines.TryGetValue("MEBLI", out var m)) for (int k = 0; k + 3 < m.Count; k += 4) r.Things.Add(new Thing { Name = "", Corners = new[] { m[k].a, m[k + 1].a, m[k + 2].a, m[k + 3].a } });
+            return r.Finish();
         }
 
         /// Ставить позначку там, куди наводили «Фото місця».

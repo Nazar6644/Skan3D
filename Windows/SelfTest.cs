@@ -17,6 +17,9 @@ namespace Skan3D
         static readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]> {
             { "Предмет 1\tmodel.stl", new byte[2000000] }, { "Предмет 1\trozmiry.txt", new byte[10] }, { "..\\..\\evil\t..\\bad.txt", new byte[5] } };
         static long uploaded;
+        /// Скільки разів обірвати файл посередині: як у житті, коли телефон відійшов.
+        static int breaks;
+        static long resumed;
 
         static async Task Phone(TcpClient c)
         {
@@ -41,9 +44,13 @@ namespace Skan3D
                     long size = long.Parse(head.Split(new[] { "Content-Length: " }, StringSplitOptions.None)[1].Trim());
                     while (uploaded < size) uploaded += (await t.Receive()).Length;
                 }
-                var h = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: " + body.Length + "\r\n\r\n");
+                int from = 0;
+                foreach (var l in head.Split(new[] { "\r\n" }, StringSplitOptions.None)) if (l.StartsWith("X-From: ")) from = int.Parse(l.Substring(8));
+                if (from > 0) resumed += from;
+                body = body.Skip(from).ToArray();
+                var h = Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nX-From: {from}\r\n\r\n");
                 await t.Send(h, h.Length);
-                for (int i = 0; i < body.Length; i += 262144) { var p = body.Skip(i).Take(262144).ToArray(); await t.Send(p, p.Length); }
+                for (int i = 0; i < body.Length; i += 262144) { var p = body.Skip(i).Take(262144).ToArray(); await t.Send(p, p.Length); if (breaks > 0 && i > 500000) { breaks--; await Task.Delay(200); return; } }
             }
         }
 
@@ -89,8 +96,19 @@ namespace Skan3D
             File.WriteAllBytes(up, new byte[700000]);
             await c.Upload(up);
             Need(uploaded == 700000, "надіслано на телефон");
+            // Два обриви посередині файлу й файл, який на мить зайняла інша програма.
+            File.Delete(state); breaks = 2; resumed = 0;
+            var flaky = new Client(state) { Address = address, Key = c.Key, Folder = c.Folder };
+            var busy = Path.Combine(c.Folder, "Предмет 1", "rozmiry.txt");
+            var hold = new FileStream(busy, FileMode.Open, FileAccess.Read, FileShare.None);
+            _ = Task.Delay(1500).ContinueWith(_ => hold.Dispose());
+            Need((await flaky.Sync(_ => { })).Count == 3 && breaks == 0 && resumed > 500000, $"обриви не заважають, продовжено з {resumed / 1024} КБ");
+            Need(new FileInfo(Path.Combine(c.Folder, "Предмет 1", "model.stl")).Length == 2000000, "файл після обривів цілий");
+            Need(Client.Typed(" 192.168.0.15 ") == "192.168.0.15:8080" && Client.Typed("абв") == null, "адреса руками");
+            Need((await Client.Find(new[] { "127.0.0.1:1", address })) == address, "знайдено за відомою адресою");
+            Usb.ServicePort = 1; Need((await Client.Why()).Contains("iTunes"), "пояснює, чому немає кабелю");
             Usb.ServicePort = Listen(Mux);
-            Need(await Client.Find(null) == Client.Cable, "телефон знайдено через кабель");
+            Need(await Client.Find(new string[0]) == Client.Cable, "телефон знайдено через кабель");
             c.Address = Client.Cable;
             File.Delete(state);
             Need((await new Client(state) { Address = Client.Cable, Key = c.Key, Folder = c.Folder }.Sync(_ => { })).Count == 3, "файли через кабель");

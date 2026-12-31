@@ -2,6 +2,7 @@ import SwiftUI
 import RealityKit
 import RoomPlan
 import ARKit
+import UIKit
 
 @main
 struct Skan3DApp: App {
@@ -10,10 +11,24 @@ struct Skan3DApp: App {
     var body: some SwiftUI.Scene {
         WindowGroup { RootView() }
             .onChange(of: phase) { _, now in
-                // iOS зупиняє мережу у фоні, тому після повернення вмикаємо зв'язок знову.
-                if now == .background { WebServer.shared.stop() }
-                if now == .active, WebServer.shared.paired { WebServer.shared.start() }
+                if now == .background { Linger.begin() }
+                if now == .active { Linger.end(); WebServer.shared.resume() }
             }
+    }
+}
+
+/// iOS дає близько пів хвилини після згортання: встигаємо дослати файл, а тоді зупиняємо зв'язок.
+@MainActor enum Linger {
+    private static var task = UIBackgroundTaskIdentifier.invalid
+    static func begin() {
+        guard task == .invalid else { return }
+        task = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { WebServer.shared.stop(); end() } }
+        if task == .invalid { WebServer.shared.stop() }
+    }
+    static func end() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 }
 

@@ -11,6 +11,15 @@ Need(await Client.IsPhone(args[0]), "interop: додаток відповіда�
 try { await c.Pair("0000000000000000"); Need(false, "interop: чужий код"); } catch (NotPaired) { Need(true, "interop: чужий код відхилено"); }
 await c.Pair(args[1]);
 Need((await c.Sync(_ => { })).Any(g => g.File == "model.stl" && g.Size == 3000000), "interop: скан отримано");
+{
+    var part = Directory.CreateDirectory(Path.Combine(args[2], "part"));
+    File.Delete(Path.Combine(args[2], "state.txt"));
+    int calls = 0;
+    var again = new Client(Path.Combine(args[2], "state.txt")) { Address = args[0], Key = c.Key, Folder = c.Folder };
+    try { await again.Sync(_ => { if (++calls == 1) throw new DiskError("обрив"); }); } catch (DiskError) { }
+    long left = part.GetFiles().Select(f => f.Length).DefaultIfEmpty(0).Max();
+    Need((await again.Sync(_ => { })).Any(g => g.File == "model.stl" && g.Size == 3000000), $"interop: продовження з {left} байтів");
+}
 var up = Path.Combine(args[2], "up.stl");
 File.WriteAllBytes(up, Tunnel.Random(1500000));
 await c.Upload(up);

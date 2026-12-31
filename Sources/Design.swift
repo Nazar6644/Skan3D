@@ -79,3 +79,12 @@ struct GraphPaper: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Екран не гасне, доки триває хоч одна справа: скан, передача чи з'єднання.
+@MainActor enum Awake {
+    private static var reasons = Set<String>()
+    static func set(_ why: String, _ on: Bool) {
+        if on { reasons.insert(why) } else { reasons.remove(why) }
+        UIApplication.shared.isIdleTimerDisabled = !reasons.isEmpty
+    }
+}

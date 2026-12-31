@@ -228,21 +228,6 @@ final class RoomScanModel: ObservableObject {
             } ?? [])
     }
 
-    private static func file(_ room: CapturedRoom, _ pieces: [RoomPiece], object: String, name: String) -> RoomFile {
-        func s(_ l: [CapturedRoom.Surface]) -> [RoomFile.Surface] { l.map { .init(t: RoomFile.flat($0.transform), w: $0.dimensions.x, h: $0.dimensions.y) } }
-        var f = RoomFile()
-        f.object = object.trimmingCharacters(in: .whitespaces)
-        f.name = name.trimmingCharacters(in: .whitespaces)
-        f.created = ISO8601DateFormatter().string(from: Date())
-        f.walls = s(room.walls); f.doors = s(room.doors); f.windows = s(room.windows); f.openings = s(room.openings)
-        f.floorY = room.floors.first?.transform.columns.3.y
-            ?? room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }.min() ?? 0
-        f.things = pieces.map { p in
-            .init(name: p.name, center: [p.center.x, p.center.y, p.center.z], axis: [p.axis.x, p.axis.y, p.axis.z], size: [p.size.x, p.size.y, p.size.z])
-        }
-        return f
-    }
-
     private static func panels(_ room: CapturedRoom) -> [RoomScene.Panel] {
         func make(_ name: String, _ list: [CapturedRoom.Surface], _ color: UIColor, _ t: CGFloat) -> [RoomScene.Panel] {
             list.map { .init(name: name, transform: $0.transform, width: $0.dimensions.x, height: $0.dimensions.y, color: color, thickness: t) }
@@ -257,7 +242,7 @@ final class RoomScanModel: ObservableObject {
         guard let room, !saving else { return }
         saving = true
         UserDefaults.standard.set(object, forKey: "object")
-        let file = Self.file(room, pieces, object: object, name: name), walls = RoomScanController.walls(room), shots = controller.photos
+        let file = RoomFile(room, pieces, object: object, name: name), walls = RoomScanController.walls(room), shots = controller.photos
         let pieces = pieces, panels = panels
         Task {
             do {
@@ -432,7 +417,7 @@ struct RoomScanView: View {
                 .padding()
             }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { Awake.set("scan", true) }
+        .onDisappear { Awake.set("scan", false) }
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @State var tab = 0
+    @ObservedObject private var server = WebServer.shared
     var body: some View {
         TabView(selection: $tab) {
             StartView().tabItem { Label("Сканувати", systemImage: "viewfinder") }.tag(0)
@@ -9,6 +10,15 @@ struct RootView: View {
             TransferView().tabItem { Label("Ноутбук", systemImage: "laptopcomputer") }.tag(2)
         }
         .tint(Ink.petrol)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let f = server.sending {
+                Label("Передаю на ноутбук: \(f)", systemImage: "arrow.up.circle.fill")
+                    .font(.subheadline).lineLimit(1).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 16).background(Ink.petrol)
+            }
+        }
+        // Доки йде передача, екран не гасне: інакше iOS обірве зв'язок.
+        .onChange(of: server.sending == nil) { _, idle in Awake.set("send", !idle) }
     }
 }
 

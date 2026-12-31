@@ -95,7 +95,7 @@ jobs:
           if (-not (Select-String -Path test-out/result.txt -Pattern "PC TEST OK")) { exit 1 }
           Start-Process out/Skan3D.exe -ArgumentList "--shot","$pwd\shot.png" -Wait
           Get-Content shot.png.txt -Encoding UTF8 -ErrorAction SilentlyContinue
-          foreach ($n in "shot","shot2","shot3","shot4") { "PIC $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\$n.png")) }
+          foreach ($n in "shot","shot2","shot3","shot4","shot5") { "PIC $n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd\$n.png")) }
       - uses: actions/upload-artifact@v4
         with:
           name: Skan3D-Windows

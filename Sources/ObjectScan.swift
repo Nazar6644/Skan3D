@@ -161,10 +161,10 @@ struct ObjectScanView: View {
             }
         }
         .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
+            Awake.set("scan", true)
             model.start()
         }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onDisappear { Awake.set("scan", false) }
     }
 
     private func close() {

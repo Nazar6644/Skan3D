@@ -137,6 +137,7 @@ final class MeasureRoomModel: NSObject, ObservableObject, RoomCaptureSessionDele
             try plan.pdf().write(to: folder.appendingPathComponent("plan.pdf"))
             try plan.dxf().write(to: folder.appendingPathComponent("plan.dxf"), atomically: true, encoding: .utf8)
             try camera.snapshot().pngData()?.write(to: folder.appendingPathComponent("foto.png"))
+            try RoomFile(room).write(to: folder, photos: [])
             toast = "Збережено в «Мої скани»"
         } catch { toast = error.localizedDescription }
     }
@@ -184,8 +185,8 @@ struct MeasureScreen: View {
             }
             .padding()
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { Awake.set("scan", true) }
+        .onDisappear { Awake.set("scan", false) }
         .task(id: toast) {
             guard toast != nil else { return }
             try? await Task.sleep(nanoseconds: 2_000_000_000)

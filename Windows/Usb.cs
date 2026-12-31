@@ -13,6 +13,13 @@ namespace Skan3D
     {
         public static int ServicePort = 27015;
 
+        public const string NoService = "service", NoPhone = "phone", Seen = "seen";
+        /// Що з кабелем: немає служби Apple, немає телефона, телефон видно.
+        public static async Task<string> State()
+        {
+            try { return (await Devices()).Count > 0 ? Seen : NoPhone; } catch (SocketException) { return NoService; } catch (Exception e) when (e is IOException || e is TimeoutException) { return NoPhone; }
+        }
+
         static async Task<string> Ask(Tunnel t, string fields)
         {
             var xml = Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>"
@@ -61,7 +68,7 @@ namespace Skan3D
                     var r = await Ask(t, $"<key>MessageType</key><string>Connect</string><key>DeviceID</key><integer>{id}</integer><key>PortNumber</key><integer>{swapped}</integer>");
                     if (Regex.IsMatch(r, @"<key>Number</key>\s*<integer>0</integer>")) return c;
                 }
-                catch (IOException) { }
+                catch (Exception e) when (e is IOException || e is TimeoutException) { }
                 c.Close();
             }
             throw new IOException("iPhone не під'єднано кабелем");
