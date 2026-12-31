@@ -76,7 +76,7 @@ enum RoomReport {
     private static func m(_ v: Float) -> String { String(format: "%.2f м", v) }
 
     /// Площа багатокутника в просторі; не залежить від орієнтації осей.
-    private static func area(_ s: CapturedRoom.Surface) -> Float {
+    static func area(_ s: CapturedRoom.Surface) -> Float {
         let c = s.polygonCorners
         guard c.count >= 3 else { return s.dimensions.x * s.dimensions.y }
         var sum = SIMD3<Float>(repeating: 0)
@@ -84,16 +84,31 @@ enum RoomReport {
         return simd_length(sum) / 2
     }
 
+    static func m2(_ v: Float) -> String { String(format: "%.2f", v) }
+    static func sq(_ v: Float) -> String { String(format: "%.1f м²", v) }
+
+    static func totals(_ room: CapturedRoom) -> String {
+        let walls = room.walls.map(area).reduce(0, +)
+        guard walls > 0 else { return "" }
+        let holes = (room.doors + room.windows + room.openings).map(area).reduce(0, +)
+        var out = "Усі стіни \(sq(walls)), без прорізів \(sq(max(0, walls - holes)))"
+        let floor = room.floors.map(area).reduce(0, +)
+        if floor > 0 { out += ". Підлога \(sq(floor))" }
+        return out
+    }
+
     static func text(_ room: CapturedRoom) -> String {
         var out = ["РОЗМІРИ ПРИМІЩЕННЯ", "Виміряно телефоном: перед ремонтом перевір рулеткою.", ""]
         let floor = room.floors.map(area).reduce(0, +)
         if floor > 0 { out.append("Площа підлоги: " + String(format: "%.1f м²", floor)) }
         if let h = room.walls.map(\.dimensions.y).max() { out.append("Висота: " + m(h)) }
+        let sum = totals(room)
+        if !sum.isEmpty { out.append(sum) }
         func add(_ title: String, _ list: [CapturedRoom.Surface]) {
             guard !list.isEmpty else { return }
             out += ["", title]
             for (i, s) in list.enumerated() {
-                out.append("\(i + 1). ширина \(m(s.dimensions.x)), висота \(m(s.dimensions.y))")
+                out.append("\(i + 1). ширина \(m(s.dimensions.x)), висота \(m(s.dimensions.y)), площа \(sq(area(s)))")
             }
         }
         add("Стіни", room.walls)
@@ -110,7 +125,7 @@ enum RoomReport {
         return out.joined(separator: "\n") + "\n"
     }
 
-    private static func name(_ c: CapturedRoom.Object.Category) -> String {
+    static func name(_ c: CapturedRoom.Object.Category) -> String {
         switch c {
         case .bed: return "Ліжко"
         case .sofa: return "Диван"

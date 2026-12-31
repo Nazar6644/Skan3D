@@ -12,11 +12,15 @@ struct Skan3DApp: App {
 }
 
 enum ScanMode: String, Identifiable, CaseIterable {
-    case object, small, room, mesh, photos
+    case measureRoom, measureObject, object, small, room, mesh, photos
+    static let measuring: [ScanMode] = [.measureRoom, .measureObject]
+    static let scanning: [ScanMode] = [.object, .small, .room, .mesh, .photos]
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .measureRoom: return "Виміряти кімнату"
+        case .measureObject: return "Виміряти предмет"
         case .object: return "Предмет"
         case .small: return "Дрібний предмет"
         case .room: return "Приміщення"
@@ -26,6 +30,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
     }
     var detail: String {
         switch self {
+        case .measureRoom: return "Розміри й площа стін, вікон, дверей і меблів просто на екрані."
+        case .measureObject: return "Довжина, ширина й висота дрібної речі в міліметрах."
         case .object: return "Від розміру кухля й більше. Обходиш навколо, модель у кольорі."
         case .small: return "Кілька сантиметрів. Знімаєш зблизька, предмет можна крутити."
         case .room: return "Стіни, двері, вікна, меблі та розміри."
@@ -35,6 +41,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
     }
     var icon: String {
         switch self {
+        case .measureRoom: return "ruler"
+        case .measureObject: return "ruler.fill"
         case .object: return "cube"
         case .small: return "camera.macro"
         case .room: return "house"
@@ -45,6 +53,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
     @MainActor var isAvailable: Bool {
         switch self {
         case .object: return ObjectCaptureSession.isSupported && PhotogrammetrySession.isSupported
+        case .measureRoom: return RoomCaptureSession.isSupported
+        case .measureObject: return ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
         case .small: return PhotogrammetrySession.isSupported
         case .room: return RoomCaptureSession.isSupported
         case .mesh: return ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
@@ -61,8 +71,14 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Вимірювання") {
+                    ForEach(ScanMode.measuring) { m in
+                        Button { mode = m } label: { row(m) }
+                            .disabled(!m.isAvailable)
+                    }
+                }
                 Section("Новий скан") {
-                    ForEach(ScanMode.allCases) { m in
+                    ForEach(ScanMode.scanning) { m in
                         Button { mode = m } label: { row(m) }
                             .disabled(!m.isAvailable)
                     }
@@ -98,6 +114,8 @@ struct HomeView: View {
         }
         .fullScreenCover(item: $mode, onDismiss: reload) { m in
             switch m {
+            case .measureRoom: MeasureRoomView()
+            case .measureObject: MeasureObjectView()
             case .object: ObjectScanView()
             case .room: RoomScanView()
             case .mesh: MeshScanView()

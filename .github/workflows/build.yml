@@ -10,6 +10,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test Wi-Fi transfer
         run: bash Tests/web.sh
+      - name: Test measuring
+        run: |
+          swiftc -O -o /tmp/measure Sources/ObjectMeasure.swift Tests/measure/main.swift
+          /tmp/measure
       - name: Generate Xcode project
         run: |
           brew install xcodegen
