@@ -218,7 +218,7 @@ namespace Skan3D
                 }
                 else
                 {
-                    Text(room.Title, true); if (room.Area > 0) Row("Підлога", room.Area.ToString("0.0").Replace('.', ',') + " м²"); Row("Висота", Ink.M(room.Height) + " м"); Row("Стін", named.Count.ToString()); Row("Фото", room.Photos.Count.ToString());
+                    Text(room.Title, true); if (room.Area > 0) Row("Підлога", Ink.One(room.Area) + " м²"); Row("Висота", Ink.M(room.Height) + " м"); Row("Стін", named.Count.ToString()); Row("Фото", room.Photos.Count.ToString());
                     Input("Висота за рулеткою, м", room.TapeHeight.HasValue ? Ink.M(room.TapeHeight.Value) : "", "Виправити", s =>
                     {
                         if (s.Trim() == "") { Change(() => room.TapeHeight = null); return; }
@@ -288,7 +288,7 @@ namespace Skan3D
             {
                 g.Clear(Color.White); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; b.SetResolution(96, 96); v.Draw(g);
                 g.DrawLine(Pens.Black, 60, H - 150, W - 60, H - 150); g.DrawString((string.IsNullOrEmpty(room.Object) ? "" : room.Object + ". ") + room.Title, big, Brushes.Black, 60, H - 135);
-                g.DrawString($"Площа {room.Area:0.0} м². Висота {Ink.M(room.Height)} м. Розміри в метрах, ✓ – перевірено рулеткою. Решта за сканом телефона.", f, Brushes.DimGray, 60, H - 88); g.DrawString(DateTime.Now.ToString("dd.MM.yyyy"), f, Brushes.DimGray, 60, H - 54);
+                g.DrawString($"Площа {Ink.One(room.Area)} м². Висота {Ink.M(room.Height)} м. Розміри в метрах, ✓ – перевірено рулеткою. Решта за сканом телефона.", f, Brushes.DimGray, 60, H - 88); g.DrawString(DateTime.Now.ToString("dd.MM.yyyy"), f, Brushes.DimGray, 60, H - 54);
             }
             return b;
         }
@@ -305,7 +305,7 @@ namespace Skan3D
 
         public string Report()
         {
-            var o = new StringBuilder(room.Title + "\r\n"); if (room.Area > 0) o.AppendLine($"Підлога {room.Area:0.0} м²"); o.AppendLine($"Висота {Ink.M(room.Height)} м{(room.TapeHeight.HasValue ? ", рулетка" : "")}\r\n"); int i = 0;
+            var o = new StringBuilder(room.Title + "\r\n"); if (room.Area > 0) o.AppendLine($"Підлога {Ink.One(room.Area)} м²"); o.AppendLine($"Висота {Ink.M(room.Height)} м{(room.TapeHeight.HasValue ? ", рулетка" : "")}\r\n"); int i = 0;
             foreach (var w in room.Walls.Where(w => w.Real))
             {
                 o.AppendLine($"Стіна {++i}: {Ink.M(w.Length)} м{(w.Tape.HasValue ? ", рулетка" : ", скан")}"); foreach (var h in w.Holes) o.AppendLine($"  {(h.Kind == "doors" ? "двері" : h.Kind == "windows" ? "вікно" : "проріз")} {Ink.M(h.W * w.K)} × {Ink.M(h.H * room.Hk)} м, від кута {Ink.M(h.X * w.K)} м, від підлоги {Ink.M(h.Bottom * room.Hk)} м");

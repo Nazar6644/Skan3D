@@ -205,7 +205,7 @@ namespace Skan3D
             Show(0);
             if (demo)
             {
-                Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true);
+                Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і вибери внизу «Ноутбук».", true);
                 code.Text = "1111 2222 3333 4444";
                 AddRow(new Received { Scan = "Приміщення 2026-12-31 11-55-02", File = "room-full.obj", Path = "", Size = 4300000 });
                 list.Items.Insert(0, new ListViewItem(new[] { "Для ноутбука 2026-12-31 12-20-11", "Складаю модель…", "45%", "" }));
@@ -403,7 +403,7 @@ namespace Skan3D
                     }
                     if (client.Key == null || askCode)
                     {
-                        if (!pairing.Visible) { Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true); code.Focus(); }
+                        if (!pairing.Visible) { Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і вибери внизу «Ноутбук».", true); code.Focus(); }
                         if (!await Client.IsPhone(client.Address, 4000)) online = false;
                         await Task.Delay(2000);
                         continue;

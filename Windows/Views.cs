@@ -12,6 +12,7 @@ namespace Skan3D
         public static readonly Color Paper = Color.FromArgb(248, 249, 247), Panel = Color.FromArgb(237, 240, 237), Text = Color.FromArgb(34, 48, 47), Soft = Color.FromArgb(76, 93, 91),
             Line = Color.FromArgb(211, 218, 214), Petrol = Color.FromArgb(11, 100, 112), Rail = Color.FromArgb(43, 72, 76), Tape = Color.FromArgb(240, 180, 41), Alert = Color.FromArgb(166, 58, 28), Wall = Color.FromArgb(51, 65, 63);
         public static string M(double v) => v.ToString("0.00").Replace('.', ',');
+        public static string One(double v) => v.ToString("0.0").Replace('.', ',');
         /// Число з комою або крапкою; «3,85» – метри, «385» – сантиметри, «3850» – міліметри.
         public static double? Meters(string s)
         {
