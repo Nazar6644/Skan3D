@@ -24,16 +24,7 @@ namespace Skan3D
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length == 2 && args[0] == "--selftest") { Test(args[1]); return; }
-            if (args.Length == 2 && args[0] == "--shot")
-            {
-                using (var f = new MainForm(true))
-                {
-                    f.Show();
-                    Application.DoEvents();
-                    using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(args[1]); }
-                }
-                return;
-            }
+            if (args.Length == 2 && args[0] == "--shot") { MainForm.Shots(args[1]); return; }
             using (var one = new Mutex(true, "Skan3D-Windows", out bool first))
             {
                 if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "Скан 3D"); return; }
@@ -53,6 +44,7 @@ namespace Skan3D
                 var fused = Fusion.SelfTest(dir);
                 log.AppendLine(fused);
                 if (!fused.StartsWith("ok")) throw new Exception("fusion");
+                Demo.Test(dir, l => log.AppendLine(l));
                 log.AppendLine("PC TEST OK");
             }
             catch (Exception e) { log.AppendLine("PC TEST FAILED " + e); }
@@ -71,6 +63,10 @@ namespace Skan3D
         readonly ListView list = new ListView();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Client client;
+        readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
+        readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
+        readonly Button[] tabs = new Button[3];
+        readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
         bool quitting, told, working, askCode;
         readonly System.Collections.Generic.HashSet<string> failed = new System.Collections.Generic.HashSet<string>();
 
@@ -89,10 +85,10 @@ namespace Skan3D
             Font = new Font("Segoe UI", 10f);
             AutoScaleDimensions = new SizeF(96, 96);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(720, 500);
-            MinimumSize = new Size(600, 420);
+            ClientSize = new Size(1180, 700);
+            MinimumSize = new Size(960, 600);
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.White;
+            BackColor = Ink.Paper;
             AllowDrop = true;
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(20, 16, 20, 16) };
@@ -144,7 +140,7 @@ namespace Skan3D
             buttons.Controls.Add(Make("Змінити теку…", false, () =>
             {
                 using (var d = new FolderBrowserDialog { SelectedPath = client.Folder, Description = "Куди складати нові скани" })
-                    if (d.ShowDialog(this) == DialogResult.OK) { client.Folder = d.SelectedPath; Set("folder", d.SelectedPath); ShowFolder(); }
+                    if (d.ShowDialog(this) == DialogResult.OK) { client.Folder = d.SelectedPath; Set("folder", d.SelectedPath); ShowFolder(); rooms.Folder = d.SelectedPath; rooms.Reload(); }
             }));
 
             var auto = new CheckBox { Text = "Запускати разом з Windows", AutoSize = true, Margin = new Padding(3, 6, 20, 0) };
@@ -166,12 +162,36 @@ namespace Skan3D
             root.Controls.Add(list);
             root.Controls.Add(buttons);
             root.Controls.Add(bottom);
-            Controls.Add(root);
+            filesPage.Controls.Add(root);
+            var body = new Panel { Dock = DockStyle.Fill };
+            body.Controls.Add(rooms);
+            body.Controls.Add(filesPage);
+            var rail = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 112, BackColor = Ink.Rail, FlowDirection = FlowDirection.TopDown, Padding = new Padding(6), WrapContents = false };
+            string[] names = { "План", "Стіни", "Телефон" };
+            for (int i = 0; i < 3; i++)
+            {
+                int n = i;
+                tabs[i] = new Button { Text = names[i], Width = 100, Height = 46, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, i == 2 ? 18 : 0, 0, 4), UseVisualStyleBackColor = false };
+                tabs[i].FlatAppearance.BorderSize = 0;
+                tabs[i].Click += (s, e) => Show(n);
+                rail.Controls.Add(tabs[i]);
+            }
+            var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
+            foot.Controls.Add(bar);
+            foot.Controls.Add(phone);
+            Controls.Add(body);
+            Controls.Add(rail);
+            Controls.Add(foot);
+            rooms.Say += t => bar.Text = t;
+            rooms.WantWall += () => Show(1);
+            rooms.Folder = client.Folder;
+            bar.Text = "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все";
             ShowFolder();
 
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
             DragDrop += async (s, e) => await Send((string[])e.Data.GetData(DataFormats.FileDrop));
 
+            Show(0);
             if (demo)
             {
                 Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true);
@@ -199,6 +219,8 @@ namespace Skan3D
             Shown += async (s, e) =>
             {
                 if (WindowState == FormWindowState.Minimized) Hide();
+                try { rooms.Reload(); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { bar.Text = x.Message; }
+                if (client.Key == null) Show(2);
                 await Loop();
             };
         }
@@ -232,7 +254,46 @@ namespace Skan3D
 
         void Restore() { ShowInTaskbar = true; Show(); WindowState = FormWindowState.Normal; Activate(); }
         void ShowFolder() => folderLabel.Text = "Тека: " + client.Folder;
-        void Say(string a, string b, bool needCode = false) { status.Text = a; hint.Text = b; pairing.Visible = needCode; }
+        void Say(string a, string b, bool needCode = false) { status.Text = a; hint.Text = b; pairing.Visible = needCode; phone.Text = a; }
+
+        void Show(int n)
+        {
+            for (int i = 0; i < 3; i++) { tabs[i].BackColor = i == n ? Ink.Paper : Ink.Rail; tabs[i].ForeColor = i == n ? Ink.Text : Color.FromArgb(230, 238, 236); }
+            rooms.Visible = n < 2;
+            filesPage.Visible = n == 2;
+            if (n < 2) rooms.ShowTab(n == 1);
+        }
+
+        /// Знімки вікна для перевірки: план, стіна, телефон.
+        public static void Shots(string path)
+        {
+            var dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "shots");
+            using (var f = new MainForm(true))
+            {
+                f.rooms.Folder = dir;
+                Demo.Make(Path.Combine(dir, "Приклад кімнати"), 1200, 900, 32);
+                f.Show();
+                f.rooms.Reload();
+                var r = f.rooms.Room;
+                var w = r.Walls.OrderByDescending(x => x.Scan).First();
+                r.Edit(() => { w.Tape = 4.92; r.Marks.Add(new Mark { Wall = w.Id, X = 0.9, Y = 0.3, Kind = "Розетка" }); r.Marks.Add(new Mark { Wall = w.Id, X = 3.8, Y = 0.3, Kind = "Розетка" }); });
+                f.rooms.Plan.Sel = w;
+                void Wait(int ms) { var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(20); } }
+                void Save(string name) { Wait(300); using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(name); } }
+                f.Show(0);
+                Save(path);
+                f.Show(1);
+                for (int i = 0; i < 100 && f.rooms.Wall.Photo == null; i++) Wait(200);
+                f.rooms.Wall.Sel = r.Marks.Last();
+                f.rooms.Wall.Spot = new PointF((float)(3.8 * w.K), 2.38f);
+                f.Show(1);
+                Save(Path.ChangeExtension(path, null) + "2.png");
+                f.Show(2);
+                Save(Path.ChangeExtension(path, null) + "3.png");
+                using (var b = f.rooms.PlanImage()) b.Save(Path.ChangeExtension(path, null) + "4.png");
+                File.WriteAllBytes(Path.Combine(dir, "plan.pdf"), RoomPage.Pdf(f.rooms.PlanImage()));
+            }
+        }
 
         void AddRow(Received r)
         {
@@ -338,6 +399,7 @@ namespace Skan3D
                     }
                     var got = await client.Sync(p => Say("Отримую скани", p));
                     foreach (var g in got) AddRow(g);
+                    if (got.Any(g => g.File == "kimnata.json")) { rooms.Reload(); bar.Text = "Прийшла нова кімната: вибери її у списку вгорі"; }
                     if (got.Count > 0) tray.ShowBalloonTip(4000, "Нові скани на ноутбуці", $"Отримано файлів: {got.Count}", ToolTipIcon.Info);
                     if (got.Count > 0 || !status.Text.StartsWith("Надіс")) Say(client.Address == Client.Cable ? "Телефон на зв'язку через кабель" : "Телефон на зв'язку через Wi-Fi", "Обмін зашифровано. Нові скани з'являться тут самі. Щоб надіслати файл на телефон, перетягни його сюди.");
                 }
