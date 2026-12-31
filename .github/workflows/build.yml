@@ -1,41 +1,13 @@
-name: Build IPA
-on:
-  push:
-  workflow_dispatch:
+name: labels
+on: push
 jobs:
-  build:
+  l:
     runs-on: macos-latest
-    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - name: Test Wi-Fi transfer
-        run: bash Tests/web.sh
-      - name: Test measuring
-        run: |
-          swiftc -O -o /tmp/measure Sources/ObjectMeasure.swift Tests/measure/main.swift
-          /tmp/measure
-      - name: Generate Xcode project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-      - name: Build without signing
-        run: |
-          set -o pipefail
-          xcodebuild -project Skan3D.xcodeproj -scheme Skan3D \
-            -configuration Release -sdk iphoneos \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tee build.log
-      - name: Show errors
-        if: failure()
-        run: grep -E "error:" build.log | sort -u || true
-      - name: Pack IPA
-        run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/Skan3D.app Payload/
-          zip -qry Skan3D.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Skan3D
-          path: Skan3D.ipa
-          if-no-files-found: error
+      - run: |
+          cat > a.swift <<'S'
+          import Vision
+          let r = VNClassifyImageRequest()
+          print("LABELS " + (try! r.supportedIdentifiers()).joined(separator: ","))
+          S
+          swiftc a.swift && ./a
