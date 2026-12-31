@@ -178,13 +178,13 @@ namespace Skan3D
             var bottom = new FlowLayoutPanel { AutoSize = true };
             bottom.Controls.AddRange(new Control[] { auto, folderLabel });
 
-            root.Controls.Add(status);
-            root.Controls.Add(hint);
-            root.Controls.Add(pairing);
-            root.Controls.Add(manual);
-            root.Controls.Add(list);
-            root.Controls.Add(buttons);
-            root.Controls.Add(bottom);
+            root.Controls.Add(status, 0, 0);
+            root.Controls.Add(hint, 0, 1);
+            root.Controls.Add(pairing, 0, 2);
+            root.Controls.Add(manual, 0, 3);
+            root.Controls.Add(list, 0, 4);
+            root.Controls.Add(buttons, 0, 5);
+            root.Controls.Add(bottom, 0, 6);
             filesPage.Controls.Add(root);
             var body = new Panel { Dock = DockStyle.Fill };
             body.Controls.Add(rooms);
