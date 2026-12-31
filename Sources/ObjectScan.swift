@@ -57,7 +57,7 @@ final class ObjectScanModel: ObservableObject {
         tasks.append(Task { [weak self] in
             for await f in s.feedbackUpdates {
                 guard let self else { return }
-                if f.contains(.environmentTooDark) || f.contains(.environmentLowLight) { self.hint = "Замало світла" }
+                if f.contains(.environmentTooDark) || f.contains(.environmentLowLight) { self.hint = "Замало світла. Увімкни ліхтарик угорі" }
                 else if f.contains(.movingTooFast) { self.hint = "Рухайся повільніше" }
                 else if f.contains(.objectTooClose) { self.hint = "Відійди трохи далі" }
                 else if f.contains(.objectTooFar) { self.hint = "Підійди ближче" }
@@ -141,6 +141,7 @@ final class ObjectScanModel: ObservableObject {
 struct ObjectScanView: View {
     @StateObject private var model = ObjectScanModel()
     @Environment(\.dismiss) private var dismiss
+    @State private var torch = false
 
     var body: some View {
         ZStack {
@@ -177,6 +178,7 @@ struct ObjectScanView: View {
             VStack(spacing: 14) {
                 HStack {
                     CloseButton(action: close)
+                    TorchButton(on: torch) { torch.toggle(); Torch.set(torch) }
                     Spacer()
                     if model.shots > 0 { HintLabel(text: "\(model.shots) фото") }
                 }

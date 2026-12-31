@@ -89,6 +89,16 @@ enum Converter {
         return entity.visualBounds(relativeTo: nil).extents.max()
     }
 
+    /// Для знімків без LiDAR: масштаб задає людина, вказавши найбільшу сторону.
+    static func usdzToSTL(_ usdz: URL, _ stl: URL, largestSideMM: Float) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            let mesh = TriangleMesh(modelURL: usdz)
+            let raw = mesh.largestSide
+            guard raw > 0 else { throw ScanError.emptyMesh }
+            try mesh.writeSTL(to: stl, millimetersPerUnit: largestSideMM / raw)
+        }.value
+    }
+
     @MainActor static func usdzToSTL(_ usdz: URL, _ stl: URL) async throws {
         let real = realSize(of: usdz)
         try await Task.detached(priority: .userInitiated) {

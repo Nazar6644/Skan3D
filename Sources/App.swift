@@ -2,6 +2,7 @@ import SwiftUI
 import RealityKit
 import RoomPlan
 import ARKit
+import AVFoundation
 
 @main
 struct Skan3DApp: App {
@@ -11,12 +12,13 @@ struct Skan3DApp: App {
 }
 
 enum ScanMode: String, Identifiable, CaseIterable {
-    case object, room, mesh, photos
+    case object, small, room, mesh, photos
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .object: return "Предмет"
+        case .small: return "Дрібний предмет"
         case .room: return "Приміщення"
         case .mesh: return "Вільний скан"
         case .photos: return "Фото для комп'ютера"
@@ -24,7 +26,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
     }
     var detail: String {
         switch self {
-        case .object: return "Детальна модель з кольором. Обійди предмет навколо."
+        case .object: return "Від розміру кухля й більше. Обходиш навколо, модель у кольорі."
+        case .small: return "Кілька сантиметрів. Знімаєш зблизька, предмет можна крутити."
         case .room: return "Стіни, двері, вікна, меблі та розміри."
         case .mesh: return "Швидка груба форма великих об'єктів: авто, меблі, двір."
         case .photos: return "Серія фото, з якої модель рахує комп'ютер. Для будь-якого iPhone."
@@ -33,6 +36,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
     var icon: String {
         switch self {
         case .object: return "cube"
+        case .small: return "camera.macro"
         case .room: return "house"
         case .mesh: return "viewfinder"
         case .photos: return "camera"
@@ -41,6 +45,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
     @MainActor var isAvailable: Bool {
         switch self {
         case .object: return ObjectCaptureSession.isSupported && PhotogrammetrySession.isSupported
+        case .small: return PhotogrammetrySession.isSupported
         case .room: return RoomCaptureSession.isSupported
         case .mesh: return ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
         case .photos: return true
@@ -96,7 +101,8 @@ struct HomeView: View {
             case .object: ObjectScanView()
             case .room: RoomScanView()
             case .mesh: MeshScanView()
-            case .photos: PhotoScanView()
+            case .small: PhotoScanView(small: true)
+            case .photos: PhotoScanView(small: false)
             }
         }
     }
@@ -113,6 +119,28 @@ struct HomeView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// Підсвітка для сканування в темряві.
+enum Torch {
+    static func set(_ on: Bool, _ device: AVCaptureDevice? = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)) {
+        guard let device, device.hasTorch, (try? device.lockForConfiguration()) != nil else { return }
+        if on { try? device.setTorchModeOn(level: 0.5) } else { device.torchMode = .off }
+        device.unlockForConfiguration()
+    }
+}
+
+struct TorchButton: View {
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: on ? "flashlight.on.fill" : "flashlight.off.fill").font(.headline)
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+        }
+        .accessibilityLabel(on ? "Вимкнути ліхтарик" : "Увімкнути ліхтарик")
     }
 }
 
