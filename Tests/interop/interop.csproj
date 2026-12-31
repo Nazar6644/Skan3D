@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><RollForward>Major</RollForward>
+    <LangVersion>latest</LangVersion><NoWarn>SYSLIB0060;SYSLIB0041</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Windows/Secure.cs;../../Windows/Client.cs;../../Windows/Usb.cs" />
+  </ItemGroup>
+</Project>

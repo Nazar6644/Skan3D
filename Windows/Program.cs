@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,7 +23,7 @@ namespace Skan3D
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            if (args.Length == 4 && args[0] == "--selftest") { SelfTest(args[1], args[2], args[3]); return; }
+            if (args.Length == 2 && args[0] == "--selftest") { Test(args[1]); return; }
             if (args.Length == 2 && args[0] == "--shot")
             {
                 using (var f = new MainForm(true))
@@ -42,32 +43,13 @@ namespace Skan3D
             }
         }
 
-        static void SelfTest(string url, string code, string dir)
+        static void Test(string dir)
         {
             Directory.CreateDirectory(dir);
             var log = new StringBuilder();
             try
             {
-                Task.Run(async () =>
-                {
-                    var c = new Client(Path.Combine(dir, "state.txt")) { Url = url, Folder = Path.Combine(dir, "scans") };
-                    void Need(bool ok, string what) { log.AppendLine((ok ? "ok " : "FAIL ") + what); if (!ok) throw new Exception(what); }
-                    Need(await Client.IsPhone(url), "телефон знайдено");
-                    try { await c.Pair("000000"); Need(false, "неправильний код"); } catch (NotPaired) { Need(true, "неправильний код відхилено"); }
-                    await c.Pair(code);
-                    var got = await c.Sync(_ => { });
-                    Need(got.Count == 3, "файлів отримано: " + got.Count);
-                    Need(new FileInfo(got[0].Path).Length == 2000000, "розмір: " + got[0].Path);
-                    Need(got.All(g => g.Path.StartsWith(c.Folder + "\\")), "усе в межах теки");
-                    Need((await c.Sync(_ => { })).Count == 0, "повторно нічого не качає");
-                    File.Delete(got[0].Path);
-                    Need((await new Client(Path.Combine(dir, "state.txt")) { Url = url, Token = c.Token, Folder = c.Folder }.Sync(_ => { })).Count == 0, "пам'ятає після перезапуску");
-                    var up = Path.Combine(dir, "Деталь №1.stl");
-                    File.WriteAllBytes(up, new byte[700000]);
-                    await c.Upload(up);
-                    c.Token = "x";
-                    try { await c.Sync(_ => { }); Need(false, "чужий ключ"); } catch (NotPaired) { Need(true, "чужий ключ відхилено"); }
-                }).GetAwaiter().GetResult();
+                Task.Run(() => SelfTest.Run(dir, l => log.AppendLine(l))).GetAwaiter().GetResult();
                 var fused = Fusion.SelfTest(dir);
                 log.AppendLine(fused);
                 if (!fused.StartsWith("ok")) throw new Exception("fusion");
@@ -89,7 +71,7 @@ namespace Skan3D
         readonly ListView list = new ListView();
         readonly NotifyIcon tray = new NotifyIcon();
         readonly Client client;
-        bool quitting, told, working;
+        bool quitting, told, working, askCode;
         readonly System.Collections.Generic.HashSet<string> failed = new System.Collections.Generic.HashSet<string>();
 
         public MainForm(bool demo)
@@ -98,7 +80,7 @@ namespace Skan3D
             Directory.CreateDirectory(data);
             client = new Client(Path.Combine(data, "received.txt"))
             {
-                Url = Get("url"), Token = Get("token"),
+                Address = Get("address"), Key = LoadKey(),
                 Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
             };
 
@@ -129,8 +111,8 @@ namespace Skan3D
             hint.Margin = new Padding(3, 2, 3, 10);
 
             code.Font = new Font("Segoe UI", 14f);
-            code.Width = 130;
-            code.MaxLength = 6;
+            code.Width = 240;
+            code.MaxLength = 24;
             StyleButton(pair, "З'єднати", true);
             pairing.AutoSize = true;
             pairing.Controls.AddRange(new Control[] {
@@ -193,7 +175,7 @@ namespace Skan3D
             if (demo)
             {
                 Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true);
-                code.Text = "111222";
+                code.Text = "1111 2222 3333 4444";
                 AddRow(new Received { Scan = "Приміщення 2026-12-31 11-55-02", File = "room-full.obj", Path = "", Size = 4300000 });
                 list.Items.Insert(0, new ListViewItem(new[] { "Для ноутбука 2026-12-31 12-20-11", "Складаю модель…", "45%", "" }));
                 AddRow(new Received { Scan = "Дрібний предмет 2026-12-31 12-01-40", File = "model.stl", Path = "", Size = 1900000 });
@@ -240,6 +222,12 @@ namespace Skan3D
         }
 
         static string Get(string n) { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k?.GetValue(n) as string; }
+        /// Ключ зашифровано для твого облікового запису Windows.
+        static byte[] LoadKey()
+        {
+            try { var s = Get("key"); return s == null ? null : ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser); }
+            catch { return null; }
+        }
         static void Set(string n, string v) { using (var k = Registry.CurrentUser.CreateSubKey(Key)) if (v == null) k.DeleteValue(n, false); else k.SetValue(n, v); }
 
         void Restore() { ShowInTaskbar = true; Show(); WindowState = FormWindowState.Normal; Activate(); }
@@ -254,13 +242,15 @@ namespace Skan3D
 
         async Task DoPair()
         {
-            var c = code.Text.Trim();
-            if (c.Length != 6 || client.Url == null) return;
+            var c = new string(code.Text.Where(char.IsDigit).ToArray());
+            if (client.Address == null) return;
+            if (c.Length != 16) { hint.Text = "Код має 16 цифр. Його видно на екрані телефона."; return; }
             pair.Enabled = false;
             try
             {
                 await client.Pair(c);
-                Set("token", client.Token);
+                Set("key", Convert.ToBase64String(ProtectedData.Protect(client.Key, null, DataProtectionScope.CurrentUser)));
+                askCode = false;
                 code.Clear();
                 Say("З'єднано", "Отримую скани з телефона…");
             }
@@ -311,7 +301,7 @@ namespace Skan3D
 
         async Task Send(string[] files)
         {
-            if (client.Token == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "Скан 3D"); return; }
+            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "Скан 3D"); return; }
             foreach (var f in files.Where(File.Exists))
             {
                 Say("Надсилаю на телефон", Path.GetFileName(f));
@@ -328,28 +318,30 @@ namespace Skan3D
                 Build();
                 try
                 {
+                    // Кабель швидший і надійніший, тому переходимо на нього, щойно його під'єднали.
+                    if (online && client.Address != Client.Cable && await Client.IsPhone(Client.Cable)) client.Address = Client.Cable;
                     if (!online)
                     {
-                        if (!pairing.Visible) Say("Шукаю телефон…", "Відкрий «Скан 3D» на iPhone. Телефон і ноутбук мають бути в одній мережі Wi-Fi.");
-                        var url = await Client.Find(client.Url);
-                        if (url == null) { if (pairing.Visible) Say("Шукаю телефон…", "Відкрий «Скан 3D» на iPhone."); await Task.Delay(4000); continue; }
-                        client.Url = url;
-                        Set("url", url);
+                        if (!pairing.Visible) Say("Шукаю телефон…", "Відкрий «Скан 3D» на iPhone і під'єднай його кабелем, через «Режим модема» або спільний Wi-Fi.");
+                        var found = await Client.Find(client.Address);
+                        if (found == null) { if (pairing.Visible) Say("Шукаю телефон…", "Відкрий «Скан 3D» на iPhone."); await Task.Delay(4000); continue; }
+                        client.Address = found;
+                        if (found != Client.Cable) Set("address", found);
                         online = true;
                     }
-                    if (client.Token == null)
+                    if (client.Key == null || askCode)
                     {
                         if (!pairing.Visible) { Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і натисни значок ноутбука вгорі праворуч.", true); code.Focus(); }
-                        if (!await Client.IsPhone(client.Url, 4000)) online = false;
+                        if (!await Client.IsPhone(client.Address, 4000)) online = false;
                         await Task.Delay(2000);
                         continue;
                     }
                     var got = await client.Sync(p => Say("Отримую скани", p));
                     foreach (var g in got) AddRow(g);
                     if (got.Count > 0) tray.ShowBalloonTip(4000, "Нові скани на ноутбуці", $"Отримано файлів: {got.Count}", ToolTipIcon.Info);
-                    if (got.Count > 0 || !status.Text.StartsWith("Надіс")) Say("Телефон на зв'язку", "Нові скани з'являться тут самі. Щоб надіслати файл на телефон, перетягни його сюди.");
+                    if (got.Count > 0 || !status.Text.StartsWith("Надіс")) Say(client.Address == Client.Cable ? "Телефон на зв'язку через кабель" : "Телефон на зв'язку через Wi-Fi", "Обмін зашифровано. Нові скани з'являться тут самі. Щоб надіслати файл на телефон, перетягни його сюди.");
                 }
-                catch (NotPaired) { client.Token = null; Set("token", null); }
+                catch (NotPaired) { askCode = true; }
                 catch (UnauthorizedAccessException) { Say("Не можу записати файл", "Вибери іншу теку кнопкою «Змінити теку…»."); }
                 catch { online = false; }
                 await Task.Delay(4000);
