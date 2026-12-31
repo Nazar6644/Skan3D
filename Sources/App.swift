@@ -51,6 +51,7 @@ enum ScanMode: String, Identifiable, CaseIterable {
 struct HomeView: View {
     @State private var mode: ScanMode?
     @State private var scans: [Scan] = []
+    @State private var transferring = false
 
     var body: some View {
         NavigationStack {
@@ -84,6 +85,11 @@ struct HomeView: View {
             }
             .navigationTitle("Скан 3D")
             .onAppear(perform: reload)
+            .toolbar {
+                Button { transferring = true } label: { Label("На комп'ютер", systemImage: "laptopcomputer.and.arrow.down") }
+                    .disabled(scans.isEmpty)
+            }
+            .sheet(isPresented: $transferring) { TransferView() }
         }
         .fullScreenCover(item: $mode, onDismiss: reload) { m in
             switch m {
