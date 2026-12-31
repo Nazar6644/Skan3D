@@ -168,12 +168,12 @@ struct LaptopScanView: View {
                     if model.saving {
                         ProgressView("Зберігаю…").padding().background(.ultraThinMaterial, in: Capsule())
                     } else if model.recording {
-                        Button("Завершити") { model.finish() }.buttonStyle(.borderedProminent).disabled(model.frames < 15)
+                        ShutterButton(recording: true, label: "Завершити запис") { model.finish() }.disabled(model.frames < 15).opacity(model.frames < 15 ? 0.6 : 1)
                     } else {
-                        Button("Почати запис") { model.record() }.buttonStyle(.borderedProminent)
+                        ShutterButton(recording: false, label: "Почати запис") { model.record() }
                     }
                 }
-                .controlSize(.large).padding()
+                .padding()
             }
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true; model.start() }

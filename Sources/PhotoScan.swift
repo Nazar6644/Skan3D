@@ -259,7 +259,7 @@ struct PhotoScanView: View {
             TextField("Розмір у міліметрах", text: $size)
                 .keyboardType(.decimalPad).textFieldStyle(.roundedBorder).font(.title3)
             Button("Зберегти") { if let mm = sizeMM { Task { await model.finish(sizeMM: mm) } } }
-                .buttonStyle(.borderedProminent).controlSize(.large).disabled(sizeMM == nil)
+                .buttonStyle(TapeButton()).disabled(sizeMM == nil)
             Button("Без STL, лише USDZ") { dismiss() }
         }.padding(30)
     }
@@ -286,7 +286,7 @@ struct PhotoScanView: View {
                         TorchButton(on: model.torch) { model.toggleTorch() }
                         if small {
                             Button(model.macro ? "Макро увімк." : "Макро") { model.toggleMacro() }
-                                .buttonStyle(.bordered).background(.ultraThinMaterial, in: Capsule())
+                                .buttonStyle(GlassButton())
                                 .disabled(model.count > 0)
                         }
                         Spacer()
@@ -295,17 +295,17 @@ struct PhotoScanView: View {
                     Spacer()
                     HintLabel(text: hint)
                     HStack {
-                        Button(model.auto ? "Стоп" : "Авто") { model.toggleAuto() }.buttonStyle(.bordered)
-                        Button("Знімок") { model.shoot() }.buttonStyle(.bordered)
+                        Button(model.auto ? "Стоп" : "Авто") { model.toggleAuto() }.buttonStyle(GlassButton())
+                        Button("Знімок") { model.shoot() }.buttonStyle(GlassButton())
                         if small {
                             Button("Скласти") { Task { await model.build() } }
-                                .buttonStyle(.borderedProminent).disabled(model.count < 20)
+                                .buttonStyle(TapeButton()).disabled(model.count < 20)
                         } else {
                             Button(model.saving ? "Пакую…" : "Зберегти") { model.save() }
-                                .buttonStyle(.borderedProminent).disabled(model.count < 20)
+                                .buttonStyle(TapeButton()).disabled(model.count < 20)
                         }
                     }
-                    .controlSize(.large).disabled(model.saving)
+                    .disabled(model.saving)
                 }
                 .padding()
             }

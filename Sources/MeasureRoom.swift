@@ -133,6 +133,9 @@ final class MeasureRoomModel: NSObject, ObservableObject, RoomCaptureSessionDele
         do {
             let folder = try ScanStore.newFolder("Виміри кімнати")
             try RoomReport.text(room).write(to: folder.appendingPathComponent("rozmiry.txt"), atomically: true, encoding: .utf8)
+            let plan = RoomReport.plan(room)
+            try plan.pdf().write(to: folder.appendingPathComponent("plan.pdf"))
+            try plan.dxf().write(to: folder.appendingPathComponent("plan.dxf"), atomically: true, encoding: .utf8)
             try camera.snapshot().pngData()?.write(to: folder.appendingPathComponent("foto.png"))
             toast = "Збережено в «Мої скани»"
         } catch { toast = error.localizedDescription }
@@ -171,11 +174,10 @@ struct MeasureScreen: View {
                 if !hint.isEmpty { HintLabel(text: hint) }
                 Spacer()
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.title3.bold().monospacedDigit())
+                    Text(title).font(.number(26)).minimumScaleFactor(0.7)
                     if !detail.isEmpty { Text(detail).monospacedDigit() }
                     if !footnote.isEmpty { Text(footnote).font(.subheadline).foregroundStyle(.secondary) }
-                    Button(toast ?? "Зберегти виміри", action: save)
-                        .buttonStyle(.borderedProminent).controlSize(.large).frame(maxWidth: .infinity)
+                    Button(action: save) { Text(toast ?? "Зберегти виміри").frame(maxWidth: .infinity) }.buttonStyle(TapeButton())
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding()
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))

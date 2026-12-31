@@ -23,6 +23,13 @@ jobs:
           swiftc -o /tmp/frames Sources/FrameFile.swift Tests/frames/main.swift
           /tmp/frames
           python3 Tests/frames/check.py
+      - name: Test floor plan
+        run: |
+          swiftc -o /tmp/planner Sources/Plan2D.swift Tests/plan/Demo.swift Tests/plan/main.swift
+          /tmp/planner
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install ezdxf
+          /tmp/v/bin/python Tests/plan/check.py
+          echo "PIC plan $(base64 -i /tmp/plan.png)"
       - name: Generate Xcode project
         run: |
           brew install xcodegen
@@ -48,6 +55,26 @@ jobs:
           name: Skan3D
           path: Skan3D.ipa
           if-no-files-found: error
+
+  screens:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Screenshots of the interface
+        run: |
+          brew install xcodegen && xcodegen generate
+          xcodebuild -project Skan3D.xcodeproj -scheme Preview -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath pre CODE_SIGNING_ALLOWED=NO build > pre.log || { grep error: pre.log | sort -u; exit 1; }
+          D=$(xcrun simctl list devices available | grep -m1 -E "iPhone [0-9]+ Pro \(" | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl boot $D; xcrun simctl bootstatus $D -b
+          xcrun simctl install $D pre/Build/Products/Debug-iphonesimulator/Preview.app
+          for s in home library laptop guide detail review plan record; do
+            [ $s = guide ] && xcrun simctl ui $D appearance dark || xcrun simctl ui $D appearance light
+            xcrun simctl launch --terminate-running-process $D ua.skan3d.preview -screen $s; sleep 7
+            xcrun simctl io $D screenshot /tmp/$s.png; sips -Z 1100 -s format jpeg -s formatOptions 70 /tmp/$s.png --out /tmp/$s.jpg >/dev/null
+            echo "PIC $s $(base64 -i /tmp/$s.jpg)"
+          done
 
   windows:
     runs-on: windows-latest

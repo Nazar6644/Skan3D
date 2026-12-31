@@ -12,8 +12,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Скан 3D
-        CFBundleShortVersionString: "1.7"
-        CFBundleVersion: "8"
+        CFBundleShortVersionString: "1.8"
+        CFBundleVersion: "9"
         NSCameraUsageDescription: Камера потрібна, щоб сканувати предмети й приміщення.
         NSLocalNetworkUsageDescription: Потрібно, щоб передавати скани на комп'ютер по Wi-Fi.
         UIFileSharingEnabled: true
@@ -26,3 +26,31 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  Preview:
+    type: application
+    platform: iOS
+    sources:
+      - Tests/preview
+      - Tests/plan/Demo.swift
+      - Sources/Assets.xcassets
+      - Sources/Design.swift
+      - Sources/Modes.swift
+      - Sources/HomeView.swift
+      - Sources/ScanDetail.swift
+      - Sources/ScanStore.swift
+      - Sources/TransferView.swift
+      - Sources/WebServer.swift
+      - Sources/SecureLink.swift
+      - Sources/CameraParts.swift
+      - Sources/RoomReview.swift
+      - Sources/RoomDetail.swift
+      - Sources/RoomScene.swift
+      - Sources/Plan2D.swift
+      - Sources/STL.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.skan3d.preview
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES

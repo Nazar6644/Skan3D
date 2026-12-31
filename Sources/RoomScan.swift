@@ -97,6 +97,7 @@ final class RoomScanModel: ObservableObject {
     @Published var room: CapturedRoom?
     @Published var pieces: [RoomPiece] = []
     @Published var scene: SCNScene?
+    @Published var plan: CGImage?
     @Published var error: String?
     @Published var saved: String?
     @Published var saving = false
@@ -132,12 +133,15 @@ final class RoomScanModel: ObservableObject {
                 }
             }.value
             pieces = found
-            rebuild()
             self.room = room
+            rebuild()
         }
     }
 
-    func rebuild() { scene = RoomScene.make(panels: panels, pieces: pieces) }
+    func rebuild() {
+        scene = RoomScene.make(panels: panels, pieces: pieces)
+        plan = room.flatMap { RoomReport.plan($0, pieces).image() }
+    }
 
     nonisolated private static func splitter(_ room: CapturedRoom) -> RoomSplitter {
         let bottoms = room.walls.map { $0.transform.columns.3.y - $0.dimensions.y / 2 }
@@ -179,10 +183,13 @@ final class RoomScanModel: ObservableObject {
                     _ = full.write(to: folder.appendingPathComponent("room-full.usdz"), options: nil, delegate: nil, progressHandler: nil)
                     try RoomScene.obj(panels: panels, pieces: pieces)
                         .write(to: folder.appendingPathComponent("room-full.obj"), atomically: true, encoding: .utf8)
+                    let plan = RoomReport.plan(room, pieces)
+                    try plan.pdf().write(to: folder.appendingPathComponent("plan.pdf"))
+                    try plan.dxf().write(to: folder.appendingPathComponent("plan.dxf"), atomically: true, encoding: .utf8)
                     try RoomReport.text(room, pieces: pieces)
                         .write(to: folder.appendingPathComponent("rozmiry.txt"), atomically: true, encoding: .utf8)
                 }.value
-                saved = "Збережено 3D-моделі та файл із розмірами. Повна кімната з формою речей: room-full."
+                saved = "Збережено 3D-кімнату, план у PDF і DXF та розміри."
             } catch {
                 self.error = error.localizedDescription
             }
@@ -201,6 +208,30 @@ enum RoomReport {
         var sum = SIMD3<Float>(repeating: 0)
         for i in 1..<(c.count - 1) { sum += simd_cross(c[i] - c[0], c[i + 1] - c[0]) }
         return simd_length(sum) / 2
+    }
+
+    static func plan(_ room: CapturedRoom, _ pieces: [RoomPiece]? = nil) -> Plan2D {
+        func l(_ s: [CapturedRoom.Surface]) -> [Plan2D.Line] { s.map { Plan2D.line($0.transform, $0.dimensions.x) } }
+        var p = Plan2D(walls: l(room.walls), doors: l(room.doors), windows: l(room.windows), openings: l(room.openings))
+        if let pieces {
+            p.items = pieces.map { x in
+                let z = SIMD3<Float>(-x.axis.z, 0, x.axis.x)
+                return .init(name: x.name, corners: [(-1, -1), (1, -1), (1, 1), (-1, 1)].map { k in
+                    let q = x.center + x.axis * (Float(k.0) * x.size.x / 2) + z * (Float(k.1) * x.size.z / 2)
+                    return SIMD2<Float>(q.x, -q.z)
+                })
+            }
+        } else {
+            p.items = room.objects.map { o in
+                .init(name: name(o.category), corners: [(-1, -1), (1, -1), (1, 1), (-1, 1)].map { k in
+                    let q = o.transform * SIMD4<Float>(Float(k.0) * o.dimensions.x / 2, 0, Float(k.1) * o.dimensions.z / 2, 1)
+                    return SIMD2<Float>(q.x, -q.z)
+                })
+            }
+        }
+        p.area = room.floors.map(area).reduce(0, +)
+        p.height = room.walls.map(\.dimensions.y).max() ?? 0
+        return p.leveled()
     }
 
     static func m2(_ v: Float) -> String { String(format: "%.2f", v) }
@@ -280,39 +311,9 @@ struct RoomScanView: View {
     @StateObject private var model = RoomScanModel()
     @Environment(\.dismiss) private var dismiss
 
-    /// Перегляд перед збереженням: назви можна виправити, зайве видалити.
     private var review: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                SceneView(scene: model.scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-                    .frame(height: 300)
-                List {
-                    Section("Знайдено предметів: \(model.pieces.count)") {
-                        ForEach($model.pieces) { $piece in
-                            HStack(spacing: 12) {
-                                Circle().frame(width: 14, height: 14)
-                                    .foregroundStyle(Color(RoomScene.color(model.pieces.firstIndex { $0.id == piece.id } ?? 0)))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    TextField("Назва", text: $piece.name)
-                                    Text(String(format: "%.2f × %.2f × %.2f м", piece.size.x, piece.size.y, piece.size.z)
-                                         + (piece.hasShape ? "" : ", без точної форми"))
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .onDelete { model.pieces.remove(atOffsets: $0); model.rebuild() }
-                    }
-                }
-                .scrollDismissesKeyboard(.interactively)
-            }
-            .navigationTitle("Кімната").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрити") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(model.saving ? "Зберігаю…" : "Зберегти") { model.save() }.disabled(model.saving)
-                }
-            }
-        }
+        RoomReview(scene: model.scene, plan: model.plan, pieces: $model.pieces, saving: model.saving,
+                   changed: model.rebuild, save: model.save, close: { dismiss() })
     }
 
     var body: some View {
@@ -332,10 +333,10 @@ struct RoomScanView: View {
                         ProgressView(model.progress > 0 ? "Впізнаю предмети: \(Int(model.progress * 100))%" : "Обробляю…")
                             .padding().background(.ultraThinMaterial, in: Capsule())
                     } else {
-                        Button("Завершити") { model.finish() }.buttonStyle(.borderedProminent)
+                        Button("Завершити") { model.finish() }.buttonStyle(TapeButton())
                     }
                 }
-                .controlSize(.large).padding()
+                .padding()
             }
         }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }

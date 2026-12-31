@@ -2,7 +2,6 @@ import SwiftUI
 
 struct TransferView: View {
     @ObservedObject private var server = WebServer.shared
-    @Environment(\.dismiss) private var dismiss
 
     private var grouped: String {
         stride(from: 0, to: server.code.count, by: 4).map { i in
@@ -20,11 +19,11 @@ struct TransferView: View {
                         Label(live ? (server.byCable ? "На зв'язку через кабель" : "На зв'язку через Wi-Fi")
                                    : server.paired ? "Ноутбук зараз не підключений" : "Ще не з'єднано",
                               systemImage: live ? "lock.fill" : "laptopcomputer")
-                            .foregroundStyle(live ? Color.green : Color.secondary)
+                            .foregroundStyle(live ? Ink.petrol : Ink.soft)
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Код для нового ноутбука").font(.subheadline).foregroundStyle(.secondary)
-                        Text(grouped).font(.title2.monospacedDigit().bold()).minimumScaleFactor(0.6).lineLimit(1)
+                        Text(grouped).font(.number(30)).foregroundStyle(Ink.ink).minimumScaleFactor(0.6).lineLimit(1)
                     }
                 } header: { Text("Програма для Windows") } footer: {
                     Text("Введи код у програмі Skan3D один раз. Обмін шифрується, і скани передаються самі, доки додаток відкритий.")
@@ -45,8 +44,8 @@ struct TransferView: View {
                     Section { Button("Від'єднати всі комп'ютери", role: .destructive) { server.forgetComputers() } }
                 }
             }
-            .navigationTitle("Зв'язок з ноутбуком").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
+            .scrollContentBackground(.hidden).background(Ink.paper.ignoresSafeArea())
+            .navigationTitle("Ноутбук")
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true

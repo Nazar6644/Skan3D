@@ -86,11 +86,11 @@ struct MeshScanView: View {
                     Spacer()
                     HintLabel(text: "Води камерою, доки сітка не вкриє об'єкт")
                     HStack {
-                        Button("Заново") { model.start() }.buttonStyle(.bordered)
+                        Button("Заново") { model.start() }.buttonStyle(GlassButton())
                         Button(model.saving ? "Зберігаю…" : "Зберегти") { model.save() }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(TapeButton())
                     }
-                    .controlSize(.large).disabled(model.saving)
+                    .disabled(model.saving)
                 }
                 .padding()
             }

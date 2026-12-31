@@ -205,23 +205,23 @@ struct ObjectScanView: View {
     @ViewBuilder private var controls: some View {
         switch model.stage {
         case .ready:
-            Button("Далі") { model.detect() }.buttonStyle(.borderedProminent).controlSize(.large)
+            Button("Далі") { model.detect() }.buttonStyle(TapeButton())
         case .detecting:
             HStack {
-                Button("Заново") { model.session?.resetDetection() }.buttonStyle(.bordered)
-                Button("Почати знімати") { model.session?.startCapturing() }.buttonStyle(.borderedProminent)
-            }.controlSize(.large)
+                Button("Заново") { model.session?.resetDetection() }.buttonStyle(GlassButton())
+                Button("Почати знімати") { model.session?.startCapturing() }.buttonStyle(TapeButton())
+            }
         case .capturing:
             VStack(spacing: 10) {
                 if model.passDone {
                     HStack {
                         Button("Ще коло") { model.session?.beginNewScanPass() }
                         Button("Перевернув предмет") { model.session?.beginNewScanPassAfterFlip() }
-                    }.buttonStyle(.bordered)
+                    }.buttonStyle(GlassButton())
                 }
                 Button("Завершити") { model.session?.finish() }
-                    .buttonStyle(.borderedProminent).disabled(model.shots < 20)
-            }.controlSize(.large)
+                    .buttonStyle(TapeButton()).disabled(model.shots < 20)
+            }
         default:
             EmptyView()
         }
