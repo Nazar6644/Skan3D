@@ -161,7 +161,7 @@ namespace Skan3D
                     tools.Controls.Add(Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square));
                 }
                 tools.Controls.Add(Btn("Вмістити", () => { Plan.Fit(); Wall.Fit(); }));
-                tools.Controls.Add(Btn("↶", () => { room.Undo(); Fresh(); }, false, room.CanUndo)); tools.Controls.Add(Btn("↷", () => { room.Redo(); Fresh(); }, false, room.CanRedo));
+                tools.Controls.Add(Btn("Скасувати", () => { room.Undo(); Fresh(); }, false, room.CanUndo)); tools.Controls.Add(Btn("Повернути", () => { room.Redo(); Fresh(); }, false, room.CanRedo));
             }
             tools.ResumeLayout();
         }
@@ -284,7 +284,7 @@ namespace Skan3D
         public Bitmap PlanImage()
         {
             const int W = 2339, H = 1654; var b = new Bitmap(W, H, PixelFormat.Format24bppRgb);
-            using (var v = new PlanView { Room = room, Size = new Size(W, H - 170) }) using (var g = Graphics.FromImage(b)) using (var big = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel)) using (var f = new Font("Segoe UI", 22, GraphicsUnit.Pixel))
+            using (var v = new PlanView { Room = room, Size = new Size(W, H - 170), Boost = 2.4f }) using (var g = Graphics.FromImage(b)) using (var big = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel)) using (var f = new Font("Segoe UI", 22, GraphicsUnit.Pixel))
             {
                 g.Clear(Color.White); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; b.SetResolution(96, 96); v.Draw(g);
                 g.DrawLine(Pens.Black, 60, H - 150, W - 60, H - 150); g.DrawString((string.IsNullOrEmpty(room.Object) ? "" : room.Object + ". ") + room.Title, big, Brushes.Black, 60, H - 135);

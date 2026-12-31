@@ -43,7 +43,9 @@ namespace Skan3D
         protected virtual void Drag(PointF m) { }
         protected virtual void Drop(PointF m) { }
         protected virtual void Pick(PointF m) { }
-        protected float U => DeviceDpi / 96f;
+        /// Для аркуша на друк усе малюється більшим.
+        public float Boost = 1;
+        protected float U => DeviceDpi / 96f * Boost;
         protected float Scale0 { get { var w = World; return Math.Max(1, Math.Min((Width - 24 * U) / Math.Max(0.1f, w.Width), (Height - 24 * U) / Math.Max(0.1f, w.Height))); } }
         protected float S => Scale0 * Zoom;
         protected PointF Px(double x, double y) { var w = World; return new PointF(Width / 2f + ((float)x - w.X - w.Width / 2) * S + Dx, Height / 2f + ((float)y - w.Y - w.Height / 2) * S + Dy); }
@@ -68,7 +70,7 @@ namespace Skan3D
         }
         protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (Room == null) return; if (!Moved && e.Button == MouseButtons.Left) Pick(At(e.Location)); else if (!pan) Drop(At(e.Location)); }
         protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.F) Fit(); }
-        protected Font F(float size, bool bold = false) => new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size);
+        protected Font F(float size, bool bold = false) => new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size * Boost);
         protected void Empty(Graphics g, string t) { using (var f = F(12)) using (var b = new SolidBrush(Ink.Soft)) using (var s = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(t, f, b, new RectangleF(40, 0, Math.Max(1, Width - 80), Height), s); }
         /// Напис по центру, повернутий уздовж лінії й завжди читабельний.
         protected static void Label(Graphics g, string t, Font f, Color c, PointF p, double deg, bool halo)

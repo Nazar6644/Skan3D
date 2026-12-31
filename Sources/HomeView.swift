@@ -16,12 +16,27 @@ struct StartView: View {
     @State private var mode: ScanMode?
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    Text("Якого розміру річ?").font(.title3).foregroundStyle(Ink.soft).padding(.horizontal, 20)
+            // Усе вміщається на екран; гортання вмикається лише з дуже великим шрифтом.
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Ink.paper.ignoresSafeArea())
+            .navigationTitle("Скан 3D").navigationBarTitleDisplayMode(.inline)
+        }
+        .fullScreenCover(item: $mode) { ScanFlow(mode: $0) }
+        .onChange(of: mode) { _, now in
+            if now == nil { NotificationCenter.default.post(name: .scansChanged, object: nil) }
+        }
+    }
+
+    private var content: some View {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Якого розміру річ?").font(.title2.bold()).foregroundStyle(Ink.ink).padding(.horizontal, 20)
                     TapePicker { mode = $0 }
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Лише виміряти").font(.title3.bold()).foregroundStyle(Ink.ink)
+                        Text("Лише виміряти").font(.headline).foregroundStyle(Ink.ink)
                         HStack(spacing: 12) {
                             measure(.measureRoom)
                             measure(.measureObject)
@@ -38,24 +53,15 @@ struct StartView: View {
                     }.padding(.horizontal, 20)
                 }
                 .padding(.vertical, 8)
-            }
-            .background(Ink.paper.ignoresSafeArea())
-            .navigationTitle("Скан 3D")
-        }
-        .fullScreenCover(item: $mode) { ScanFlow(mode: $0) }
-        .onChange(of: mode) { _, now in
-            if now == nil { NotificationCenter.default.post(name: .scansChanged, object: nil) }
-        }
     }
 
     private func measure(_ m: ScanMode) -> some View {
         Button { mode = m } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
                 Image(systemName: m.icon).font(.title2).foregroundStyle(Ink.petrol)
                 Text(m.title).font(.headline).foregroundStyle(Ink.ink)
-                Text(m.detail).font(.subheadline).foregroundStyle(Ink.soft)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).padding(12)
             .background(Ink.sheet, in: RoundedRectangle(cornerRadius: 6))
         }
         .disabled(!m.isAvailable).opacity(m.isAvailable ? 1 : 0.5)
@@ -65,7 +71,7 @@ struct StartView: View {
 /// Режими на стрічці рулетки: вибираєш за розміром речі.
 struct TapePicker: View {
     let pick: (ScanMode) -> Void
-    private let row: CGFloat = 88
+    private let row: CGFloat = 78
     var body: some View {
         ZStack(alignment: .topLeading) {
             Canvas { ctx, size in
