@@ -171,7 +171,7 @@ namespace Skan3D
                 }
             Need(cnt > 200 && Math.Abs(sx / cnt - 3.8) < 0.004 && Math.Abs(sy / cnt - 0.3) < 0.004, $"розетка на фото: {sx / cnt:0.000} м від кута, {sy / cnt:0.000} м від підлоги");
             Need(File.Exists(Path.Combine(folder, $"stina-{w0.Id + 1:00}.jpg")), "фото стіни збережено");
-            using (var crop = WallPhoto.Crop(r, w0, 0.9, 0.3, 200, out var from)) Need(from != null && crop.GetPixel(100, 110).G > 200, "вирізка з оригінального фото");
+            using (var crop = WallPhoto.Crop(r, w0, 0.9, 0.3, 200, out var from)) Need(from != null && crop.GetPixel(100, 104).G > 200, "вирізка з оригінального фото");
 
             // Рулетка.
             var opposite = r.Walls[(1 + shift) % 6];
