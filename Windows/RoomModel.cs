@@ -22,8 +22,28 @@ namespace Skan3D
     }
 
     class Hole { public string Kind; public double X, Bottom, W, H; }       // X – початок від лівого краю стіни, м
-    class Mark { public int Wall; public double X, Y; public string Kind = "", Note = ""; }
-    class Thing { public string Name; public P2[] Corners; public double Height; }
+    /// Точка на стіні: X від лівого кута, Y від підлоги. На стелі Wall = -1, а X, Y – частка габариту кімнати.
+    class Mark
+    {
+        public int Wall; public double X, Y; public string Kind = "", Note = "";
+        public string Load = "gen"; public double? Watts; public int Group; public bool Smart, Backup;
+        public Mark Copy() => (Mark)MemberwiseClone();
+    }
+    class Thing
+    {
+        public string Name; public P2[] Corners; public double Height;
+        /// Відстань від точки до речі на плані, 0 – усередині.
+        public double Near(P2 p)
+        {
+            double best = 1e9; bool all = true, none = true;
+            for (int i = 0; i < Corners.Length; i++)
+            {
+                P2 a = Corners[i], e = Corners[(i + 1) % Corners.Length] - a; double t = Math.Max(0, Math.Min(1, (p - a).Dot(e) / Math.Max(1e-9, e.Dot(e))));
+                best = Math.Min(best, (a + e * t - p).Length); if (e.Cross(p - a) > 0) none = false; else all = false;
+            }
+            return all || none ? 0 : best;
+        }
+    }
 
     /// Стіна у плані. A→B іде зліва направо, якщо дивитися на неї з кімнати.
     class Wall
@@ -65,6 +85,10 @@ namespace Skan3D
         public bool Square;
         /// Старий вимір: без фото, висоту вікон від підлоги не записано.
         public bool Simple;
+        /// Метрів кабелю від щита до дверей кімнати, коли щит в іншому місці.
+        public double Feed = 6;
+        public bool? Wet;
+        public bool IsWet => Wet ?? (new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
         public double? TapeHeight;
         public List<Thing> Things = new List<Thing>();
         public List<Photo> Photos = new List<Photo>();
@@ -149,10 +173,12 @@ namespace Skan3D
                 l.Add((new P2(N(v["10"]), -N(v["20"])), new P2(N(v["11"]), -N(v["21"]))));
             }
             // Висоти записано поруч текстом, у тому ж порядку.
-            var high = new Dictionary<string, List<double>>(); string part = ""; double all = 2.7; var txt = Path.Combine(folder, "rozmiry.txt");
+            var high = new Dictionary<string, List<double>>(); string part = ""; double all = 2.7; var names = new List<string>(); var txt = Path.Combine(folder, "rozmiry.txt");
             if (File.Exists(txt)) foreach (var s in File.ReadAllLines(txt, Encoding.UTF8))
                 {
                     var h = System.Text.RegularExpressions.Regex.Match(s, @"висота:? (\d+\.\d+) м", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    var thing = System.Text.RegularExpressions.Regex.Match(s, @"^(.+): \d+\.\d+ м × \d+\.\d+ м × ");
+                    if (thing.Success) { names.Add(thing.Groups[1].Value); continue; }
                     if (s.StartsWith("Висота") && h.Success) all = double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture);
                     else if (h.Success && s.Length > 0 && char.IsDigit(s[0])) { if (!high.ContainsKey(part)) high[part] = new List<double>(); high[part].Add(double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture)); }
                     else if (s.Trim() != "") part = s.Trim();
@@ -166,7 +192,7 @@ namespace Skan3D
                         double h = High(q.Item3, k / 4, q.Item4);
                         r.Attach(new Raw { A = (l[k].a + l[k + 1].a) * 0.5, B = (l[k].b + l[k + 1].b) * 0.5, H = h, Bottom = q.Item2 == "windows" ? Math.Max(0, Math.Min(0.9, all - h)) : 0 }, q.Item2);
                     }
-            if (lines.TryGetValue("MEBLI", out var m)) for (int k = 0; k + 3 < m.Count; k += 4) r.Things.Add(new Thing { Name = "", Corners = new[] { m[k].a, m[k + 1].a, m[k + 2].a, m[k + 3].a } });
+            if (lines.TryGetValue("MEBLI", out var m)) for (int k = 0; k + 3 < m.Count; k += 4) r.Things.Add(new Thing { Name = k / 4 < names.Count ? names[k / 4] : "", Corners = new[] { m[k].a, m[k + 1].a, m[k + 2].a, m[k + 3].a } });
             return r.Finish();
         }
 
@@ -340,16 +366,19 @@ namespace Skan3D
         }
 
         string State() => Json().Serialize(new Dictionary<string, object> {
-            ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight,
+            ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
-            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note }).ToArray() });
+            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup }).ToArray() });
 
         void Restore(string text)
         {
             var j = Json().Deserialize<Dictionary<string, object>>(text);
-            var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"] }).Where(m => m.Wall >= 0 && m.Wall < Walls.Count).ToList();
+            var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"],
+                Load = m.TryGetValue("load", out var l) && l != null ? (string)l : "gen", Watts = m.TryGetValue("watts", out var v) && v != null ? Convert.ToDouble(v) : (double?)null, Group = m.TryGetValue("group", out var g) ? Convert.ToInt32(g) : 0,
+                Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
+            Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null;
             foreach (var w in Walls) w.Tape = null;
             foreach (var t in tape) if (t[0] >= 0 && t[0] < Walls.Count) Walls[(int)t[0]].Tape = t[1];
             Marks = marks;
@@ -402,17 +431,71 @@ namespace Skan3D
                     Line(a - t, b - t, l); Line(a + t, b + t, l); Line(a - t, a + t, l); Line(b - t, b + t, l);
                 }
             }
-            foreach (var t in Things) { for (int i = 0; i < 4; i++) Line(t.Corners[i], t.Corners[(i + 1) % 4], "MEBLI"); Text(t.Name, (t.Corners[0] + t.Corners[2]) * 0.5, 0.09, 0, "MEBLI"); }
+            foreach (var t in Things.Select(Placed)) { for (int i = 0; i < 4; i++) Line(t.Corners[i], t.Corners[(i + 1) % 4], "MEBLI"); Text(t.Name, (t.Corners[0] + t.Corners[2]) * 0.5, 0.09, 0, "MEBLI"); }
             foreach (var m in Marks)
             {
-                var p = Place(m); o.Append($"0\nCIRCLE\n8\nTOCHKY\n10\n{F(p.X)}\n20\n{F(-p.Y)}\n30\n{F(m.Y * Hk)}\n40\n40.0\n");
-                Text(m.Kind + " h=" + Math.Round(m.Y * Hk * 1000), p + new P2(0, 0.15), 0.07, 0, "TOCHKY");
+                var p = Place(m); o.Append($"0\nCIRCLE\n8\nTOCHKY\n10\n{F(p.X)}\n20\n{F(-p.Y)}\n30\n{F(HeightOf(m))}\n40\n40.0\n");
+                Text(m.Kind + " h=" + Math.Round(HeightOf(m) * 1000), p + new P2(0, 0.15), 0.07, 0, "TOCHKY");
             }
             return o.Append("0\nENDSEC\n0\nEOF\n").ToString();
         }
 
+        (P2 lo, P2 size) Box()
+        {
+            var p = Walls.Where(w => w.Real).SelectMany(w => new[] { w.A, w.B }).ToArray(); if (p.Length == 0) return (new P2(0, 0), new P2(1, 1));
+            var lo = new P2(p.Min(q => q.X), p.Min(q => q.Y)); return (lo, new P2(p.Max(q => q.X), p.Max(q => q.Y)) - lo);
+        }
+        /// Точна точка на плані: на лінії стіни або на стелі.
+        public P2 Spot(Mark m) { if (m.Wall < 0) { var b = Box(); return b.lo + new P2(b.size.X * m.X, b.size.Y * m.Y); } var w = Walls[m.Wall]; return w.A + (w.B - w.A).Unit * (m.X * w.K); }
+        public double HeightOf(Mark m) => m.Wall < 0 ? Height : m.Y * Hk;
+        /// Ставить позначку на найближчу стіну або на стелю.
+        public void Put(Mark m, P2 p)
+        {
+            if (m.Kind == "Світильник") { var b = Box(); m.Wall = -1; m.X = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.X - b.lo.X) / b.size.X)), 3); m.Y = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.Y - b.lo.Y) / b.size.Y)), 3); return; }
+            var w = Closest(p); if (w == null) return;
+            m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3);
+        }
+        static double Away(Wall w, P2 p) { var u = (w.B - w.A).Unit; double t = Math.Max(0, Math.Min(w.Length, (p - w.A).Dot(u))); return (w.A + u * t - p).Length; }
+        public Wall Closest(P2 p) => Walls.Where(w => w.Real).OrderBy(w => Away(w, p)).FirstOrDefault();
+
+        public bool Inside(P2 p)
+        {
+            bool o = false;
+            for (int i = 0; i < Loop; i++) { P2 a = Walls[i].A, b = Walls[i].B; if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y) + a.X) o = !o; }
+            return o || Walls.Take(Loop).Any(w => Away(w, p) < 0.02);
+        }
+
+        /// Двері – звідси в кімнату заходить кабель.
+        public P2 Door()
+        {
+            foreach (var w in Walls) foreach (var h in w.Holes) if (h.Kind == "doors") return w.A + (w.B - w.A).Unit * ((h.X + h.W / 2) * w.K);
+            return Walls.Count > 0 ? Walls[0].A : new P2(0, 0);
+        }
+
+        /// Найкоротший шлях уздовж контуру; точка на стелі спершу йде до найближчої стіни.
+        public (double d, P2[] path) Along(P2 a, P2 b)
+        {
+            var at = new double[Loop + 1]; for (int i = 0; i < Loop; i++) at[i + 1] = at[i] + Walls[i].Length;
+            double all = at[Loop];
+            (double s, P2 p) On(P2 q) { var w = Walls.Take(Loop).OrderBy(x => Away(x, q)).First(); var u = (w.B - w.A).Unit; double t = Math.Max(0, Math.Min(w.Length, (q - w.A).Dot(u))); return (at[w.Id] + t, w.A + u * t); }
+            var A = On(a); var B = On(b); double fwd = ((B.s - A.s) % all + all) % all; bool forward = fwd <= all - fwd;
+            var path = new List<P2> { a, A.p }; double from = forward ? A.s : B.s, len = forward ? fwd : all - fwd; var mid = new List<P2>();
+            for (int k = 0; k < 2 * Loop; k++) { double s = at[k % Loop] + (k >= Loop ? all : 0); if (s > from + 1e-6 && s < from + len - 1e-6) mid.Add(Walls[k % Loop].A); }
+            if (!forward) mid.Reverse();
+            path.AddRange(mid); path.Add(B.p); path.Add(b);
+            return (len + (A.p - a).Length + (B.p - b).Length, path.ToArray());
+        }
+
+        /// Річ разом зі своєю стіною: коли стіну виправлено, меблі рухаються за нею.
+        public Thing Placed(Thing t)
+        {
+            var c = (t.Corners[0] + t.Corners[2]) * 0.5; var w = Walls.Where(x => x.Real).OrderBy(x => Off(x, c)).FirstOrDefault(); if (w == null) return t;
+            P2 u = (w.Sb - w.Sa).Unit, v = new P2(-u.Y, u.X), x1 = (w.B - w.A).Unit, y1 = new P2(-x1.Y, x1.X); double shift = (c - w.Sa).Dot(u) * (w.K - 1);
+            return new Thing { Name = t.Name, Height = t.Height, Corners = t.Corners.Select(p => w.A + x1 * ((p - w.Sa).Dot(u) + shift) + y1 * (p - w.Sa).Dot(v)).ToArray() };
+        }
+
         /// Місце позначки на плані, трохи всередину кімнати.
-        public P2 Place(Mark m) { var w = Walls[m.Wall]; var u = (w.B - w.A).Unit; return w.A + u * (m.X * w.K) + new P2(-u.Y, u.X) * 0.08; }
+        public P2 Place(Mark m) { if (m.Wall < 0) return Spot(m); var w = Walls[m.Wall]; var u = (w.B - w.A).Unit; return w.A + u * (m.X * w.K) + new P2(-u.Y, u.X) * 0.08; }
 
         static string Latin(string s)
         {

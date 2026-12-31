@@ -132,6 +132,14 @@ namespace Skan3D
             File.WriteAllText(Path.Combine(dir, "kimnata.json"), new JavaScriptSerializer { MaxJsonLength = 100000000 }.Serialize(j));
         }
 
+        /// Приклад електрики для уявної вітальні.
+        public static void Wire(Room r, int first)
+        {
+            void A(int wall, double x, double y, string kind, string load = "gen", bool backup = false) => r.Marks.Add(new Mark { Wall = (first + wall) % 6, X = x, Y = y, Kind = kind, Load = load, Backup = backup });
+            A(0, 0.9, 0.3, "Розетка", "tvs"); A(0, 3.8, 0.3, "Розетка", "ac"); A(1, 0.6, 0.3, "Розетка"); A(2, 1.63, 1.1, "Розетка", "kettle"); A(2, 0.6, 0.3, "Розетка", "pc", true); A(4, 1.4, 0.95, "Вимикач"); A(5, 1.6, 0.3, "Розетка", "router", true); A(1, 2.9, 0.3, "Інтернет"); A(0, 4.3, 2.3, "Датчик руху"); A(5, 1.0, 1.6, "Слабкострумова шафа");
+            foreach (var p in new[] { new P2(1.0, 1.4), new P2(3.4, 1.5) }) { var m = new Mark { Kind = "Світильник", Backup = true }; r.Put(m, p); r.Marks.Add(m); }
+        }
+
         public static void Test(string dir, Action<string> log)
         {
             void Need(bool ok, string what) { log((ok ? "ok " : "FAIL ") + what); if (!ok) throw new Exception(what); }
