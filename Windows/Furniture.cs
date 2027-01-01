@@ -13,7 +13,7 @@ namespace Skan3D
         /// Повертає false, коли предмет незнайомий і його треба підписати.
         public static bool Draw(Graphics g, Room r, Thing t, Func<P2, PointF> px, float unit)
         {
-            var c = t.Corners; double Len(int i) => (c[(i + 1) % 4] - c[i]).Length;
+            var c = t.Corners; double Len(int i) => (c[(i + 1) % 4] - c[i % 4]).Length;
             // Спинка – той бік, що ближче до стіни: у ліжка короткий, у решти довгий.
             bool bed = t.Name == "Ліжко"; double a = Math.Min(Len(0), Len(1)), b = Math.Max(Len(0), Len(1));
             int back = Enumerable.Range(0, 4).Where(i => b - a < 0.1 * b || (bed ? Len(i) < (a + b) / 2 : Len(i) > (a + b) / 2)).OrderBy(i => Near(r, (c[i] + c[(i + 1) % 4]) * 0.5)).First();
