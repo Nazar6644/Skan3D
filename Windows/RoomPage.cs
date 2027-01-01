@@ -103,6 +103,8 @@ namespace Skan3D
             else if (Board.SelMod != null) { int id = Board.SelMod.Id; EditBoard(b => { b.Mods.RemoveAll(m => m.Id == id); b.Wires.RemoveAll(w => BoardNet.ModOf(w.A) == id || BoardNet.ModOf(w.B) == id); }); }
         }
         public event Action WantBoard;
+        /// Вибирає останню лінію (для знімків).
+        public void ShowLast() { Chart.Sel = net.Lines.LastOrDefault(); Side(); Chart.Invalidate(); }
 
         // MARK: групи
 
@@ -129,7 +131,7 @@ namespace Skan3D
         }
         void PutGroup(IEnumerable<Mark> marks, string v) { var list = marks.ToList(); int id = v == "new" ? NewGroup("") : int.Parse(v); if (v == "new" && id == 0) { Side(); return; } Change(() => { foreach (var m in list) m.Group = id; }); }
         /// Усі розетки, світло й вимикачі кімнати – в одну групу; потужні прилади лишаються на своїх лініях.
-        void OneLine()
+        public void OneLine()
         {
             var list = net.Dots.Where(d => d.R == room && (d.Light || d.M.Kind == "Вимикач" || d.Socket && !d.A.Own && d.W <= 3600)).Select(d => d.M).ToList(); if (list.Count == 0) { Say?.Invoke("Спершу постав розетки й світло"); return; } int id = NewGroup(room.Title + ": розетки й світло"); if (id != 0) Change(() => { foreach (var m in list) m.Group = id; });
         }
@@ -497,8 +499,8 @@ namespace Skan3D
         {
             using (var f = new Form { Text = "Назва", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, Font = Font, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = Ink.Paper, ForeColor = Ink.Text })
             {
-                Ink.Title(f); var p = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Padding = new Padding(14) }; TextBox o = new TextBox { Text = room.Object, Width = 240, BackColor = Ink.Field, ForeColor = Ink.Text }, n = new TextBox { Text = room.Name, Width = 240, BackColor = Ink.Field, ForeColor = Ink.Text };
-                p.Controls.Add(new Label { Text = "Об'єкт", AutoSize = true, Margin = new Padding(3, 7, 10, 3) }); p.Controls.Add(o); p.Controls.Add(new Label { Text = "Кімната", AutoSize = true, Margin = new Padding(3, 7, 10, 3) }); p.Controls.Add(n);
+                Ink.Title(f); var p = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Padding = new Padding(14) }; var oe = new Entry(room.Object, Font) { Width = LogicalToDeviceUnits(260) }; var ne = new Entry(room.Name, Font) { Width = LogicalToDeviceUnits(260) }; TextBox o = oe.Box, n = ne.Box;
+                p.Controls.Add(new Label { Text = "Об'єкт", AutoSize = true, Margin = new Padding(3, 7, 10, 3) }); p.Controls.Add(oe); p.Controls.Add(new Label { Text = "Кімната", AutoSize = true, Margin = new Padding(3, 7, 10, 3) }); p.Controls.Add(ne);
                 var ok = Btn("Зберегти", () => f.DialogResult = DialogResult.OK, true); p.Controls.Add(new Label()); p.Controls.Add(ok); f.Controls.Add(p); f.AcceptButton = ok;
                 if (f.ShowDialog(this) == DialogResult.OK) { Change(() => { room.Object = o.Text.Trim(); room.Name = n.Text.Trim(); }); Reload(); set = Net.Load(Folder ?? "", room); Fresh(); }
             }

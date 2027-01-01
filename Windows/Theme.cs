@@ -218,7 +218,7 @@ class Pick : ComboBox
     class Entry : Panel
     {
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ink.Field, ForeColor = Ink.Text };
-        public Entry(string text, Font f) { DoubleBuffered = true; ResizeRedraw = true; Font = f; Box.Text = text; Box.Font = f; Controls.Add(Box); Height = Ink.Row(this); Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam; }
+        public Entry(string text, Font f) { DoubleBuffered = true; ResizeRedraw = true; Font = f; Box.Text = text; Box.Font = f; Controls.Add(Box); Height = Math.Max(Ink.Row(this), Box.Height + 12); Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam; }
         protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); int p = (int)(9 * DeviceDpi / 96f); Box.SetBounds(p, Math.Max(1, (Height - Box.Height) / 2), Math.Max(10, Width - 2 * p), Box.Height); }
         protected override void OnPaintBackground(PaintEventArgs e)
         {

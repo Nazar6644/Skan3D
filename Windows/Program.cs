@@ -69,7 +69,7 @@ namespace Skan3D
     {
         const string Key = @"Software\Skan3D", Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
         readonly Label status = new Label(), hint = new Label(), folderLabel = new Label();
-        readonly TextBox code = new TextBox();
+        readonly Entry codeBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 250 }; TextBox code => codeBox.Box;
         readonly Button pair = new FlatBtn();
         readonly FlowLayoutPanel pairing = new FlowLayoutPanel();
         readonly ListView list = new ListView();
@@ -80,7 +80,7 @@ namespace Skan3D
         static readonly (string id, string name)[] Pages = { ("home", "Кімнати"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
         readonly TopBar steps = new TopBar { Dock = DockStyle.Top, Steps = Pages };
         readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
-        readonly TextBox address = new TextBox { Width = 170 };
+        readonly Entry addressBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 190 }; TextBox address => addressBox.Box;
         readonly FlowLayoutPanel manual = new FlowLayoutPanel { AutoSize = true, Visible = false };
         bool quitting, told, working, askCode, hurry;
         readonly System.Collections.Generic.HashSet<string> failed = new System.Collections.Generic.HashSet<string>();
@@ -122,20 +122,17 @@ namespace Skan3D
             hint.ForeColor = Ink.Soft;
             hint.Margin = new Padding(3, 2, 3, 10);
 
-            code.Font = new Font("Segoe UI", 14f);
-            code.Width = 240;
             code.MaxLength = 24;
             StyleButton(pair, "З'єднати", true);
             pairing.AutoSize = true;
             pairing.Controls.AddRange(new Control[] {
-                new Label { Text = "Код з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, code, pair });
+                new Label { Text = "Код з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, codeBox, pair });
             pair.Click += async (s, e) => await DoPair();
             code.KeyDown += async (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await DoPair(); } };
 
-            address.Font = code.Font;
             var tryIt = new FlatBtn();
             StyleButton(tryIt, "Знайти", true);
-            manual.Controls.AddRange(new Control[] { new Label { Text = "Адреса з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, address, tryIt });
+            manual.Controls.AddRange(new Control[] { new Label { Text = "Адреса з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, addressBox, tryIt });
             tryIt.Click += (s, e) => TryAddress();
             address.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; TryAddress(); } };
 
@@ -226,7 +223,7 @@ namespace Skan3D
 
             rooms.Restyle();
             ForeColor = Ink.Text;
-            foreach (var t in new[] { code, address }) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; t.BorderStyle = BorderStyle.FixedSingle; }
+            foreach (var t in new[] { code, address }) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; }
             HandleCreated += (s, e) => { Ink.Title(this); steps.Fix(); };
             Show("home");
             if (demo)
@@ -387,6 +384,22 @@ namespace Skan3D
                 f.rooms.Wall.Spot = null;
                 f.Show("wall");
                 Save("13");
+                // Спільна група: справжнє вікно назви, далі навантаження й щит.
+                f.Show("plan");
+                using (var t = new System.Windows.Forms.Timer { Interval = 700 })
+                {
+                    t.Tick += (s, e) => { t.Stop(); var d = Application.OpenForms.Cast<Form>().FirstOrDefault(x => x.Modal); if (d == null) return; using (var b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, d.Size)); b.Save(Path.ChangeExtension(path, null) + "14.png"); } d.DialogResult = DialogResult.OK; };
+                    t.Start();
+                    f.rooms.OneLine();
+                }
+                f.Show("load");
+                f.rooms.ShowLast();
+                Save("15");
+                f.Show("board");
+                Save("16");
+                f.rooms.Undo();
+                f.Show("plan");
+                while (r.Marks.Any(m => m.Group != 0) && r.CanUndo) r.Undo();
                 f.rooms.Plan.Sel = null;
                 f.Restyle(true);
                 f.Show("plan");

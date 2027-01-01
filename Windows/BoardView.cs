@@ -112,7 +112,8 @@ namespace Skan3D
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e); if (!Any || Scheme || Room == null) return; var m = At(e.Location); Lay(); var n = NodeAt(m); if (from != null) { mouse = m; Invalidate(); }
-            if (n != over) { over = n; if (n != null) Cursor = Cursors.Hand; else if (e.Button == MouseButtons.None) Cursor = Cursors.Default; Ink.Tip(this, n == null ? null : Title(n)); Invalidate(); }
+            var hm = n == null ? ModAt(m) : null; string key = n ?? (hm == null ? null : "@" + hm.Id);
+            if (key != over) { over = key; if (n != null) Cursor = Cursors.Hand; else if (e.Button == MouseButtons.None) Cursor = Cursors.Default; var hl = Net.Lines.FirstOrDefault(x => x.Key == hm?.Line); if (n != null) Ink.Tip(this, Title(n)); else if (hm != null) Ink.Tip(this, hl != null ? $"{hl.No}. {hl.Name}: {hl.Curve}, {hl.Cable}" : hm.K.Name); Invalidate(); }
         }
         public string Title(string n)
         {
@@ -220,7 +221,7 @@ namespace Skan3D
             {
                 string a = m.Kind.StartsWith("spd") ? "УЗІП" : k.Breaks ? (l?.Lit == true ? "B" : "C") + m.A : m.A + " А"; if (k.Rcd) a += k.W > 1 ? ", 30 мА" : ""; g.DrawString(a, k.Rcd ? tf : big, t, P(-3, 1.0f, r.Width + 6, 0.42f), c);
                 if (m.Kind.StartsWith("volt")) using (var d = new SolidBrush(Color.FromArgb(127, 224, 165))) g.DrawString("230", big, d, P(0, 1.46f, r.Width, 0.6f), c);
-                string name = l != null ? l.No + ". " + l.Name : m.Kind == "cb" || m.Kind == "rcbo" ? "Резерв" : m.Kind == "rcd" ? "ПЗВ " + (B.Mods.Where(x => x.Kind == "rcd").OrderBy(x => x.Id).ToList().IndexOf(m) + 1) : k.Short; g.DrawString(name + (Net.Set.Phases == 3 && l != null ? $" L{l.Phase + 1}" : ""), f, t, P(1, 2.08f, r.Width - 2, 0.55f), c);
+                string name = l != null ? k.W == 1 ? "№ " + l.No : l.No + ". " + l.Name : m.Kind == "cb" || m.Kind == "rcbo" ? "Резерв" : m.Kind == "rcd" ? "ПЗВ " + (B.Mods.Where(x => x.Kind == "rcd").OrderBy(x => x.Id).ToList().IndexOf(m) + 1) : k.Short; g.DrawString(name + (Net.Set.Phases == 3 && l != null ? $" L{l.Phase + 1}" : ""), f, t, P(1, 2.08f, r.Width - 2, 0.55f), c);
                 // Позначення клем – одразу біля гвинта.
                 foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (q.Top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c);
             }
