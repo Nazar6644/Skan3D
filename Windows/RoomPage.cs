@@ -57,14 +57,14 @@ namespace Skan3D
                 Item(m, "План у PDF", on, () => Export("План.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, Pdf(PlanImage(false)))));
                 Item(m, "План у DXF для FreeCAD і AutoCAD", on, () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII)));
                 Item(m, "План картинкою", on, () => Export("План.png", "PNG|*.png", f => { using (var b = PlanImage(false)) b.Save(f, ImageFormat.Png); }));
-                Item(m, "Фото цієї стіни", on && walls && Wall.Photo != null, () => Export($"Стіна {Wall.Wall.Id + 1}.jpg", "JPEG|*.jpg", f => { using (var b = new Bitmap(Wall.Photo.Image)) b.Save(f, ImageFormat.Jpeg); }));
+                Item(m, "Фото цієї стіни", on && walls && Wall.Photo != null, () => Export($"Стіна {room.No(Wall.Wall)}.jpg", "JPEG|*.jpg", f => { using (var b = new Bitmap(Wall.Photo.Image)) b.Save(f, ImageFormat.Jpeg); }));
                 Item(m, "Розміри текстом", on, () => Export("Розміри.txt", "Текст|*.txt", f => File.WriteAllText(f, Report(), Encoding.UTF8)));
             }));
             top.Controls.Add(tools); panel.Controls.Add(side); panel.Controls.Add(heads);
             var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(Board); mid.Controls.Add(Draw); mid.Controls.Add(Docs); mid.Controls.Add(home); mid.Controls.Add(shelf); mid.Controls.Add(top);
             Controls.Add(mid); Controls.Add(grip); Controls.Add(panel); int w0 = 0; grip.Start = () => w0 = SideShut ? 0 : SideW; grip.Pull = d => { int w = (int)(w0 + d / Math.Max(0.1f, LogicalToDeviceUnits(100) / 100f * Ink.Scale)); SideShut = w < 170; if (!SideShut) SideW = Math.Max(250, Math.Min(620, w)); Fold(); }; grip.Done = moved => { if (!moved) { SideShut = !SideShut; Fold(); } Side(); Sized?.Invoke(); };
             Board.Sized += () => Sized?.Invoke();
-            home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
+            home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; home.Remove += k => { if (k.StartsWith("x:")) return; if (shown == null) DropProject(k); else DropRoom(k); }; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
             Plan.FitHint = "Показати весь план"; Wall.FitHint = "Показати всю стіну"; Board.FitHint = "Показати весь щит"; Wall.OpenPanel += () => WantBoard?.Invoke();
             Docs.Make = Render; Docs.Changed += Side; Docs.Tick += id => { var l = new HashSet<string>(Docs.On); if (!l.Remove(id)) l.Add(id); set.Docs = Docs.All.Select(d => d.Id).Where(l.Contains).ToList(); Docs.On = l; Keep(); Remember(); Docs.Stale(); Side(); };
             Draw.Kit = DrawKit; Draw.Near1 = DrawNear; Draw.Say += t => Say?.Invoke(t); Draw.Changed += () => { if (draw) Side(); }; Draw.Commit = d => Settings(() => set.Plan = d); Draw.Under = () => { try { using (var b = new Bitmap(Path.Combine(Folder, set.Plan.Back))) return new Bitmap(b); } catch (ArgumentException) { return null; } };
@@ -138,7 +138,7 @@ namespace Skan3D
 void EditBoard(Action<BoardSpec> a)
         {
             NetSettings early = null; if (!net.Cur.Source.Manual) { early = Net.Parse(Net.Text(set)); var auto = Net.Parse(Net.Text(new NetSettings { Board = net.Board.Spec })).Board; auto.Manual = true; if (net.Cur.Def == null) early.Board = auto; else early.Panels.First(p => p.Id == net.Cur.Id).Board = auto; }
-            Settings(() => { if (!net.Cur.Source.Manual) { var b = net.Board.Spec; b.Manual = true; if (net.Cur.Def == null) set.Board = b; else set.Panels.First(p => p.Id == net.Cur.Id).Board = b; } a(Spec0); Spec0.Mend(); }, early);
+            Settings(() => { if (!net.Cur.Source.Manual) { var b = net.Board.Spec; b.Manual = true; if (net.Cur.Def == null) set.Board = b; else set.Panels.First(p => p.Id == net.Cur.Id).Board = b; } Spec0.Freeze(net.Board.Buses); a(Spec0); Spec0.Mend(); }, early);
         }
         /// Кінець проводу на іншу клему; зайняту – з дозволу міняє місцями.
         void Rewire(int id, bool a, string to)
@@ -265,7 +265,7 @@ void EditBoard(Action<BoardSpec> a)
             {
                 shelf.Controls.Add(Menu("+ Новий проєкт ▾", m => { Item(m, "Порожній…", Folder != null, () => NewProject(null)); Item(m, "Накреслити з нуля…", Folder != null, () => { if (NewProject(null) != null) { WantDraw?.Invoke(); Draw.Tool = "room"; Side(); } }); Item(m, "Зі скану у файлі…", Folder != null, () => { var d = AskScan(); if (d != null) NewProject(d); }); Item(m, "Показати приклад кімнати", Folder != null, Example); }));
                 shelf.Controls.Add(new Label { Text = "Пошук", AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(16, 9, 4, 0) }); var en = new Entry(find, Font) { Width = (int)(LogicalToDeviceUnits(190) * Ink.Scale), Margin = new Padding(0, 3, 10, 0) }; en.Box.AccessibleName = "Пошук проєкту"; en.Box.TextChanged += (s, e) => { find = en.Box.Text.Trim(); home.Top0(); Cards(); }; shelf.Controls.Add(en);
-                var list = new[] { ("new", "Спершу нові"), ("name", "За назвою"), ("area", "За площею") }; var c = new Pick { Font = Font, Width = (int)(LogicalToDeviceUnits(135) * Ink.Scale), Margin = new Padding(3, 3, 3, 0) }; c.Items.AddRange(list.Select(x => (object)x.Item2).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.Item1 == sort); c.SelectionChangeCommitted += (s, e) => { sort = list[c.SelectedIndex].Item1; Cards(); }; shelf.Controls.Add(c);
+                var list = new[] { ("new", "Спершу нові"), ("name", "За назвою"), ("area", "За площею") }; var c = new Pick { Font = Font, Width = (int)(LogicalToDeviceUnits(135) * Ink.Scale), Margin = new Padding(3, 3, 3, 0) }; c.Items.AddRange(list.Select(x => (object)x.Item2).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.Item1 == sort); c.SelectionChangeCommitted += (s, e) => { sort = list[c.SelectedIndex].Item1; Cards(); }; shelf.Controls.Add(c); int gone = Folder == null ? 0 : Trash.All(Folder).Count; if (gone > 0) shelf.Controls.Add(Menu($"Кошик: {gone} ▾", TrashMenu));
             }
             else
             {
@@ -295,12 +295,12 @@ void EditBoard(Action<BoardSpec> a)
             void Into(string folder, string now) { foreach (var q in projects.Where(x => x.Name != "" && x.Key != now).OrderByDescending(x => x.Changed).Take(12)) Item(m, $"Перенести в «{q.Title}»", true, () => Carry(folder, q.Key)); }
             if (shown == null)
             {
-                var p = projects.First(x => x.Key == key); Item(m, "Відкрити", true, () => OpenTile(key)); Item(m, p.Name == "" ? "Назвати проєкт…" : "Перейменувати…", true, () => AskRename(p)); if (p.Rooms.Count == 1) { m.Items.Add(new ToolStripSeparator()); Into(p.Rooms[0].Folder, p.Key); } if (p.Rooms.Count == 0) Item(m, "Прибрати порожній проєкт", true, () => Remove(p));
+                var p = projects.First(x => x.Key == key); Item(m, "Відкрити", true, () => OpenTile(key)); Item(m, p.Name == "" ? "Назвати проєкт…" : "Перейменувати…", true, () => AskRename(p)); if (p.Rooms.Count == 1) { m.Items.Add(new ToolStripSeparator()); Into(p.Rooms[0].Folder, p.Key); } m.Items.Add(new ToolStripSeparator()); Item(m, "Видалити проєкт…", true, () => DropProject(key));
             }
             else
             {
                 var r = known.First(k => k.folder == key).r; Item(m, "Відкрити", true, () => OpenTile(key)); Item(m, "Відкрити теку", true, () => System.Diagnostics.Process.Start("explorer.exe", "\"" + key + "\"")); m.Items.Add(new ToolStripSeparator());
-                if (set.Type == "house") foreach (int f in new[] { -1, 1, 2, 3, 4 }) { int z = f; Item(m, Room.FloorName(f), true, () => { Choose(key); Change(() => room.Floor = z); Reload(); }, r.Floor == f); } m.Items.Add(new ToolStripSeparator()); Into(key, shown); if (Cur?.Name != "") Item(m, "Зробити окремим проєктом", true, () => Carry(key, null));
+                if (set.Type == "house") foreach (int f in new[] { -1, 1, 2, 3, 4 }) { int z = f; Item(m, Room.FloorName(f), true, () => { Choose(key); Change(() => room.Floor = z); Reload(); }, r.Floor == f); } m.Items.Add(new ToolStripSeparator()); Into(key, shown); if (Cur?.Name != "") Item(m, "Зробити окремим проєктом", true, () => Carry(key, null)); m.Items.Add(new ToolStripSeparator()); Item(m, "Видалити кімнату…", true, () => DropRoom(key));
             }
             m.Show(home, at);
         }
@@ -327,7 +327,6 @@ void EditBoard(Action<BoardSpec> a)
         {
             var p = Disk().FirstOrDefault(x => x.Key == key); if (p == null) return false; bool ok = false; if (!Try(() => ok = p.Rename(Folder, name))) return false; if (!ok) { MessageBox.Show(FindForm(), "Проєкт із такою назвою вже є.", "Назва проєкту"); return false; } bool inside = shown != null; Again(inside ? p.Key : null); return true;
         }
-        void Remove(Project p) { if (p.Rooms.Count > 0 || MessageBox.Show(FindForm(), $"Прибрати порожній проєкт «{p.Title}»?", "Проєкт", MessageBoxButtons.OKCancel) != DialogResult.OK) return; if (Try(() => File.Delete(Net.FileOf(Folder, p.Name)))) { empty = null; Reload(); GoProject(null); } }
         bool AskProject(string title, ref string name, ref string type, ref string client, ref string address, bool all)
         {
             using (var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font, BackColor = Ink.Paper, ForeColor = Ink.Text })
@@ -475,9 +474,9 @@ void EditBoard(Action<BoardSpec> a)
             {
                 if (walls)
                 {
-                    var list = room.Walls.Where(w => w.Real).ToList(); int i = list.IndexOf(Wall.Wall);
+                    var list = room.Walls.Where(w => w.Real).OrderBy(room.No).ToList(); int i = list.IndexOf(Wall.Wall);
                     void Go(int d) { Plan.SelMark = null; ShowWall(list[(i + d + list.Count) % list.Count]); }
-                    tools.Controls.Add(Btn("◀", () => Go(-1), false, list.Count > 1)); tools.Controls.Add(new Label { Text = $"Стіна {i + 1} з {list.Count}", AutoSize = true, Margin = new Padding(4, 9, 4, 0) }); tools.Controls.Add(Btn("▶", () => Go(1), false, list.Count > 1));
+                    tools.Controls.Add(Btn("◀", () => Go(-1), false, list.Count > 1)); tools.Controls.Add(new Label { Text = $"Стіна {room.No(list[i])} з {list.Count}", AutoSize = true, Margin = new Padding(4, 9, 4, 0) }); tools.Controls.Add(Btn("▶", () => Go(1), false, list.Count > 1));
                 }
                 else if (board && net.Nodes.Count > 1)
                 {
@@ -674,7 +673,8 @@ void EditBoard(Action<BoardSpec> a)
                 t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ok(t.Text); } }; p.Controls.Add(en); p.Controls.Add(Btn(button, () => ok(t.Text), true)); side.Controls.Add(p); return t;
             }
             void Pair(string label, Control c) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 3) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.44f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.56f)); p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ink.Soft, Anchor = AnchorStyles.Left, Margin = new Padding(0) }); c.Width = (int)(wide * 0.55f); c.Margin = new Padding(0, 0, 0, 2); p.Controls.Add(c); side.Controls.Add(p); }
-            void Field(string label, string value, Func<string, bool> set) { var en = new Entry(value, Font); var t = en.Box; string last = value; void Go() { t.Modified = false; if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, en); }
+            Action enter = null;
+            void Field(string label, string value, Func<string, bool> set) { var en = new Entry(value, Font); var t = en.Box; var into = enter; if (into != null) t.Enter += (s, e) => into(); string last = value; void Go() { t.Modified = false; if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, en); }
             void Num(string label, double now, double min, double max, Action<double> set, string f = "0.#") => Field(label, now.ToString(f).Replace('.', ','), s => { var v = Ink.Number(s); if (v == null || v < min || v > max) { Say?.Invoke($"{label}: введи число від {min:0.#} до {max:0.#}"); return false; } set(v.Value); return true; });
             void Pick(string label, (string id, string name)[] list, string now, Action<string> set) { var c = new Pick { Font = Font }; c.Items.AddRange(list.Select(x => (object)x.name).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.id == now); c.DropDownWidth = Math.Max(1, (int)(wide * 0.8f)); c.MaxDropDownItems = 14; c.SelectionChangeCommitted += (s, e) => { if (c.SelectedIndex >= 0) set(list[c.SelectedIndex].id); }; Pair(label, c); }
             void Tick(string label, bool on, Action<bool> set) { var c = new CheckBox { Text = label, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(0, 2, 0, 2) }; c.CheckedChanged += (s, e) => set(c.Checked); side.Controls.Add(c); }
@@ -709,7 +709,7 @@ void EditBoard(Action<BoardSpec> a)
                     if (h0.Bottom + h0.H > r0.H) Text("Отвір вищий за кімнату.", false, Ink.Alert); side.Controls.Add(Btn("Видалити", Draw.Delete)); return;
                 }
                 Row("Площа", Ink.One(r0.Area) + " м²"); Num(r0.Yard ? "Висота огорожі, м" : "Висота, м", r0.H, 0.3, 12, v => Draw.Edit(n => Q(n).H = v), "0.00"); if (set.Type == "house") Pick("Поверх", floors.Select(z => (z.ToString(), Room.FloorName(z))).ToArray(), r0.Floor.ToString(), v => { Draw.Edit(n => Q(n).Floor = int.Parse(v)); Draw.Floor = int.Parse(v); Draw.Invalidate(); }); Text("Стіни, см", true);
-                for (int i = 0; i < r0.N; i++) { int e = i; Num((e == Draw.SelEdge ? "▸ " : "") + "Стіна " + (e + 1), r0.Len(e) * 100, 10, 20000, v => { Draw.SelEdge = e; Draw.Edit(n => Q(n).Resize(e, v / 100)); }); } Text("Стіну можна потягнути, кут теж. Щоб зробити уступ, вибери стіну й натисни «Злам»."); side.Controls.Add(Btn("Повернути на 90°", Draw.Turn)); side.Controls.Add(Btn("Видалити кімнату", Draw.Delete));
+                for (int i = 0; i < r0.N; i++) { int e = (r0.First + i) % r0.N; enter = () => { if (Draw.SelEdge == e && Draw.SelHole < 0) return; Draw.SelEdge = e; Draw.SelHole = -1; Draw.Invalidate(); }; Num("Стіна " + (i + 1), r0.Len(e) * 100, 10, 20000, v => { Draw.SelEdge = e; Draw.Edit(n => Q(n).Resize(e, v / 100)); }); } enter = null; Text("Номери видно на кресленні. Стіну можна потягнути, кут теж. Щоб зробити уступ, вибери стіну й натисни «Злам»."); side.Controls.Add(Btn("Повернути на 90°", Draw.Turn)); side.Controls.Add(Btn("Видалити кімнату", Draw.Delete));
             }
             if (tab == "home") HomeSide(); else if (draw) DrawSide();
             else if (room != null && checks) Problems(wide);
@@ -775,7 +775,7 @@ void EditBoard(Action<BoardSpec> a)
                 }
                 else if (wall != null)
                 {
-                    Text($"Стіна {named.IndexOf(wall) + 1}", true);
+                    Text($"Стіна {room.No(wall)}", true);
                     Row("За сканом", Ink.M(wall.Scan) + " м"); if (Math.Abs(wall.Length - wall.Scan) > 0.0005) Row("Зараз", Ink.M(wall.Length) + " м");
                     double holes = wall.Holes.Sum(h => h.W * wall.K * h.H * room.Hk); Row("Площа без прорізів", (wall.Length * wall.Height * room.Hk - holes).ToString("0.0").Replace('.', ',') + " м²");
                     foreach (var h in wall.Holes) Row(h.Kind == "doors" ? "Двері" : h.Kind == "windows" ? "Вікно" : "Проріз", $"{Ink.M(h.W * wall.K)} × {Ink.M(h.H * room.Hk)}");
@@ -816,11 +816,11 @@ void EditBoard(Action<BoardSpec> a)
                 {
                     Pick("Що це", Project.Types, set.Type, v => { Settings(() => set.Type = v); Cards(); }); Field("Клієнт", set.Client, v => { Settings(() => set.Client = v.Trim()); return true; }); Field("Адреса", set.Address, v => { Settings(() => set.Address = v.Trim()); return true; });
                 }
-                if (p.Rooms.Count == 0) { side.Controls.Add(Btn("Прибрати порожній проєкт", () => Remove(p))); return; }
+                if (p.Rooms.Count == 0) { side.Controls.Add(Btn("Видалити проєкт…", () => DropProject(p.Key))); return; }
                 Row("Кімнат", p.Rooms.Count.ToString()); if (p.Area > 0) Row("Площа", Ink.One(p.Area) + " м²"); if (net == null) return;
                 if (net.Lines.Count > 0) { Row("Розрахункова потужність", Net.Kw(net.Demand)); Row("Груп", net.Lines.Count(l => !l.Feeder).ToString()); if (net.Problems.Count > 0) Row("Зауважень", net.Problems.Count.ToString()); }
                 if (net.Lines.Count > 0) { Text(net.Nodes.Count > 1 ? "Щити" : "Щит", true); foreach (var n in net.Nodes.OrderBy(Order)) { int id = n.Id; side.Controls.Add(Btn(new string(' ', n.Depth * 3) + n.Name, () => { ShowPanel(id); WantBoard?.Invoke(); })); } }
-                side.Controls.Add(Btn("Зберегти все у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); side.Controls.Add(Btn("Реквізити фірми…", AskFirm)); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
+                side.Controls.Add(Btn("Зберегти все у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); side.Controls.Add(Btn("Реквізити фірми…", AskFirm)); side.Controls.Add(Btn("Видалити проєкт…", () => DropProject(p.Key))); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
             }
             void DocsSide(Doc d)
             {
@@ -898,7 +898,7 @@ void EditBoard(Action<BoardSpec> a)
                 Pick("Монтаж", new[] { ("in", "Вбудований"), ("out", "Накладний") }, b.Mount, v => Fits(q => q.Mount = v)); Pick("DIN-рейок", Enumerable.Range(1, 6).Select(z => (z.ToString(), z.ToString())).ToArray(), b.Rails.ToString(), v => Fits(q => q.Rails = int.Parse(v))); Pick("На рейці", new[] { 8, 12, 18, 24 }.Select(z => (z.ToString(), z + " модулів")).ToArray(), b.Per.ToString(), v => { if (!Spec0.Manual) Settings(() => { Spec0.Per = int.Parse(v); Spec0.Rails = 0; }); else Fits(q => q.Per = int.Parse(v)); });
                 Num("Глибина, мм", b.Depth, 50, 400, v => Fits(q => q.Depth = (int)v), "0"); if (b.Mount == "in") Num("Стіна, мм", b.WallT, 50, 800, v => Fits(q => q.WallT = (int)v), "0"); Pick("Матеріал", new[] { ("plastic", "Пластик"), ("metal", "Метал") }, b.Mat, v => Fits(q => { q.Mat = v; q.Earths = null; if (q.Manual) foreach (var e in new[] { "body", "door" }) { bool on = q.EarthKeys.Contains(e); q.Earth(e, on, BoardNet.Section(net.Cur.Main)); q.Earths = null; } })); Pick("Захист", new[] { ("30", "IP30"), ("40", "IP40"), ("54", "IP54"), ("65", "IP65") }, b.Ip.ToString(), v => Fits(q => q.Ip = int.Parse(v)));
                 var cab = Board.Cables0(); if (cab.Count > 0) { var ups = new[] { ("1", "Зверху"), ("0", "Знизу") }; Pick("Ввід", ups, b.OnTop("in") ? "1" : "0", v => Side0(q => q == "in", v == "1")); var rest = cab.Where(q => q.key != "in" && !q.key.StartsWith("e:")).ToList(); if (rest.Count > 0) { Pick("Кабелі ліній", ups, rest.All(q => q.top) ? "1" : rest.All(q => !q.top) ? "0" : "", v => Side0(q => q != "in" && !q.StartsWith("e:"), v == "1")); Text("Окремий кабель потягни за його номер: угору, вниз або вбік."); } }
-                var places = new[] { ("0", "Угорі") }.Concat(Enumerable.Range(1, Math.Max(0, b.Rails - 1)).Select(z => (z.ToString(), "Під рейкою " + z))).Concat(new[] { ("-1", "Унизу") }).ToArray(); string At0(int z) => z >= b.Rails ? "-1" : z.ToString(); Pick("Шини N", places, At0(b.NAt), v => Settings(() => Spec0.PutBus(-1, int.Parse(v), !Spec0.PeFirst))); Pick("Шина PE", places, At0(b.PeAt), v => Settings(() => Spec0.PutBus(-2, int.Parse(v), Spec0.PeFirst)));
+                var places = new[] { ("0", "Угорі") }.Concat(Enumerable.Range(1, Math.Max(0, b.Rails - 1)).Select(z => (z.ToString(), "Під рейкою " + z))).Concat(new[] { ("-1", "Унизу") }).ToArray(); string At0(int z) => z >= b.Rails ? "-1" : z.ToString(); Pick("Шини N", places, At0(b.NAt), v => Settings(() => Spec0.PutBus(-1, int.Parse(v), !Spec0.PeFirst))); Pick("Шина PE", places, At0(b.PeAt), v => Settings(() => Spec0.PutBus(-2, int.Parse(v), Spec0.PeFirst))); foreach (var q in Enumerable.Range(0, net.Board.Buses).Select(i => "N" + i).Concat(new[] { "PE" })) { string bus = q; int used = b.UsedHoles(bus), now0 = b.HolesOf(bus); Pick($"Отворів {(bus == "N0" ? "N" : bus)}", BoardSpec.BusSizes.Concat(new[] { now0 }).Distinct().OrderBy(z => z).Where(z => z >= used).Select(z => (z.ToString(), $"{z}, вільно {z - used}")).ToArray(), now0.ToString(), v => { int z = int.Parse(v); if (Spec0.Manual) EditBoard(x => x.Holes[bus] = z); else Settings(() => { if (Spec0.Holes == null) Spec0.Holes = new Dictionary<string, int>(); Spec0.Holes[bus] = z; }); }); }
                 Text("Заземлення за межі щита:"); foreach (var e in BoardSpec.Earthing) { string id = e.id; bool on = b.EarthKeys.Contains(id), wired = b.Wires.Any(z => z.Has($"e:{id}:PE")); Tick(e.name, on, v => Settings(() => Spec0.Earth(id, v, BoardNet.Section(net.Cur.Main)))); if (on && !wired) side.Controls.Add(Btn("Під'єднати до шини PE", () => Settings(() => Spec0.Earth(id, true, BoardNet.Section(net.Cur.Main))))); }
                 Row("Зайнято", $"{busy} з {b.Rails * b.Per} модулів"); Row("Розмір", $"{b.Width * 1000:0} × {b.High * 1000:0} мм");
                 if (Spec0.Manual) { Text("Щит змінено вручну."); if (b.Wires.Any(z => z.Via != null)) side.Controls.Add(Btn("Усі проводи – автоматично", () => EditBoard(q => { foreach (var z in q.Wires) z.Via = null; }))); side.Controls.Add(Btn("Зібрати автоматично", () => { if (MessageBox.Show(FindForm(), "Зібрати щит наново? Твої модулі й проводи заміняться. Повернути їх можна кнопкою «Скасувати».", "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK) Settings(() => Spec0.Manual = false); })); } else Text("Щит зібрано автоматично. Клацни клему, потім іншу – з'явиться провід. Проводи й модулі можна перетягувати.");
@@ -986,10 +986,10 @@ void EditBoard(Action<BoardSpec> a)
 
         public string Report()
         {
-            var o = new StringBuilder(room.Title + "\r\n"); if (room.Area > 0) o.AppendLine($"Підлога {Ink.One(room.Area)} м²"); o.AppendLine($"Висота {Ink.M(room.Height)} м{(room.TapeHeight.HasValue ? ", рулетка" : "")}\r\n"); int i = 0;
-            foreach (var w in room.Walls.Where(w => w.Real))
+            var o = new StringBuilder(room.Title + "\r\n"); if (room.Area > 0) o.AppendLine($"Підлога {Ink.One(room.Area)} м²"); o.AppendLine($"Висота {Ink.M(room.Height)} м{(room.TapeHeight.HasValue ? ", рулетка" : "")}\r\n"); 
+            foreach (var w in room.Walls.Where(w => w.Real).OrderBy(room.No))
             {
-                o.AppendLine($"Стіна {++i}: {Ink.M(w.Length)} м{(w.Tape.HasValue ? ", рулетка" : ", скан")}"); foreach (var h in w.Holes) o.AppendLine($"  {(h.Kind == "doors" ? "двері" : h.Kind == "windows" ? "вікно" : "проріз")} {Ink.M(h.W * w.K)} × {Ink.M(h.H * room.Hk)} м, від кута {Ink.M(h.X * w.K)} м, від підлоги {Ink.M(h.Bottom * room.Hk)} м");
+                o.AppendLine($"Стіна {room.No(w)}: {Ink.M(w.Length)} м{(w.Tape.HasValue ? ", рулетка" : ", скан")}"); foreach (var h in w.Holes) o.AppendLine($"  {(h.Kind == "doors" ? "двері" : h.Kind == "windows" ? "вікно" : "проріз")} {Ink.M(h.W * w.K)} × {Ink.M(h.H * room.Hk)} м, від кута {Ink.M(h.X * w.K)} м, від підлоги {Ink.M(h.Bottom * room.Hk)} м");
                 foreach (var m in room.Marks.Where(m => m.Wall == w.Id)) o.AppendLine($"  {m.Kind}: від кута {Ink.M(m.X * w.K)} м, від підлоги {Ink.M(m.Y * room.Hk)} м{(m.Note == "" ? "" : ". " + m.Note)}");
             }
             return o.ToString();

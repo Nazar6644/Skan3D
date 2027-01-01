@@ -55,6 +55,8 @@ namespace Skan3D
             else { var b = Px(a.X, a.Y); Dx += at.X - b.X; Dy += at.Y - b.Y; }
             Invalidate();
         }
+        /// Номер стіни в кружку.
+        protected void Number(Graphics g, int no, PointF c, bool hot) { float r = 9.5f * U; using (var b = new SolidBrush(hot ? Ink.Petrol : Color.FromArgb(215, Ink.Field))) g.FillEllipse(b, c.X - r, c.Y - r, 2 * r, 2 * r); using (var p = new Pen(hot ? Ink.Petrol : Ink.Edge, U)) g.DrawEllipse(p, c.X - r, c.Y - r, 2 * r, 2 * r); using (var f = new Font("Segoe UI Semibold", 10.5f * U, GraphicsUnit.Pixel)) using (var b = new SolidBrush(hot ? Ink.OnPetrol : Ink.Soft)) using (var s = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(no.ToString(), f, b, c.X, c.Y + 0.5f * U, s); }
         protected override void OnMouseWheel(MouseEventArgs e) => ZoomBy(e.Delta > 0 ? 1.2f : 1 / 1.2f, e.Location);
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); if (FindForm()?.ContainsFocus == true && !(FindForm().ActiveControl is TextBoxBase)) Focus(); }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); last = e.Location; Moved = false; if (Room == null) return; down = Hit(e.Location); if (down != null) return; framing = false; pan = e.Button != MouseButtons.Left || space || !Grab(At(e.Location)); if (pan && e.Button == MouseButtons.Left && !space && Framed) { pan = false; framing = true; corner = edge = At(e.Location); } }
@@ -243,6 +245,7 @@ namespace Skan3D
                     {
                         var u = (w.B - w.A).Unit; var n = new P2(u.Y, -u.X); float off = th / 2 + 16 * U; PointF a = P(w.A), b = P(w.B); a.X += (float)n.X * off; a.Y += (float)n.Y * off; b.X += (float)n.X * off; b.Y += (float)n.Y * off;
                         using (var p = new Pen(Ink.Text, U)) { g.DrawLine(p, a, b); foreach (var q in new[] { a, b }) g.DrawLine(p, q.X - 4 * U, q.Y + 4 * U, q.X + 4 * U, q.Y - 4 * U); }
+                        if (Room.Walls.Count > 1) Number(g, Room.No(w), new PointF(P((w.A + w.B) * 0.5).X - (float)n.X * (th / 2 + 13 * U), P((w.A + w.B) * 0.5).Y - (float)n.Y * (th / 2 + 13 * U)), w == Sel);
                         Label(g, Ink.M(w.Length) + (w.Tape.HasValue ? " ✓" : ""), dim, w.Tape.HasValue ? Ink.Petrol : Ink.Text, new PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2), Math.Atan2(u.Y, u.X) * 180 / Math.PI, true);
                     }
                 var hot = SelLine ?? Net?.Lines.FirstOrDefault(l => SelMark != null && l.Dots.Any(d => d.M == SelMark));

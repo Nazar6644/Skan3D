@@ -13,7 +13,7 @@ namespace Skan3D
     /// Картки з мініатюрами планів. Картку можна перетягнути на іншу.
     class Gallery : Control
     {
-        public List<Tile> Items = new List<Tile>(); public string Current, Empty = ""; public event Action<string> Open; public event Action<string, Point> Menu; public event Action<string, string> Dropped; public bool Movable;
+        public List<Tile> Items = new List<Tile>(); public string Current, Empty = ""; public event Action<string> Open; public event Action<string, Point> Menu; public event Action<string> Remove; public event Action<string, string> Dropped; public bool Movable;
         readonly Dictionary<string, Bitmap> thumbs = new Dictionary<string, Bitmap>(); readonly List<(RectangleF r, string key)> hits = new List<(RectangleF, string)>(); string hot, held; bool dragging; Point from, at; float scroll, tall;
         public Gallery() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
         public void Forget(string folder = null) { foreach (var k in thumbs.Keys.Where(k => folder == null || k == folder).ToArray()) { thumbs[k].Dispose(); thumbs.Remove(k); } Invalidate(); }
@@ -34,11 +34,11 @@ namespace Skan3D
             if (moved) { if (h != null && was != null && h != was) Dropped?.Invoke(was, h); } else if (h != null && h == was) Open?.Invoke(h);
         }
         protected override void OnMouseWheel(MouseEventArgs e) { scroll = Math.Max(0, Math.Min(Math.Max(0, tall - Height), scroll - e.Delta * 0.6f)); Invalidate(); }
-        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || k == Keys.Enter || base.IsInputKey(k);
+        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || k == Keys.Enter || k == Keys.Delete || base.IsInputKey(k);
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e); if (Items.Count == 0) return; int i = Items.FindIndex(x => x.Key == (hot ?? Current)), d = e.KeyCode == Keys.Right ? 1 : e.KeyCode == Keys.Left ? -1 : 0;
-            if (d != 0) { hot = Items[(i + d + Items.Count) % Items.Count].Key; Invalidate(); } else if (e.KeyCode == Keys.Enter && i >= 0) Open?.Invoke(Items[i].Key);
+            if (d != 0) { hot = Items[(i + d + Items.Count) % Items.Count].Key; Invalidate(); } else if (e.KeyCode == Keys.Delete && hot != null && i >= 0) Remove?.Invoke(Items[i].Key); else if (e.KeyCode == Keys.Enter && i >= 0) Open?.Invoke(Items[i].Key);
         }
 
         Bitmap Thumb(Room r, int w, int h)

@@ -63,6 +63,13 @@ namespace Skan3D
             var l = EarthKeys.Where(k => k != key).ToList(); if (on) l.Add(key); Earths = Earthing.Select(e => e.id).Where(l.Contains).ToList(); string n = $"e:{key}:PE"; if (!on) { Wires.RemoveAll(w => w.Has(n)); return; } if (!Manual || Wires.Any(w => w.Has(n))) return;
             int h = 0; while (Wires.Any(w => w.Has("b:PE:" + h))) h++; Wires.Add(new Wire { Id = NextId, A = "b:PE:" + h, B = n, Pole = "PE", S = EarthSize(key, main), Flex = key != "loop" });
         }
+        /// Скільки отворів має кожна шина: N0, N1…, PE. Немає запису – найменша, у якій лишається два вільні.
+        public Dictionary<string, int> Holes = new Dictionary<string, int>(); public static readonly int[] BusSizes = { 6, 8, 12, 16, 20, 24, 30, 36 };
+        public int UsedHoles(string bus) => Wires.SelectMany(w => new[] { w.A, w.B }).Where(n => n.StartsWith("b:" + bus + ":")).Select(n => int.Parse(n.Substring(n.LastIndexOf(':') + 1)) + 1).DefaultIfEmpty(0).Max();
+        static int Fit0(int n) => BusSizes.Where(s => s >= n).DefaultIfEmpty(BusSizes.Last()).First();
+        public int HolesOf(string bus) { int used = UsedHoles(bus); return Holes != null && Holes.TryGetValue(bus, out var h) ? Math.Max(h, used) : Math.Max(used, Fit0(Math.Max(bus == "PE" ? 12 : 6, used + 2))); }
+        /// Ручний щит пам'ятає розміри своїх шин: далі вони самі не ростуть.
+        public void Freeze(int buses) { if (Holes == null) Holes = new Dictionary<string, int>(); foreach (var b in Enumerable.Range(0, buses).Select(i => "N" + i).Concat(new[] { "PE" })) if (!Holes.ContainsKey(b)) Holes[b] = HolesOf(b); }
         /// Скільки рейок вище за ряд нульових шин і за шину заземлення; -1 – під усіма рейками. PeFirst – в одному місці спершу земля.
         public int NAt = -1, PeAt = -1; public bool PeFirst;
         /// Ряди щита згори вниз: номер рейки, -1 – нульові шини, -2 – заземлення.
@@ -187,7 +194,7 @@ namespace Skan3D
 
         // MARK: початковий варіант
 
-        static BoardSpec Shell(BoardSpec was) => new BoardSpec { Exits = was.Exits ?? new Dictionary<string, Exit>(), NAt = was.NAt, PeAt = was.PeAt, PeFirst = was.PeFirst, Earths = was.Earths, Mount = was.Mount, Mat = was.Mat, Per = was.Per, Depth = was.Depth, WallT = was.WallT, Ip = was.Ip };
+        static BoardSpec Shell(BoardSpec was) => new BoardSpec { Exits = was.Exits ?? new Dictionary<string, Exit>(), NAt = was.NAt, PeAt = was.PeAt, PeFirst = was.PeFirst, Holes = new Dictionary<string, int>(was.Holes ?? new Dictionary<string, int>()), Earths = was.Earths, Mount = was.Mount, Mat = was.Mat, Per = was.Per, Depth = was.Depth, WallT = was.WallT, Ip = was.Ip };
         static BoardSpec Auto(PanelNode n, Reserve res)
         {
             var was = n.Source; bool sub = n.Parent != null; var s = Shell(was); if (n.Lines.Count == 0) { s.Rails = Math.Max(1, was.Rails); return s; }
@@ -312,6 +319,7 @@ namespace Skan3D
                 if (f.L && f.Rcd == 0 && !l.Lit && !l.Feeder) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
                 if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
             }
+            foreach (var q in Enumerable.Range(0, Buses).Select(i => "N" + i).Concat(new[] { "PE" })) { int have = Spec.HolesOf(q), taken = Spec.Wires.SelectMany(w => new[] { w.A, w.B }).Count(n => n.StartsWith("b:" + q + ":")); if (taken >= have && node.Lines.Any(l => Feeds.TryGetValue(l.Key, out var f) && (q == "PE" ? !f.PE : !f.N))) P($"Шина {(q == "N0" ? "N" : q)} заповнена: усі {have} отворів зайнято. Візьми довшу."); }
             var main = Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")); if (node.Low) { } else if (main == null) P("У щиті немає ввідного автомата.");
             else foreach (var m in Spec.Mods.Where(m => m.Kind == "rcd" || m.Kind == "rcd4" || m.Kind.StartsWith("volt") || m.K.Selects)) if (m.A < main.A) P($"{NameOf(m)} на {m.A} А слабше за ввідний автомат {main.A} А.", "m" + m.Id);
             var used = new HashSet<string>(Spec.Wires.SelectMany(w => new[] { w.A, w.B }));

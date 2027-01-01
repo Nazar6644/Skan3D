@@ -111,6 +111,13 @@ namespace Skan3D
         public double Height => TapeHeight ?? (Walls.Count == 0 ? 0 : Walls.Max(w => w.Height));
         /// Висота стіни після правки рулеткою.
         public double Hk => TapeHeight.HasValue && Walls.Count > 0 ? TapeHeight.Value / Walls.Max(w => w.Height) : 1;
+        /// Номер стіни для людини: перша – верхня на плані, далі за годинниковою стрілкою. Окремі стіни – після контуру.
+        public static int First(IList<(P2 a, P2 b)> e) { int best = 0; double top = 1e9; for (int i = 0; i < e.Count; i++) { if ((e[i].b - e[i].a).Unit.X < 0.7) continue; double y = (e[i].a.Y + e[i].b.Y) / 2; if (y < top - 0.02) { top = y; best = i; } } return best; }
+        public int No(Wall w)
+        {
+            if (w == null) return 0; if (w.Id >= Loop) return Walls.Take(Loop).Count(x => x.Real) + Walls.Skip(Loop).Where(x => x.Real).TakeWhile(x => x != w).Count() + 1; int s = First(Walls.Take(Loop).Select(x => (x.A, x.B)).ToList()), n = 0;
+            for (int k = 0; k < Loop; k++) { var x = Walls[(s + k) % Loop]; if (x.Real) n++; if (x == w) return n; } return n;
+        }
         public double Area => Loop < 3 ? 0 : Math.Abs(Shoelace(Walls.Take(Loop).Select(w => w.A).ToArray()));
 
         static double Shoelace(P2[] p) { double s = 0; for (int i = 0; i < p.Length; i++) s += p[i].Cross(p[(i + 1) % p.Length]); return s / 2; }

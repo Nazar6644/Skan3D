@@ -61,7 +61,7 @@ namespace Skan3D
         (int left, int right) Plan(BoardSpec b)
         {
             W = b.Per + Duct + DuctR; int rails = b.Rails, buses = Net.Board.Buses; rows = b.Rows(); int last = rows.Count, nRow = rows.IndexOf(-1), pRow = rows.IndexOf(-2); int Row(int rail) => rows.IndexOf(rail); bool Rail(int gap) => gap < last && rows[gap] >= 0;
-            int Need(string bus, int min) { var h = b.Wires.SelectMany(w => new[] { w.A, w.B }).Where(n => n.StartsWith("b:" + bus + ":")).Select(n => int.Parse(n.Substring(n.LastIndexOf(':') + 1))).DefaultIfEmpty(-1).Max() + 2; return Math.Max(min, h); }
+            int Need(string bus, int min) => b.HolesOf(bus);
             // Нульові шини в ряд: спершу загальна, далі своя після кожного ПЗВ.
             var holes = Enumerable.Range(0, buses).Select(i => Need("N" + i, 6)).ToArray(); float step = Math.Min(0.62f, (b.Per - Cap * buses - 0.3f * (buses - 1)) / holes.Sum()), x = Duct + Cap; nbus = new List<(string, float, int)>(); for (int i = 0; i < buses; i++) { nbus.Add(("N" + i, x, holes[i])); x += holes[i] * step + 0.3f + Cap; }
             stepN = step; peHoles = Need("PE", 12); stepP = Math.Min(0.62f, (b.Per - Cap) / peHoles);
@@ -203,13 +203,16 @@ namespace Skan3D
 
         /// Відкриті розділи каталогу; пошук показує все, що знайшлося.
         public static readonly HashSet<string> Shelf = new HashSet<string> { "safe" }; public event Action Sized; float palScroll, palTall; bool sizing; Entry find; string hotChip;
+        readonly Dictionary<string, float> talls = new Dictionary<string, float>();
+        /// Висота напису, коли він переноситься на кілька рядків.
+        float Tall(string t, float pt, bool bold, float w) { string key = $"{t}|{pt}|{w:0}|{Ink.Scale}|{DeviceDpi}"; if (talls.TryGetValue(key, out var h)) return h; using (var f = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", pt * Ink.Scale)) using (var b = new Bitmap(1, 1)) { b.SetResolution(DeviceDpi, DeviceDpi); using (var g = Graphics.FromImage(b)) h = g.MeasureString(t, f, (int)Math.Max(20, w)).Height; } return talls[key] = h; }
         List<(string shelf, string kind, RectangleF r)> Rows()
         {
             float u = U * Ink.Scale, w = PadL - 20 * u, y = 82 * u - palScroll; var o = new List<(string, string, RectangleF)>(); string q = find?.Box.Text.Trim() ?? ""; bool three = Net?.Cur.Phased == 3, low = Net?.Cur.Low == true;
             foreach (var s in Catalog.Shelves.OrderBy(s => low ? s.Id == "low" ? 0 : s.Id == "pow" ? 1 : 2 : s.Id == "low" ? 9 : 2))
             {
                 var kinds = s.Kinds.Where(k => q != "" ? (Label(k) + " " + (k.StartsWith("comb") ? "" : ModKind.Of(k).Name + " " + ModKind.Of(k).What)).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0 : three || !Catalog.ThreePhase(k)).ToList(); if (kinds.Count == 0) continue;
-                o.Add((s.Id, null, new RectangleF(10 * u, y, w, 30 * u))); y += 33 * u; if (q == "" && !Shelf.Contains(s.Id)) continue; foreach (var k in kinds) { o.Add((null, k, new RectangleF(10 * u, y, w, 42 * u))); y += 44 * u; } y += 4 * u;
+                float sh = Math.Max(30 * u, Tall(s.Name, 9.5f, true, w - 30 * u) + 10 * u); o.Add((s.Id, null, new RectangleF(10 * u, y, w, sh))); y += sh + 3 * u; if (q == "" && !Shelf.Contains(s.Id)) continue; foreach (var k in kinds) { float kh = Math.Max(42 * u, Tall(Label(k), 8.5f, false, w - 54 * u) + 8 * u); o.Add((null, k, new RectangleF(10 * u, y, w, kh))); y += kh + 2 * u; } y += 4 * u;
             }
             palTall = y + palScroll; return o;
         }
@@ -396,7 +399,7 @@ namespace Skan3D
                     if (r.Bottom < 70 * u || r.Y > Height) continue; if (kind == fresh && kind != null || kind != null && kind == hotChip) using (var p = Ink.Round(r, 6 * u)) using (var s = new SolidBrush(Ink.Panel)) g.FillPath(s, p);
                     if (shelf != null) { bool open = Shelf.Contains(shelf) || find?.Box.Text.Trim() != ""; using (var p = Ink.Round(r, 7 * u)) using (var s = new SolidBrush(open ? Ink.Petrol : Ink.Panel)) g.FillPath(s, p); using (var s = new SolidBrush(open ? Ink.OnPetrol : Ink.Text)) using (var pen = new Pen(s, 1.8f * U)) { g.DrawString(Catalog.Shelves.First(q => q.Id == shelf).Name, hs, s, new RectangleF(r.X + 8 * u, r.Y, r.Width - 28 * u, r.Height), v); float cx = r.Right - 14 * u, cy = r.Y + r.Height / 2, d = open ? -2.5f * u : 2.5f * u; g.DrawLines(pen, new[] { new PointF(cx - 5 * u, cy - d), new PointF(cx, cy + d), new PointF(cx + 5 * u, cy - d) }); } continue; }
                     g.DrawString(Label(kind), f, b, new RectangleF(r.X + 50 * u, r.Y, r.Width - 52 * u, r.Height), v); if (kind.StartsWith("comb")) { Comb0(g, kind, new RectangleF(r.X + 6 * u, r.Y + r.Height / 2 - 9 * u, 38 * u, 18 * u)); continue; }
-                    var k = ModKind.Of(kind); float mh = r.Height - 6 * u, mw = Math.Min(40 * u, mh * k.W / MH); Face(g, new Mod { Kind = k.Id, A = k.A }, new RectangleF(r.X + 4 * u + (40 * u - mw) / 2, r.Y + 3 * u, mw, mh), false, false);
+                    var k = ModKind.Of(kind); float mh = Math.Min(r.Height, 42 * u) - 6 * u, mw = Math.Min(40 * u, mh * k.W / MH); Face(g, new Mod { Kind = k.Id, A = k.A }, new RectangleF(r.X + 4 * u + (40 * u - mw) / 2, r.Y + 3 * u, mw, mh), false, false);
                 }
                 g.Restore(st); if (palTall > Height) { float lane = Height - 96 * u; using (var s = new SolidBrush(Ink.Edge)) using (var p = Ink.Round(new RectangleF(box.Right - 6 * u, 78 * u + palScroll / palTall * lane, 3 * u, Math.Max(20 * u, lane * Height / palTall)), 1.5f * u)) g.FillPath(s, p); }
             }

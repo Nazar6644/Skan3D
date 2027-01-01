@@ -78,7 +78,7 @@ namespace Skan3D
             }
             var xa = a.Exits ?? new Dictionary<string, Exit>(); var xb = b.Exits ?? new Dictionary<string, Exit>(); var side = xb.Keys.Where(k => a.OnTop(k) != b.OnTop(k)).ToList(); string Cab(string k) => k == "in" ? "Ввідний кабель" : "Кабель " + no(k.Substring(2)); if (side.Count == 1) o.Add($"{Cab(side[0])} заходить {(b.OnTop(side[0]) ? "зверху" : "знизу")}"); else if (side.Count > 1 || xa.Count != xb.Count || xb.Any(k => !xa.TryGetValue(k.Key, out var v) || v.X != k.Value.X)) o.Add("Переставлено кабелі щита");
             if (!a.EarthKeys.SequenceEqual(b.EarthKeys)) o.Add("Змінено виходи заземлення");
-            if (a.NAt != b.NAt || a.PeAt != b.PeAt || a.PeFirst != b.PeFirst) o.Add("Переставлено шини N і PE");
+            foreach (var q in b.Holes ?? new Dictionary<string, int>()) if (a.Holes != null && a.Holes.TryGetValue(q.Key, out var was0) && was0 != q.Value) o.Add($"Шина {(q.Key == "N0" ? "N" : q.Key)}: {q.Value} отворів"); if (a.NAt != b.NAt || a.PeAt != b.PeAt || a.PeFirst != b.PeFirst) o.Add("Переставлено шини N і PE");
             if (a.Rails != b.Rails || a.Per != b.Per || a.Mount != b.Mount || a.Mat != b.Mat || a.Depth != b.Depth || a.WallT != b.WallT || a.Ip != b.Ip) o.Add("Змінено корпус щита"); return o;
         }
         static bool Same(List<double> a, List<double> b) => a == null || b == null ? a == b : a.SequenceEqual(b);

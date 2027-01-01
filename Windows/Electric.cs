@@ -478,7 +478,7 @@ namespace Skan3D
             foreach (var g in Nodes.Where(n => n.Shell > 0).GroupBy(n => { var b = n.Board.Spec; return $"Щит {(b.Mount == "in" ? "вбудований" : "накладний")}, {(b.Mat == "metal" ? "метал" : "пластик")}, {b.Rails} × {b.Per} модулів, глибина {b.Depth} мм"; })) N(g.Key, g.Count());
             if (Nodes.Any(n => n.Shell > 0))
             {
-                var wires = specs.SelectMany(b => b.Wires).ToList(); var live = Nodes.Where(n => n.Shell > 0).ToList(); N("Шина нульова", live.Sum(n => n.Board.Buses)); N("Шина заземлення", live.Count);
+                var wires = specs.SelectMany(b => b.Wires).ToList(); var live = Nodes.Where(n => n.Shell > 0).ToList(); foreach (var q in live.SelectMany(n => Enumerable.Range(0, n.Board.Buses).Select(i => (z: "Шина нульова", h: n.Board.Spec.HolesOf("N" + i))).Concat(new[] { (z: "Шина заземлення", h: n.Board.Spec.HolesOf("PE")) })).GroupBy(q => q).OrderBy(q => q.Key.z == "Шина нульова" ? 0 : 1).ThenBy(q => q.Key.h)) N($"{q.Key.z}, {q.Key.h} отворів", q.Count());
                 foreach (var c in specs.SelectMany(b => b.Combs()).Select(c => (two: c.Any(w => w.Pole == "N"), n: c.SelectMany(w => new[] { BoardNet.ModOf(w.A), BoardNet.ModOf(w.B) }).Distinct().Count())).GroupBy(c => c)) N(c.Key.two ? $"Гребінка 1P+N, 63 А, {c.Key.n * 2} модулів" : $"Гребінка 1P, 63 А, {c.Key.n} модулів", c.Count());
                 foreach (var g in wires.Where(w => w.Flex && !w.Comb && (w.Pole == "L" || w.Pole == "N" || w.Pole == "PE" || w.Pole.StartsWith("V"))).GroupBy(w => w.S).OrderBy(g => g.Key)) N("Провід ПВ-3 " + Mm(g.Key) + " у щит", (int)Math.Ceiling(g.Count() * 0.35), "м");
                 // Гнучкий провід – лише з наконечником; два проводи в одній клемі – зі спільним.
