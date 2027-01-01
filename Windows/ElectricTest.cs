@@ -49,11 +49,16 @@ namespace Skan3D
             Need(box < loop && loop < star, $"коробки {box:0} м < шлейф {loop:0} м < зірка {star:0} м");
             // Уздовж стін: з кута (0;0) у кут (5;4) – 9 м, повз два кути.
             var al = r.Along(new P2(1, 0), new P2(5, 3)); Need(Eq(al.d, 7) && al.path.Length == 5, "траса вздовж стін 4 + 3 м"); al = r.Along(new P2(0, 1), new P2(0.5, 0)); Need(Eq(al.d, 1.5), "траса через кут назад");
+            {
+                // Розетка під вікном: кабель обходить отвір, а не йде крізь нього.
+                var okno = Box(dir, "Вікно"); var wo = okno.Walls[top]; var h0 = new Hole { Kind = "windows", X = 1, W = 1.5, Bottom = 0.9, H = 1.4 }; wo.Holes.Add(h0); okno.Marks.Add(M(top, 1.6, 0.3, "Розетка"));
+                var qo = new Net(new List<Room> { okno }, new NetSettings()).Dots[0]; double ato = (qo.At - wo.A).Dot((wo.B - wo.A).Unit); Need(qo.Jog > 0.1 && (ato < h0.X * wo.K - 0.05 || ato > (h0.X + h0.W) * wo.K + 0.05), "кабель обходить вікно");
+            }
             foreach (var way in new[] { "wall", "floor" }) Need(new Net(one, new NetSettings { Way = way }).Lines.All(x => x.Length > 0 && x.Path.Count == x.Dots.Count), "траса " + way);
             // Світло: 1,5 мм², B10; вологе приміщення – дифавтомат.
             r.Marks.Clear(); r.Marks.Add(M(W(0), 0, 1.6, "Щит")); var lamp = new Mark { Kind = "Світильник" }; r.Put(lamp, new P2(2.5, 2)); r.Marks.Add(lamp); r.Marks.Add(M(W(2), 3, 0.9, "Вимикач")); r.Marks.Add(M(W(1), 2, 1.1, "Розетка", "wash"));
             n = new Net(one, new NetSettings()); l = n.Lines.First(x => x.Lit); Need(l.Section == 1.5 && l.Curve == "B10" && l.Dots.Count == 2 && Eq(r.Spot(lamp).X, 2.5) && Eq(r.HeightOf(lamp), 2.7), "світло 1,5 мм², B10");
-            Need(n.Board.Any(m => m.Rating == "Диф C16 30 мА") && n.Board.Count(m => m.What == "ПЗВ") == 1 && n.Modules == 2 + 3 + 2 + 2 + 1 + 2 && n.Shell == 24, $"щит {n.Modules} модулів");
+            Need(n.Board.Spec.Mods.Any(m => m.Kind == "rcbo" && m.A == 16) && n.Board.Spec.Mods.Count(m => m.Kind == "rcd") == 1 && n.Modules == 2 + 3 + 2 + 2 + 1 + 2 && n.Shell == 24, $"щит {n.Modules} модулів");
             // Три фази: навантаження розкладено, увід на найбільшу фазу.
             foreach (var x in new[] { "oven", "boiler", "dish", "ac" }) r.Marks.Add(M(W(1), 1, 0.3, "Розетка", x));
             var n1 = new Net(one, new NetSettings()); n = new Net(one, new NetSettings { Phases = 3 }); Need(n.Phases.All(p => p > 0) && n.Phases.Max() < n1.Phases.Max() && n.Main <= n1.Main && Eq(n.Installed, n1.Installed), $"3 фази: {string.Join(" / ", n.Phases.Select(Net.Kw))}");
@@ -76,6 +81,23 @@ namespace Skan3D
             var again = Room.Load(r3.Folder); Need(again.Marks[0].Mount == "gyp" && again.Marks[0].Places == 3 && again.Marks[0].Ry == "m" + m4.Id && again.Marks[2].Lamp == "strip" && again.Marks[2].Count == 4 && again.Marks[3].Switch == "2", "монтаж, лампи й розміри зберігаються");
             n = new Net(new List<Room> { again }, new NetSettings()); bill = n.Bill(); Need(n.Dots.First(d => d.Light).W == 40 && bill.Any(b => b.name.Contains("гіпсокартон, IP44") && b.count == "3") && bill.Any(b => b.name == "Рамка на 3 місця") && bill.Any(b => b.name == "LED-стрічка 24 В" && b.count == "4" && b.unit == "м") && bill.Any(b => b.name.StartsWith("Блок живлення 24 В, від 50")), "монтаж і лампи у специфікації");
             Need(n.Problems.Any(p => p.text.Contains("4.68")), "вимикач на 2 м – зауваження за ДБН"); again.Edit(() => again.Marks.RemoveAt(1)); Need(again.Ref(again.Marks[0], false).id == "F", "зникла точка – міряємо від підлоги");
+            // Автоматично зібраний щит має бути без зауважень до з'єднань.
+            bool Wired(Net q) => q.Board.Feeds.Values.All(f => f.L && f.N && f.PE && f.Breaker != null && f.Rcd != 0 && f.Rcd == f.NRcd) && !q.Board.Problems.Any(p => p.text.Contains("порожні") || p.text.Contains("затонкий"));
+            r.Feed = 6; r.Wet = false; foreach (int ph in new[] { 1, 3 }) { n = new Net(one, new NetSettings { Phases = ph }); Need(Wired(n), $"щит зібрано, фаз: {ph}, модулів: {n.Modules}{string.Concat(n.Board.Problems.Select(p => "; " + p.text))}"); Need(n.Board.Spec.Wires.SelectMany(w => new[] { w.A, w.B }).GroupBy(x => x).All(g => g.Count() <= BoardNet.Limit(g.Key)), "на клемі не більше двох проводів, в отворі шини один"); }
+            // Ручний щит: прибрали провід – є зауваження; нуль не на своїй шині – теж.
+            var st = new NetSettings(); n = new Net(one, st); st.Board = n.Board.Spec; st.Board.Manual = true; st = Net.Parse(Net.Text(st)); n = new Net(one, st); Need(Wired(n) && st.Board.Mods.Count == n.Board.Spec.Mods.Count, "ручний щит зберігається"); var key = n.Lines.First(x => !x.Wet && !x.Lit).Key;
+            var wn = st.Board.Wires.First(w => w.A == $"c:{key}:N"); var was = wn.B; wn.B = "b:N0:30"; n = new Net(one, st); Need(n.Problems.Any(p => p.text.Contains("не на шині свого ПЗВ")), "нуль на чужій шині"); wn.B = was; st.Board.Wires.RemoveAll(w => w.A == $"c:{key}:L"); n = new Net(one, st); Need(n.Problems.Any(p => p.text.Contains("не під'єднано: фаза")), "від'єднана фаза");
+            // Розетки й світло разом: 24 Вт + розетка 300 Вт – автомат 10 А, до світла 1,5 мм².
+            var r4 = Box(dir, "Комора"); r4.Marks.Add(M(W(0), 0, 1.6, "Щит")); r4.Marks.Add(new Mark { Wall = W(0), X = 3, Y = 0.3, Kind = "Розетка", Group = 1 }); var l4 = new Mark { Kind = "Світильник", Group = 1 }; r4.Put(l4, new P2(3, 2)); r4.Marks.Add(l4); var s4 = new NetSettings(); var g4 = new List<Room> { r4 }; n = new Net(g4, s4); l = n.Lines.Single();
+            // Розетка: 0,95 + 3 + 2,25 = 6,2 м. Світло з коробки над розеткою: 2 м по стелі + 0,15 м спуск = 2,15 м.
+            Need(l.Mix && l.Name == "Своя 1" && l.Breaker == 10 && l.Section == 2.5 && l.Thin == 1.5 && Eq(l.LenThin, 2.15 * 1.1, 0.02) && Eq(l.Length, (6.2 + 2.15) * 1.1, 0.02), $"спільна група: C{l.Breaker}, {l.Cable}, до світла {l.LenThin:0.00} м");
+            s4.Groups[0].Join = "term"; n = new Net(g4, s4); l = n.Lines.Single(); Need(l.LenThin > 4 && Wired(n) && n.Board.Spec.Wires.Count(w => w.Pole == "L" && w.B.EndsWith(":2") && (w.A.StartsWith("c:") || w.A.StartsWith("d:"))) == 2 && n.Bill().Any(b => b.name.StartsWith("Наконечник НШВІ подвійний")), $"два кабелі в один автомат, {l.LenThin:0.0} м, {n.Board.Spec.Wires.Count(w => w.B.EndsWith(":2"))}, {string.Join("; ", n.Board.Problems.Select(p => p.text))}");
+            s4.Groups[0].Light = 1.5; s4.Groups[0].Breaker = 16; n = new Net(g4, s4); Need(n.Problems.Any(p => p.text.Contains("завеликий для 1,5")), "16 А на 1,5 мм² – зауваження"); s4.Groups[0].Light = 0; n = new Net(g4, s4); Need(n.Lines[0].Thin == 2.5 && !n.Problems.Any(p => p.text.Contains("завеликий для 1,5")), "16 А – до світла 2,5 мм²");
+            s4.Groups[0].Name = "Комора разом"; s4.Groups.Add(new GroupDef { Id = 2, Name = "Порожня" }); s4 = Net.Parse(Net.Text(s4)); n = new Net(g4, s4); Need(n.Lines.Single().Name == "Комора разом", "назва групи"); s4.Groups.Clear(); s4.Names["Розетки"] = "Робоча зона"; n = new Net(g4, s4); Need(n.Lines.Count == 2 && n.Lines.Any(x => x.Name == "Робоча зона" && x.Key == "Розетки"), "групу видалено – точки повертаються в авто");
+            // Щит міряємо від краю: корпус 320 мм, 50 см від лівого кута – центр на 66 см.
+            var p4 = r4.Marks[0]; r4.Edit(() => r4.Away(p4, true, 0.5)); Need(Eq(p4.X, 0.5 + r4.PanelSize.w / 2) && Eq(r4.Gap(p4, true), 0.5), $"щит від краю, корпус {r4.PanelSize.w * 1000:0} × {r4.PanelSize.h * 1000:0} мм");
+            // Стіна нижча за кімнату: траса не вища за стіну.
+            r4.Walls[W(0)].Height = 2.3; Need(Eq(new Net(g4, s4).Level(r4, r4.Walls[W(0)]), 2.15), "траса не виходить за стіну");
             File.WriteAllText(Path.Combine(dir, "el.dxf"), r.Dxf());
         }
     }

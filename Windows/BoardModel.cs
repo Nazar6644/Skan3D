@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Skan3D
+{
+    /// Клема модуля: де стоїть, що на ній і який у неї напис.
+    class Term { public string Id, Pole, Label; public double X; public bool Top; }
+
+    /// Що можна поставити на рейку. Розташування клем – типове, у виробників буває інакше.
+    class ModKind
+    {
+        public string Id, Name, Short; public int W, A; public bool Breaks, Rcd; public Term[] Terms; public (string a, string b)[] Links;
+        static Term T(string id, double x, bool top, string pole, string label) => new Term { Id = id, X = x, Top = top, Pole = pole, Label = label };
+        static readonly Term[] Two = { T("1", 0.25, true, "L", "1"), T("N", 0.75, true, "N", "N"), T("2", 0.25, false, "L", "2"), T("N2", 0.75, false, "N", "N") };
+        static readonly Term[] Four = { T("1", 0.125, true, "L", "1"), T("3", 0.375, true, "L", "3"), T("5", 0.625, true, "L", "5"), T("N", 0.875, true, "N", "N"), T("2", 0.125, false, "L", "2"), T("4", 0.375, false, "L", "4"), T("6", 0.625, false, "L", "6"), T("N2", 0.875, false, "N", "N") };
+        static readonly (string, string)[] L2 = { ("1", "2"), ("N", "N2") }, L4 = { ("1", "2"), ("3", "4"), ("5", "6"), ("N", "N2") };
+        public static readonly ModKind[] All = {
+            new ModKind { Id = "main", Name = "Ввідний автомат", Short = "Ввід", W = 2, A = 40, Breaks = true, Terms = Two, Links = L2 },
+            new ModKind { Id = "main4", Name = "Ввідний автомат, 3 фази", Short = "Ввід", W = 4, A = 40, Breaks = true, Terms = Four, Links = L4 },
+            new ModKind { Id = "volt", Name = "Реле напруги", Short = "Реле напруги", W = 3, A = 63, Terms = new[] { T("1", 0.2, true, "L", "L вхід"), T("N", 0.8, true, "N", "N"), T("2", 0.2, false, "L", "L вихід") }, Links = new[] { ("1", "2") } },
+            new ModKind { Id = "volt4", Name = "Реле напруги, 3 фази", Short = "Реле напруги", W = 6, A = 63, Terms = new[] { T("1", 0.12, true, "L", "L1"), T("3", 0.37, true, "L", "L2"), T("5", 0.62, true, "L", "L3"), T("N", 0.88, true, "N", "N"), T("2", 0.12, false, "L", "L1′"), T("4", 0.37, false, "L", "L2′"), T("6", 0.62, false, "L", "L3′") }, Links = new[] { ("1", "2"), ("3", "4"), ("5", "6") } },
+            new ModKind { Id = "spd", Name = "Захист від грози (УЗІП)", Short = "УЗІП", W = 2, Terms = new[] { T("1", 0.25, true, "L", "L"), T("N", 0.75, true, "N", "N"), T("PE", 0.5, false, "PE", "PE") }, Links = new (string, string)[0] },
+            new ModKind { Id = "spd4", Name = "Захист від грози, 3 фази", Short = "УЗІП", W = 4, Terms = new[] { T("1", 0.125, true, "L", "L1"), T("3", 0.375, true, "L", "L2"), T("5", 0.625, true, "L", "L3"), T("N", 0.875, true, "N", "N"), T("PE", 0.5, false, "PE", "PE") }, Links = new (string, string)[0] },
+            new ModKind { Id = "rcd", Name = "ПЗВ 30 мА", Short = "ПЗВ", W = 2, A = 40, Rcd = true, Terms = Two, Links = L2 },
+            new ModKind { Id = "cb", Name = "Автомат", Short = "Автомат", W = 1, A = 16, Breaks = true, Terms = new[] { T("1", 0.5, true, "L", "1"), T("2", 0.5, false, "L", "2") }, Links = new[] { ("1", "2") } },
+            new ModKind { Id = "rcbo", Name = "Дифавтомат 30 мА", Short = "Дифавтомат", W = 2, A = 16, Breaks = true, Rcd = true, Terms = Two, Links = L2 },
+            new ModKind { Id = "meter", Name = "Лічильник", Short = "Лічильник", W = 5, A = 60, Terms = new[] { T("1", 0.15, false, "L", "1 L"), T("2", 0.38, false, "L", "2 L′"), T("N", 0.62, false, "N", "3 N"), T("N2", 0.85, false, "N", "4 N′") }, Links = new[] { ("1", "2"), ("N", "N2") } },
+            new ModKind { Id = "cont", Name = "Контактор", Short = "Контактор", W = 2, A = 25, Terms = new[] { T("A1", 0.25, true, "L", "A1"), T("1", 0.75, true, "L", "1"), T("A2", 0.25, false, "N", "A2"), T("2", 0.75, false, "L", "2") }, Links = new[] { ("1", "2") } },
+            new ModKind { Id = "sock", Name = "Розетка на рейку", Short = "Розетка", W = 3, A = 16, Terms = new[] { T("1", 0.2, false, "L", "L"), T("PE", 0.5, false, "PE", "PE"), T("N", 0.8, false, "N", "N") }, Links = new (string, string)[0] } };
+        public static ModKind Of(string id) => All.FirstOrDefault(k => k.Id == id) ?? All.First(k => k.Id == "cb");
+    }
+
+    class Mod { public int Id, A, Rail, Pos, Phase; public string Kind = "cb", Line = ""; public ModKind K => ModKind.Of(Kind); }
+    /// Провід між двома вузлами. Вузол: m5:1 – клема модуля, b:N0:3 – отвір шини, c:ключ:L – жила кабелю лінії, in:L – ввід.
+    class Wire { public int Id; public string A = "", B = "", Pole = "L"; public double S = 6; public bool Flex = true; public bool Has(string n) => A == n || B == n; public string Other(string n) => A == n ? B : A; }
+
+    class BoardSpec
+    {
+        public bool Manual; public string Mount = "in", Mat = "plastic"; public int Rails, Per = 12, Depth = 110, WallT = 150, Ip = 40;
+        public List<Mod> Mods = new List<Mod>(); public List<Wire> Wires = new List<Wire>();
+        public int NextId => Mods.Select(m => m.Id).Concat(Wires.Select(w => w.Id)).DefaultIfEmpty(0).Max() + 1;
+        public double Width => (Per * 17.5 + 110) / 1000;
+        public double High => (Math.Max(1, Rails) * 125 + 130) / 1000.0;
+        /// Перше вільне місце; шукає від заданого найближче.
+        public (int rail, int pos)? Free(int w, int rail = -1, int pos = 0, int skip = 0)
+        {
+            bool Ok(int r, int p) => p >= 0 && p + w <= Per && !Mods.Any(m => m.Id != skip && m.Rail == r && p < m.Pos + m.K.W && m.Pos < p + w);
+            for (int r = rail < 0 ? 0 : rail; r < (rail < 0 ? Rails : rail + 1); r++) for (int d = 0; d <= Per; d++) { if (Ok(r, pos - d)) return (r, pos - d); if (Ok(r, pos + d)) return (r, pos + d); }
+            return null;
+        }
+    }
+
+    /// Чим живиться лінія за проводами у щиті.
+    class Feed { public bool L, N, PE; public int Phase = -1; public Mod Breaker; public int Rcd, NRcd; }
+
+    /// Щит: готує початковий варіант і перевіряє з'єднання.
+    class BoardNet
+    {
+        public readonly BoardSpec Spec; readonly Net net; public readonly Dictionary<string, Feed> Feeds = new Dictionary<string, Feed>();
+        /// Зауваження; what: m5 – модуль, w7 – провід, k:ключ – лінія.
+        public readonly List<(string text, string what)> Problems = new List<(string, string)>();
+        public BoardNet(Net n) { net = n; Spec = n.Set.Board.Manual ? n.Set.Board : Auto(n); }
+
+        public static string Strip(string n) { if (!n.StartsWith("b:")) return n; int i = n.LastIndexOf(':'); return n.Substring(0, i); }
+        public static int ModOf(string n) => n.StartsWith("m") && n.IndexOf(':') is int i && i > 0 && int.TryParse(n.Substring(1, i - 1), out var v) ? v : 0;
+        public static string TermOf(string n) => n.Substring(n.IndexOf(':') + 1);
+        public static string PoleOf(BoardSpec s, string n)
+        {
+            if (n.StartsWith("m")) return s.Mods.FirstOrDefault(m => m.Id == ModOf(n))?.K.Terms.FirstOrDefault(t => t.Id == TermOf(n))?.Pole ?? "L";
+            if (n.StartsWith("b:")) return n.StartsWith("b:PE") ? "PE" : "N"; var e = n.Substring(n.LastIndexOf(':') + 1); return e.StartsWith("L") ? "L" : e;
+        }
+        public static double Ampacity(double s) => Norm.Copper.Where(c => c.s <= s + 0.01).Select(c => c.iz).DefaultIfEmpty(0).Max() + (s >= 16 ? 30 : 0);
+        public static double Section(int a) { var c = Norm.Copper.FirstOrDefault(x => x.iz >= a && x.s >= 4); return c.s > 0 ? c.s : 16; }
+        public static int Limit(string node) => node.StartsWith("m") ? 2 : 1;
+        public int Buses => Math.Max(1, Spec.Mods.Count(m => m.Kind == "rcd")) + 1;
+
+        // MARK: початковий варіант
+
+        static BoardSpec Auto(Net n)
+        {
+            var was = n.Set.Board; var s = new BoardSpec { Mount = was.Mount, Mat = was.Mat, Per = was.Per, Depth = was.Depth, WallT = was.WallT, Ip = was.Ip }; if (n.Lines.Count == 0) { s.Rails = Math.Max(1, was.Rails); return s; }
+            bool three = n.Set.Phases == 3; int id = 1, rail = 0, pos = 0;
+            Mod Put(string kind, int a, Line l = null, int phase = 0) { var k = ModKind.Of(kind); if (pos + k.W > s.Per) { rail++; pos = 0; } var m = new Mod { Id = id++, Kind = kind, A = a, Line = l?.Key ?? "", Phase = phase, Rail = rail, Pos = pos }; pos += k.W; s.Mods.Add(m); return m; }
+            var hole = new Dictionary<string, int>(); string Hole(string bus) { hole.TryGetValue(bus, out var h); hole[bus] = h + 1; return $"b:{bus}:{h}"; }
+            double big = Section(n.Main); int wid = 1000; void W(string a, string b, string pole, double sec) => s.Wires.Add(new Wire { Id = wid++, A = a, B = b, Pole = pole, S = sec });
+            string[] ins = three ? new[] { "1", "3", "5" } : new[] { "1" }, outs = three ? new[] { "2", "4", "6" } : new[] { "2" };
+            var main = Put(three ? "main4" : "main", n.Main); var volt = Put(three ? "volt4" : "volt", Math.Max(63, n.Main)); var spd = Put(three ? "spd4" : "spd", 0);
+            for (int i = 0; i < ins.Length; i++) { W("in:L" + (three ? (i + 1).ToString() : ""), $"m{main.Id}:{ins[i]}", "L", big); W($"m{main.Id}:{outs[i]}", $"m{volt.Id}:{ins[i]}", "L", big); W($"m{main.Id}:{outs[i]}", $"m{spd.Id}:{ins[i]}", "L", big); }
+            W("in:N", $"m{main.Id}:N", "N", big); W($"m{main.Id}:N2", Hole("N0"), "N", big); W(Hole("N0"), $"m{volt.Id}:N", "N", 2.5); W(Hole("N0"), $"m{spd.Id}:N", "N", big); W("in:PE", Hole("PE"), "PE", big); W($"m{spd.Id}:PE", Hole("PE"), "PE", big);
+            int rcd = n.Main <= 40 ? 40 : n.Main <= 63 ? 63 : 80, bus = 0;
+            for (int f = 0; f < 3; f++)
+            {
+                // Фаза йде ланцюжком від входу до входу: на одній клемі не більше двох проводів.
+                string from = f < outs.Length ? $"m{volt.Id}:{outs[f]}" : null; var dry = n.Lines.Where(l => l.Phase == f && !l.Wet).ToList();
+                for (int i = 0; i < dry.Count; i += 4)
+                {
+                    var r = Put("rcd", rcd, null, f); W(from, $"m{r.Id}:1", "L", big); from = $"m{r.Id}:1"; W(Hole("N0"), $"m{r.Id}:N", "N", big); string nb = "N" + ++bus; W($"m{r.Id}:N2", Hole(nb), "N", big); string chain = $"m{r.Id}:2";
+                    foreach (var l in dry.Skip(i).Take(4)) { var m = Put("cb", l.Breaker, l, f); W(chain, $"m{m.Id}:1", "L", big); chain = $"m{m.Id}:1"; Cable(l, $"m{m.Id}:2", () => Hole(nb)); }
+                }
+                foreach (var l in n.Lines.Where(l => l.Phase == f && l.Wet)) { var m = Put("rcbo", l.Breaker, l, f); W(from, $"m{m.Id}:1", "L", big); from = $"m{m.Id}:1"; W(Hole("N0"), $"m{m.Id}:N", "N", big); string nn = $"m{m.Id}:N2"; Cable(l, $"m{m.Id}:2", () => nn); }
+            }
+            void Cable(Line l, string to, Func<string> zero) { foreach (var c in Cables(l)) { W(c + ":L", to, "L", c[0] == 'd' ? l.Thin : l.Section); W(c + ":N", zero(), "N", c[0] == 'd' ? l.Thin : l.Section); W(c + ":PE", Hole("PE"), "PE", c[0] == 'd' ? l.Thin : l.Section); } }
+            foreach (var w in s.Wires.Where(w => w.A.StartsWith("c:") || w.A.StartsWith("d:") || w.A.StartsWith("in:"))) w.Flex = false;
+            int used = s.Mods.Sum(m => m.K.W); s.Rails = Math.Max(was.Rails, Math.Max(rail + 1, (int)Math.Ceiling(used * 1.2 / s.Per))); return s;
+        }
+        /// Кабелі лінії, що заходять у щит: зазвичай один, у спільній групі можуть бути два.
+        public static IEnumerable<string> Cables(Line l) { yield return "c:" + l.Key; if (l.Mix && l.Join == "term") yield return "d:" + l.Key; }
+
+        // MARK: хто чим живиться
+
+        Dictionary<string, List<(string to, int mod)>> Graph(string pole)
+        {
+            var g = new Dictionary<string, List<(string, int)>>(); void E(string a, string b, int m) { if (!g.TryGetValue(a, out var l)) g[a] = l = new List<(string, int)>(); l.Add((b, m)); }
+            foreach (var w in Spec.Wires.Where(w => w.Pole == pole)) { string a = Strip(w.A), b = Strip(w.B); E(a, b, 0); E(b, a, 0); }
+            foreach (var m in Spec.Mods) foreach (var (a, b) in m.K.Links) if (m.K.Terms.First(t => t.Id == a).Pole == pole) { E($"m{m.Id}:{a}", $"m{m.Id}:{b}", m.Id); E($"m{m.Id}:{b}", $"m{m.Id}:{a}", m.Id); }
+            return g;
+        }
+        /// Шлях від вузла до вводу: модулі, які пройдено; null – живлення немає.
+        static List<int> Path(Dictionary<string, List<(string to, int mod)>> g, string from, string goal, out string end)
+        {
+            end = null; var prev = new Dictionary<string, (string n, int m)> { [from] = (null, 0) }; var q = new Queue<string>(); q.Enqueue(from);
+            while (q.Count > 0)
+            {
+                var a = q.Dequeue(); if (a.StartsWith(goal)) { end = a; var o = new List<int>(); for (var x = a; prev[x].n != null; x = prev[x].n) if (prev[x].m != 0) o.Add(prev[x].m); o.Reverse(); return o; }
+                if (g.TryGetValue(a, out var l)) foreach (var (to, m) in l) if (!prev.ContainsKey(to)) { prev[to] = (a, m); q.Enqueue(to); }
+            }
+            return null;
+        }
+        Mod M(int id) => Spec.Mods.FirstOrDefault(m => m.Id == id);
+
+        public void Trace()
+        {
+            var gl = Graph("L"); var gn = Graph("N"); var gp = Graph("PE"); Feeds.Clear();
+            foreach (var l in net.Lines)
+            {
+                var f = new Feed { L = true, N = true, PE = true }; Feeds[l.Key] = f;
+                foreach (var c in Cables(l))
+                {
+                    var p = Path(gl, c + ":L", "in:L", out var e); if (p == null) f.L = false; else { f.Phase = e.Length > 4 ? e[4] - '1' : 0; f.Breaker = p.Select(M).FirstOrDefault(m => m != null && m.K.Breaks && !m.Kind.StartsWith("main")); f.Rcd = p.Select(M).FirstOrDefault(m => m?.K.Rcd == true)?.Id ?? 0; }
+                    var n = Path(gn, c + ":N", "in:N", out _); if (n == null) f.N = false; else { int r = n.Select(M).FirstOrDefault(m => m?.K.Rcd == true)?.Id ?? 0; f.NRcd = f.NRcd != 0 && f.NRcd != r ? -1 : r; }
+                    if (Path(gp, c + ":PE", "in:PE", out _) == null) f.PE = false;
+                }
+            }
+        }
+
+        /// Який автомат стоїть перед кожною клемою: за ним звіряємо переріз проводів.
+        Dictionary<string, int> Guards()
+        {
+            var g = Graph("L"); var o = new Dictionary<string, int>(); var q = new Queue<string>(); foreach (var s in g.Keys.Where(k => k.StartsWith("in:")).ToList()) { o[s] = 0; q.Enqueue(s); }
+            while (q.Count > 0) { var a = q.Dequeue(); foreach (var (to, m) in g[a]) if (!o.ContainsKey(to)) { var mod = M(m); o[to] = mod != null && mod.K.Breaks ? mod.A : o[a]; q.Enqueue(to); } }
+            return o;
+        }
+        public string NameOf(Mod m) { var l = net.Lines.FirstOrDefault(x => x.Key == m.Line); return l != null ? $"{m.K.Name} «{l.Name}»" : m.K.Name; }
+
+        public void Check()
+        {
+            Problems.Clear(); if (net.Lines.Count == 0) return; void P(string t, string what = null) => Problems.Add((t, what));
+            foreach (var l in net.Lines)
+            {
+                var f = Feeds[l.Key]; string k = "k:" + l.Key; var miss = new[] { f.L ? null : "фаза", f.N ? null : "нуль", f.PE ? null : "земля" }.Where(x => x != null).ToArray();
+                if (miss.Length > 0) P($"{l.Name}: не під'єднано: {string.Join(", ", miss)}.", k);
+                if (f.L && f.Breaker == null) P($"{l.Name}: лінія йде без свого автомата.", k);
+                if (f.Breaker != null) { if (l.I > f.Breaker.A + 0.01) P($"{l.Name}: струм {Net.Am(l.I)} більший за автомат {f.Breaker.A} А.", "m" + f.Breaker.Id); if (Ampacity(l.Section) < f.Breaker.A) P($"{l.Name}: кабель {Net.Mm(l.Section)} затонкий для автомата {f.Breaker.A} А.", "m" + f.Breaker.Id); }
+                if (f.L && f.Rcd == 0 && !l.Lit) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
+                if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
+            }
+            var main = Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")); if (main == null) P("У щиті немає ввідного автомата.");
+            else foreach (var m in Spec.Mods.Where(m => m.Kind == "rcd" || m.Kind.StartsWith("volt"))) if (m.A < main.A) P($"{NameOf(m)} на {m.A} А слабше за ввідний автомат {main.A} А.", "m" + m.Id);
+            var used = new HashSet<string>(Spec.Wires.SelectMany(w => new[] { w.A, w.B }));
+            foreach (var m in Spec.Mods.Where(m => !(m.Kind == "cb" && m.Line == ""))) { var e = m.K.Terms.Where(t => !used.Contains($"m{m.Id}:{t.Id}")).Select(t => t.Label).ToArray(); if (e.Length > 0) P($"{NameOf(m)}: порожні клеми {string.Join(", ", e)}.", "m" + m.Id); }
+            var gd = Guards(); foreach (var w in Spec.Wires.Where(w => w.Pole == "L" && !w.A.StartsWith("in:") && !w.B.StartsWith("in:") && ModOf(w.A) != 0 && ModOf(w.B) != 0)) { int a = Math.Min(gd.TryGetValue(w.A, out var x) ? x : 0, gd.TryGetValue(w.B, out var y) ? y : 0); if (a > Ampacity(w.S)) P($"Провід {Net.Mm(w.S)} у щиті затонкий: перед ним автомат {a} А.", "w" + w.Id); }
+            if (Spec.Depth < 95) P($"Глибина щита {Spec.Depth} мм замала: модулям і проводам треба близько 95 мм."); if (Spec.Mount == "in" && Spec.Depth > Spec.WallT - 20) P($"Вбудований щит {Spec.Depth} мм не ввійде в стіну {Spec.WallT} мм.");
+            int busy = Spec.Mods.Sum(m => m.K.W), all = Spec.Rails * Spec.Per; if (busy > all * 0.85) P($"Запасу майже немає: зайнято {busy} з {all} модулів.");
+        }
+    }
+}

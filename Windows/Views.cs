@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace Skan3D
 {
     /// Кнопка, намальована поверх плану.
-    class Tip { public string Icon, Text; public bool On, Gap; public Action Do; public RectangleF R; }
+    class Tip { public string Icon, Text, Hint; public bool On, Gap; public Action Do; public RectangleF R; }
 
     /// Полотно в метрах: коліщатко – масштаб, тягнути – рухати, F – вмістити все.
     abstract class Sheet : Control
@@ -18,7 +18,10 @@ namespace Skan3D
         /// Інструменти внизу й дії біля вибраного.
         public Func<List<Tip>> Kit, Near1; List<Tip> tips = new List<Tip>(); Tip hot, down;
         protected virtual RectangleF? Chosen => null;
+        public string FitHint = "Показати все";
         protected float PadB => Kit == null || Boost > 1 ? 0 : 74 * U * Ink.Scale;
+        /// Ліворуч може стояти панель – креслення центрується в решті вікна.
+        protected virtual float PadL => 0;
         protected int H0 => (int)Math.Max(50, Height - PadB);
         protected Sheet() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Ink.Paper; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
         protected abstract RectangleF World { get; }
@@ -30,10 +33,10 @@ namespace Skan3D
         /// Для аркуша на друк усе малюється більшим.
         public float Boost = 1;
         protected float U => DeviceDpi / 96f * Boost;
-        protected float Scale0 { get { var w = World; return Math.Max(1, Math.Min((Width - 24 * U) / Math.Max(0.1f, w.Width), (H0 - 24 * U) / Math.Max(0.1f, w.Height))); } }
+        protected float Scale0 { get { var w = World; return Math.Max(1, Math.Min((Width - PadL - 24 * U) / Math.Max(0.1f, w.Width), (H0 - 24 * U) / Math.Max(0.1f, w.Height))); } }
         protected float S => Scale0 * Zoom;
-        protected PointF Px(double x, double y) { var w = World; return new PointF(Width / 2f + ((float)x - w.X - w.Width / 2) * S + Dx, H0 / 2f + ((float)y - w.Y - w.Height / 2) * S + Dy); }
-        protected PointF At(Point p) { var w = World; return new PointF((p.X - Width / 2f - Dx) / S + w.X + w.Width / 2, (p.Y - H0 / 2f - Dy) / S + w.Y + w.Height / 2); }
+        protected PointF Px(double x, double y) { var w = World; return new PointF((Width + PadL) / 2f + ((float)x - w.X - w.Width / 2) * S + Dx, H0 / 2f + ((float)y - w.Y - w.Height / 2) * S + Dy); }
+        protected PointF At(Point p) { var w = World; return new PointF((p.X - (Width + PadL) / 2f - Dx) / S + w.X + w.Width / 2, (p.Y - H0 / 2f - Dy) / S + w.Y + w.Height / 2); }
         public void Fit() { Zoom = 1; Dx = Dy = 0; Invalidate(); }
         public void ZoomBy(float k, Point at)
         {
@@ -46,7 +49,7 @@ namespace Skan3D
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); last = e.Location; Moved = false; if (Room == null) return; down = Hit(e.Location); if (down != null) return; pan = e.Button != MouseButtons.Left || !Grab(At(e.Location)); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            base.OnMouseMove(e); if (e.Button == MouseButtons.None) { var h = Hit(e.Location); if (h?.Text != hot?.Text) { hot = h; Cursor = h == null ? Cursors.Default : Cursors.Hand; Invalidate(); } } if (down != null) return;
+            base.OnMouseMove(e); if (e.Button == MouseButtons.None) { var h = Hit(e.Location); if (h?.Text != hot?.Text) { hot = h; Cursor = h == null ? Cursors.Default : Cursors.Hand; Ink.Tip(this, h?.Hint); Invalidate(); } } if (down != null) return;
             if (e.Button == MouseButtons.None || Room == null) return;
             if (!Moved && Math.Abs(e.X - last.X) + Math.Abs(e.Y - last.Y) < 4 * U) return;
             Moved = true;
@@ -62,7 +65,7 @@ namespace Skan3D
             tips = new List<Tip>(); if (Room == null || Kit == null || Boost > 1) return; float u = U * Ink.Scale;
             using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var mid = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
             {
-                var all = Kit(); float[] w = all.Select(t => Math.Max(64 * u, g.MeasureString(t.Text, f).Width + 14 * u)).ToArray(); float gap = all.Count(t => t.Gap) * 9 * u, sum = w.Sum() + gap + 12 * u, k = Math.Min(1, (Width - 16 * u) / sum), h = 62 * u, x = (Width - sum * k) / 2, y = Height - h - 8 * u;
+                var all = Kit(); float[] w = all.Select(t => Math.Max(64 * u, g.MeasureString(t.Text, f).Width + 14 * u)).ToArray(); float gap = all.Count(t => t.Gap) * 9 * u, sum = w.Sum() + gap + 12 * u, k = Math.Min(1, (Width - PadL - 16 * u) / sum), h = 62 * u, x = PadL + (Width - PadL - sum * k) / 2, y = Height - h - 8 * u;
                 Ink.Card(g, new RectangleF(x, y, sum * k, h), 13 * u, Ink.Field, U); x += 6 * u;
                 for (int i = 0; i < all.Count; i++)
                 {
@@ -70,6 +73,12 @@ namespace Skan3D
                     t.R = new RectangleF(x, y + 6 * u, w[i] * k - 2 * u, h - 12 * u); tips.Add(t); var c = t.On ? Ink.OnPetrol : Ink.Text;
                     if (t.On || hot?.Text == t.Text) using (var p = Ink.Round(t.R, 9 * u)) using (var b = new SolidBrush(t.On ? Ink.Petrol : Ink.Panel)) g.FillPath(b, p);
                     Ink.Icon(g, t.Icon, t.R.X + t.R.Width / 2 - 10.5f * u, t.R.Y + 5 * u, 21 * u, c); using (var b = new SolidBrush(c)) g.DrawString(t.Text, f, b, t.R.X + t.R.Width / 2, t.R.Y + 28 * u, mid); x += w[i] * k;
+                }
+                // Масштаб – у правому верхньому куті креслення.
+                float zx = Width - 44 * u, zy = 6 * u, z0 = 34 * u; Ink.Card(g, new RectangleF(zx, zy, z0, 3 * z0), 9 * u, Ink.Field, U); int zi = 0;
+                foreach (var t in new[] { new Tip { Icon = "plus", Text = "+", Hint = "Наблизити", Do = () => ZoomBy(1.3f, new Point((int)(Width + PadL) / 2, H0 / 2)) }, new Tip { Icon = "minus", Text = "−", Hint = "Віддалити", Do = () => ZoomBy(1 / 1.3f, new Point((int)(Width + PadL) / 2, H0 / 2)) }, new Tip { Icon = "fit", Text = "fit", Hint = FitHint + " (F)", Do = Fit } })
+                {
+                    t.R = new RectangleF(zx, zy + zi++ * z0, z0, z0); tips.Add(t); if (hot?.Text == t.Text) using (var p = Ink.Round(RectangleF.Inflate(t.R, -3 * u, -3 * u), 6 * u)) using (var b = new SolidBrush(Ink.Panel)) g.FillPath(b, p); Ink.Icon(g, t.Icon, t.R.X + 8 * u, t.R.Y + 8 * u, 18 * u, Ink.Text);
                 }
                 if (Chosen is RectangleF at && !Moved && Near1?.Invoke() is List<Tip> near && near.Count > 0)
                 {
@@ -102,6 +111,8 @@ namespace Skan3D
         public Wall Sel; public Mark SelMark; public bool ShowThings = true, ShowDims = true, ShowPower = true, ShowLight = true, ShowLow = true, ShowCables = true;
         public Net Net; public Line SelLine; public string Tool; Mark drag, was;
         public event Action<Mark, Point> WantMenu;
+        /// Кілька вибраних точок: Ctrl і клацання.
+        public readonly HashSet<Mark> Many = new HashSet<Mark>(); static bool Ctrl => (ModifierKeys & Keys.Control) != 0;
         public event Action Changed, OpenWall;
         protected override RectangleF World
         {
@@ -124,7 +135,7 @@ namespace Skan3D
         {
             var p = Px(m.X, m.Y); return Room.Marks.Where(Shown).Select(x => { var c = Icon(x); return new { x, d = Math.Sqrt(Math.Pow(c.X - p.X, 2) + Math.Pow(c.Y - p.Y, 2)) }; }).Where(x => x.d < R * 1.3).OrderBy(x => x.d).FirstOrDefault()?.x;
         }
-        protected override bool Grab(PointF m) { if (Tool != null) return false; drag = Near(m); if (drag == null) return false; was = drag.Copy(); SelMark = drag; return true; }
+        protected override bool Grab(PointF m) { if (Tool != null || Ctrl) return false; drag = Near(m); if (drag == null) return false; was = drag.Copy(); SelMark = drag; return true; }
         protected override void Drag(PointF m) { if (drag == null) return; Room.Put(drag, new P2(m.X, m.Y)); Invalidate(); }
         protected override void Drop(PointF m)
         {
@@ -141,7 +152,8 @@ namespace Skan3D
                 var kind = Kind.Of(Tool); var add = new Mark { Kind = Tool, Y = kind.H }; if (kind.Name == "Розетка" && (Room.IsWet || (Room.Name ?? "").ToLower().Contains("кухн"))) add.Y = 1.1;
                 Room.Put(add, q); Room.Edit(() => Room.Marks.Add(add)); SelMark = add; Sel = add.Wall < 0 ? null : Room.Walls[add.Wall]; Invalidate(); Changed?.Invoke(); return;
             }
-            SelMark = null; Sel = null; SelLine = null; float r = 14 * U / S;
+            if (Ctrl) { var one = Near(m); if (one == null) return; if (Many.Count == 0 && SelMark != null) Many.Add(SelMark); if (!Many.Remove(one)) Many.Add(one); SelMark = Many.Count == 1 ? Many.First() : null; if (Many.Count < 2) Many.Clear(); Sel = null; Invalidate(); Changed?.Invoke(); return; }
+            Many.Clear(); SelMark = null; Sel = null; SelLine = null; float r = 14 * U / S;
             var k = Near(m);
             if (k != null) { SelMark = k; Sel = k.Wall < 0 ? null : Room.Walls[k.Wall]; }
             else
@@ -204,7 +216,7 @@ namespace Skan3D
                     {
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
                         var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : m.Kind == "Світильник" || m.Kind == "Вимикач" ? Ink.Light : Kind.Of(m.Kind).Name == "Розетка" ? Ink.Groups[2] : Ink.Petrol;
-                        Ink.Badge(g, m, c.X, c.Y, R, m == SelMark, color, pale ? 0.4f : 1);
+                        Ink.Badge(g, m, c.X, c.Y, R, m == SelMark || Many.Contains(m), color, pale ? 0.4f : 1);
                         if (l != null && Kind.Of(m.Kind).Name == "Розетка")
                         {
                             // Номер групи – збоку від розетки вздовж стіни, щоб його не ховала стіна.
@@ -253,6 +265,7 @@ namespace Skan3D
             }
             int n = Net.Lines.Count;
             foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower).OrderBy(l => l == hot)) foreach (var s in l.Path.Where(s => s.r == Room)) Run(s.path, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), (l.No - (n + 1) / 2f) * 3f * U, (l == hot ? 4f : 1.8f + (float)Math.Min(1.7, l.Pc / 2500)) * U, l == hot);
+            foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower)) foreach (var d in l.Dots.Where(d => d.R == Room && d.Jog > 0)) Run(new[] { d.At, Room.Spot(d.M) }, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), 0, 1.8f * U);
             if (ShowLow) foreach (var s in Net.Low.Where(s => s.D.R == Room)) Run(s.Path, Color.FromArgb(hot != null ? 60 : 200, Ink.Low), new[] { 1.5f, 3f }, -(n + 2) * 1.5f * U, 1.4f * U);
         }
     }
@@ -264,39 +277,64 @@ namespace Skan3D
         public Net Net; public event Action Changed; Mark drag; PointF was;
         double L => Wall == null ? 4 : Wall.Length;
         double Hh => Wall == null ? 2.7 : Wall.Height * Room.Hk;
-        protected override RectangleF World => new RectangleF(-0.3f, -0.3f, (float)L + 0.6f, (float)Hh + 0.45f);
+        protected override RectangleF World => new RectangleF(-0.35f, -0.3f, (float)L + 0.7f, (float)Hh + 0.55f);
+        string pill; (double?, double?) pillWas; public event Action OpenPanel;
+        protected override void OnDoubleClick(EventArgs e) { base.OnDoubleClick(e); if (Sel?.Kind == "Щит") OpenPanel?.Invoke(); }
         string refs; (string id, double v, string name)? aim;
-        protected override RectangleF? Chosen { get { if (Sel == null || Wall == null || Sel.Wall != Wall.Id) return null; var c = Px(Pos(Sel).X, Pos(Sel).Y); var (x, y) = Ends(Sel); float t = Math.Min(x.Y - 14 * U, c.Y - 20 * U); return new RectangleF(c.X - 24 * U, t, 48 * U, c.Y + 24 * U - t); } }
-        /// Кінці розмірів: верхній міряє вбік, боковий – угору чи вниз.
-        (PointF x, PointF y) Ends(Mark m)
+        protected override RectangleF? Chosen { get { if (Sel == null || Wall == null || Sel.Wall != Wall.Id) return null; var q = Body(Sel); var d = Place(Sel); foreach (var p in new[] { d.PillX, d.PillY }) if (p.Right > q.Left - 90 * U && p.Left < q.Right + 90 * U) q = RectangleF.Union(q, p); return q; } }
+
+        /// Прямокутник предмета на екрані.
+        RectangleF Body(Mark m)
         {
-            var c = Px(Pos(m).X, Pos(m).Y); var a = Px(Room.Ref(m, true).v, 0); var b = Px(0, Hh - Room.Ref(m, false).v); float side = c.X > Px(L, 0).X - 80 * U ? -1 : 1, up = c.Y - 46 * U < Px(0, 0).Y - 18 * U ? 46 : -46;
-            return (new PointF(a.X, c.Y + up * U), new PointF(c.X + side * 52 * U, b.Y));
+            var c = Px(Pos(m).X, Pos(m).Y); if (Kind.Of(m.Kind).Name == "Розетка" || m.Kind == "Вимикач") { float one = Math.Max(17 * U, 0.071f * S), h = one * 1.25f, w = one * m.Places + h - one; return new RectangleF(c.X - w / 2, c.Y - h / 2, w, h); }
+            var z = Room.SizeOf(m); float a = Math.Max(18 * U, (float)z.w * S), b = Math.Max(18 * U, (float)z.h * S); return new RectangleF(c.X - a / 2, c.Y - b / 2, a, b);
+        }
+        /// Розміри вибраного: лінії, числа й кінці, за які їх перечіплюють.
+        class Dim { public float LineY, LineX, X0, X1, Y0, Y1; public PointF KnobX, KnobY; public RectangleF PillX, PillY; }
+        /// Де на екрані йде прямовисна ділянка кабелю цього приладу.
+        float Riser(Mark m) { var d = Net?.Dots.FirstOrDefault(x => x.M == m); return Px(d == null ? Pos(m).X : (d.At - Wall.A).Dot((Wall.B - Wall.A).Unit), 0).X; }
+        /// Шукає вільне місце: не на дверях, вікнах, приладах, кабелях та інших числах.
+        Dim Place(Mark m)
+        {
+            var d = new Dim(); var q = Body(m); var c = Px(Pos(m).X, Pos(m).Y); PointF a0 = Px(0, 0), b0 = Px(L, Hh); var rx = Room.Ref(m, true); var ry = Room.Ref(m, false); float ax = Px(rx.v, 0).X, by = Px(0, Hh - ry.v).Y; bool bigX = Room.SizeOf(m).w >= 0.15, bigY = Room.SizeOf(m).h >= 0.15;
+            float ex = bigX ? (ax < c.X ? q.Left : q.Right) : c.X, ey = bigY ? (by < c.Y ? q.Top : q.Bottom) : c.Y, h = 21 * U * Ink.Scale; float Wide(double v) => (Ink.M(v).Length * 7.4f + 14) * U * Ink.Scale; float wx = Wide(Room.Gap(m, true)), wy = Wide(Room.Gap(m, false));
+            var bad = new List<(RectangleF r, float k)> { (RectangleF.Inflate(q, 6 * U, 6 * U), 6) }; if (Photo == null) foreach (var o in Wall.Holes) { var p = Px(o.X * Wall.K, Hh - (o.Bottom + o.H) * Room.Hk); bad.Add((RectangleF.Inflate(new RectangleF(p.X, p.Y, (float)(o.W * Wall.K * S), (float)(o.H * Room.Hk * S)), 0.05f * S, 0), 4)); }
+            foreach (var o in Room.Marks.Where(o => o != m && o.Wall == Wall.Id)) { bad.Add((RectangleF.Inflate(Body(o), 4 * U, 4 * U), 5)); if (Net?.Lines.Any(l => l.Dots.Any(x => x.M == o)) == true) { float rise = Riser(o); bad.Add((new RectangleF(rise - 3 * U, a0.Y, 6 * U, Body(o).Top - a0.Y), 1.5f)); float ox = Px(Pos(o).X, 0).X, oy = Body(o).Y + Body(o).Height / 2; if (Math.Abs(ox - rise) > 2) bad.Add((RectangleF.FromLTRB(Math.Min(ox, rise), oy - 3 * U, Math.Max(ox, rise), oy + 3 * U), 1.5f)); } }
+            bad.Add((new RectangleF(Riser(m) - 3 * U, a0.Y, 6 * U, Math.Max(0, q.Top - a0.Y)), 1)); bad.Add((new RectangleF((a0.X + b0.X) / 2 - 40 * U, a0.Y - 28 * U, 80 * U, 26 * U), 6)); bad.Add((new RectangleF(0, H0, Width, Height), 8));
+            float Cost(RectangleF r) { float s = 0; foreach (var (o, k) in bad) { var z = RectangleF.Intersect(o, r); if (z.Width > 0 && z.Height > 0) s += k * (z.Width * z.Height) / (r.Width * r.Height); } return s + (r.Left < 2 * U || r.Right > Width - 50 * U || r.Top < 2 * U ? 9 : 0); }
+            float best = 1e9f; bool tight = Math.Abs(ex - ax) < wx + 20 * U;
+            var ys = m.Ox.HasValue ? new[] { c.Y + (float)m.Ox.Value * S } : new[] { -30, 30, -56, 56, -82, 82, -110, 110 }.Select(o => o < 0 ? q.Top + o * U : q.Bottom + o * U).Where(v => v > a0.Y + 8 * U && v < b0.Y - 8 * U).Concat(new[] { b0.Y + 26 * U }).ToArray();
+            for (int i = 0; i < ys.Length; i++) foreach (float px in tight ? new[] { Math.Max(ax, ex) + wx / 2 + 12 * U, Math.Min(ax, ex) - wx / 2 - 12 * U } : new[] { (ax + ex) / 2 }) { var r = new RectangleF(px - wx / 2, ys[i] - h / 2, wx, h); float s = Cost(r) + i * 0.12f + (ys[i] > b0.Y ? 0.5f : 0) + 0.5f * Cost(RectangleF.FromLTRB(Math.Min(ax, ex), ys[i] - U, Math.Max(ax, ex) + U, ys[i] + U)); if (s < best) { best = s; d.LineY = ys[i]; d.PillX = r; } }
+            d.X0 = ax; d.X1 = ex; d.KnobX = new PointF(ax, d.LineY); bad.Add((RectangleF.Inflate(d.PillX, 4 * U, 4 * U), 7)); bad.Add((new RectangleF(ax - 8 * U, d.LineY - 8 * U, 16 * U, 16 * U), 5)); best = 1e9f; tight = Math.Abs(ey - by) < h + 22 * U;
+            var xs = m.Oy.HasValue ? new[] { c.X + (float)m.Oy.Value * S } : new[] { 40, -40, 70, -70, 100, -100, 135, -135 }.Select(o => o < 0 ? q.Left + o * U : q.Right + o * U).Where(v => v > a0.X + 8 * U && v < b0.X - 8 * U).Concat(new[] { b0.X + 32 * U, a0.X - 32 * U }).ToArray();
+            for (int i = 0; i < xs.Length; i++) foreach (float cy in tight ? new[] { Math.Min(by, ey) - h / 2 - 10 * U, Math.Max(by, ey) + h / 2 + 10 * U } : new[] { (by + ey) / 2, by + (ey - by) * 0.3f, by + (ey - by) * 0.7f }) { var r = new RectangleF(xs[i] - wy / 2, cy - h / 2, wy, h); bool outside = xs[i] > b0.X || xs[i] < a0.X; float s = Cost(r) + i * 0.1f + (outside ? 0.5f : 0) + 0.8f * Cost(RectangleF.FromLTRB(xs[i] - U, Math.Min(by, ey), xs[i] + U, Math.Max(by, ey) + U)); if (s < best) { best = s; d.LineX = xs[i]; d.PillY = r; } }
+            d.Y0 = by; d.Y1 = ey; d.KnobY = new PointF(d.LineX, by); return d;
         }
         PointF Pos(Mark m) => new PointF((float)(m.X * Wall.K), (float)(Hh - m.Y * Room.Hk));
-        Mark Near(PointF p) => Room.Marks.Where(m => m.Wall == Wall.Id).Select(m => new { m, d = Math.Sqrt(Math.Pow(Pos(m).X - p.X, 2) + Math.Pow(Pos(m).Y - p.Y, 2)) }).Where(x => x.d < 14 * U / S).OrderBy(x => x.d).FirstOrDefault()?.m;
+        Mark Near(PointF p) { var q = Px(p.X, p.Y); return Room.Marks.Where(m => m.Wall == Wall.Id && RectangleF.Inflate(Body(m), 4 * U, 4 * U).Contains(q)).OrderBy(m => Body(m).Width * Body(m).Height).FirstOrDefault(); }
         PointF Clamp(PointF p) => new PointF(Math.Max(0, Math.Min((float)L, p.X)), Math.Max(0, Math.Min((float)Hh, p.Y)));
         protected override bool Grab(PointF p)
         {
             if (Wall == null) return false;
             if (Tool == "measure") { From = To = Clamp(p); return true; }
-            if (Sel != null && Sel.Wall == Wall.Id) { var (x, y) = Ends(Sel); var q = Px(p.X, p.Y); bool On(PointF a) => Math.Abs(a.X - q.X) + Math.Abs(a.Y - q.Y) < 16 * U; refs = On(x) ? "x" : On(y) ? "y" : null; if (refs != null) { aim = null; return true; } }
+            if (Sel != null && Sel.Wall == Wall.Id) { var d = Place(Sel); var q = Px(p.X, p.Y); bool On(PointF a) => Math.Abs(a.X - q.X) + Math.Abs(a.Y - q.Y) < 16 * U; refs = On(d.KnobX) ? "x" : On(d.KnobY) ? "y" : null; if (refs != null) { aim = null; return true; } pill = d.PillX.Contains(q) ? "x" : d.PillY.Contains(q) ? "y" : null; if (pill != null) { pillWas = (Sel.Ox, Sel.Oy); return true; } }
             drag = Near(p); if (drag == null) return false;
             was = new PointF((float)drag.X, (float)drag.Y); Sel = drag; Changed?.Invoke(); Invalidate(); return true;
         }
         void Put(Mark m, PointF p) { p = Clamp(p); m.X = Math.Round(p.X / Wall.K, 3); m.Y = Math.Round((Hh - p.Y) / Room.Hk, 3); }
-        protected override void Drag(PointF p) { if (Tool == "measure") To = Clamp(p); else if (refs != null) { double v = refs == "x" ? p.X : Hh - p.Y; aim = Room.Refs(Sel, refs == "x").OrderBy(r => Math.Abs(r.v - v)).First(); } else if (drag != null) Put(drag, p); Invalidate(); }
+        protected override void Drag(PointF p) { if (Tool == "measure") To = Clamp(p); else if (pill != null) { if (pill == "x") Sel.Ox = Math.Round(p.Y - Pos(Sel).Y, 3); else Sel.Oy = Math.Round(p.X - Pos(Sel).X, 3); } else if (refs != null) { double v = refs == "x" ? p.X : Hh - p.Y; aim = Room.Refs(Sel, refs == "x").OrderBy(r => Math.Abs(r.v - v)).First(); } else if (drag != null) Put(drag, p); Invalidate(); }
         protected override void Drop(PointF p)
         {
             if (Tool == "measure") { Changed?.Invoke(); return; }
-            if (refs != null) { bool x1 = refs == "x"; refs = null; if (aim is var a && a.HasValue) { int k = Room.Marks.IndexOf(Sel); Room.Edit(() => { if (x1) Room.Marks[k].Rx = a.Value.id; else Room.Marks[k].Ry = a.Value.id; }); } aim = null; Changed?.Invoke(); Invalidate(); return; }
+            if (pill != null) { pill = null; double? nx = Sel.Ox, nyy = Sel.Oy; Sel.Ox = pillWas.Item1; Sel.Oy = pillWas.Item2; int k = Room.Marks.IndexOf(Sel); Room.Edit(() => { Room.Marks[k].Ox = nx; Room.Marks[k].Oy = nyy; }); Changed?.Invoke(); Invalidate(); return; }
+            if (refs != null) { bool x1 = refs == "x"; refs = null; if (aim is var a && a.HasValue) { int k = Room.Marks.IndexOf(Sel); Room.Edit(() => { if (x1) { Room.Marks[k].Rx = a.Value.id; Room.Marks[k].Ox = null; } else { Room.Marks[k].Ry = a.Value.id; Room.Marks[k].Oy = null; } }); } aim = null; Changed?.Invoke(); Invalidate(); return; }
             if (drag == null) return;
             var m = drag; double x = m.X, y = m.Y; m.X = was.X; m.Y = was.Y; int i = Room.Marks.IndexOf(m);
             Room.Edit(() => { Room.Marks[i].X = x; Room.Marks[i].Y = y; }); Spot = Pos(m); drag = null; Changed?.Invoke(); Invalidate();
         }
         protected override void Pick(PointF p)
         {
-            if (Wall == null || Tool == "measure" || refs != null) { refs = null; return; }
+            if (Wall == null || Tool == "measure" || refs != null || pill != null) { refs = null; pill = null; return; }
             if (p.X < 0 || p.Y < 0 || p.X > L || p.Y > Hh) { Sel = null; Spot = null; }
             else if (Tool != null && Near(p) == null)
             {
@@ -316,13 +354,11 @@ namespace Skan3D
             if (Photo != null) { g.InterpolationMode = S * WallPhoto.Pixel < 1 ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(Photo.Image, box); }
             else Paint(g, box);
             using (var p = new Pen(Ink.Wall, 3 * U)) g.DrawRectangle(p, box.X, box.Y, box.Width, box.Height);
-            if (Photo == null && Boost <= 1) using (var f = F(9.5f)) Label(g, Busy ? "Складаю рівне фото стіни…" : Room.Simple ? "Вимір без фото" : "Для цієї стіни немає фото", f, Ink.Soft, new PointF((a.X + b.X) / 2, b.Y - 14 * U), 0, false);
+            if (Photo == null && Boost <= 1) using (var f = F(9.5f)) Label(g, Busy ? "Складаю рівне фото стіни…" : "", f, Ink.Soft, new PointF((a.X + b.X) / 2, b.Y - 14 * U), 0, false);
             using (var f = F(10)) using (var fb = F(12, true)) using (var dash = new Pen(Color.FromArgb(200, Ink.Petrol), U) { DashStyle = DashStyle.Dash }) using (var line = new Pen(Ink.Text, U))
             {
-                Label(g, Ink.M(L) + " м", fb, Ink.Text, new PointF((a.X + b.X) / 2, a.Y - 15 * U), 0, false);
-                // Кабель у стіні йде лише прямовисно: від траси під стелею чи біля підлоги.
-                var here = Room.Marks.Where(m => m.Wall == Wall.Id).ToList(); double level = Net == null ? 0 : Net.Level(Room);
-                foreach (var m in here) { var ln = Net?.Lines.FirstOrDefault(l => l.Dots.Any(d => d.M == m)); bool low = Kind.Of(m.Kind).Low; if (ln == null && !low) continue; var c = Px(Pos(m).X, Pos(m).Y); using (var p = new Pen(low ? Ink.Low : Ink.Of(ln), 2.4f * U) { DashPattern = new[] { 3f, 1.6f } }) g.DrawLine(p, c.X, Px(0, Hh - level).Y, c.X, c.Y); }
+                Label(g, Ink.M(L) + " м" + (Photo == null && !Busy && Boost <= 1 ? ", без фото" : ""), fb, Ink.Text, new PointF((a.X + b.X) / 2, a.Y - 15 * U), 0, false);
+                var here = Room.Marks.Where(m => m.Wall == Wall.Id).ToList(); if (Net != null) Cables(g, here);
                 foreach (var m in here) Plate(g, m, Px(Pos(m).X, Pos(m).Y), m == Sel);
                 if (Sel != null && here.Contains(Sel)) Dims(g, Sel, f);
                 if (Spot.HasValue && Sel == null) { var c = Px(Spot.Value.X, Spot.Value.Y); using (var p = new Pen(Ink.Tape, 2 * U)) g.DrawEllipse(p, c.X - 8 * U, c.Y - 8 * U, 16 * U, 16 * U); }
@@ -336,6 +372,38 @@ namespace Skan3D
             Over(g);
         }
 
+        /// Увесь шлях кабелю цією стіною: від приладу до траси, далі вздовж стіни до кута чи щита або на стелю.
+        void Cables(Graphics g, List<Mark> here)
+        {
+            var u = (Wall.B - Wall.A).Unit; double level = Net.Level(Room, Wall), edge = Net.Set.Way == "floor" ? Hh : 0; var panel = here.FirstOrDefault(m => m.Kind == "Щит"); var rack = here.FirstOrDefault(m => m.Kind == "Слабкострумова шафа") ?? panel; int all = Net.Lines.Count, low = 0;
+            P2 Up(Mark m) => Net.Dots.First(d => d.M == m).At; float Xu(Mark m) => Px((Up(m) - Wall.A).Dot(u), 0).X;
+            /// Від приладу до прямовисної ділянки: рівно над ним або вбік, повз вікно.
+            void Foot(Pen p, Mark m, float x, float y) { var q = Body(m); if (Math.Abs(Xu(m) - Px(Pos(m).X, 0).X) < 2) { g.DrawLine(p, x, y, x, Net.Set.Way == "floor" ? q.Bottom : q.Top); return; } float h = q.Y + q.Height / 2; g.DrawLines(p, new[] { new PointF(x, y), new PointF(x, h), new PointF(x < q.X ? q.X : q.Right, h) }); }
+            bool On(P2 p, out double t) { t = (p - Wall.A).Dot(u); return Math.Abs(u.Cross(p - Wall.A)) < 0.02 && t > -0.02 && t < L + 0.02; }
+            void Go(P2[] path, Mark end, Color c, float shift, Mark hub, bool first)
+            {
+                float y = Px(0, Hh - level).Y + shift; using (var p = new Pen(c, 2.4f * U) { DashPattern = new[] { 3f, 1.6f } })
+                {
+                    float X(int i, double t) => Px(t, 0).X + (i == 0 && first && hub != null ? shift : 0);
+                    for (int i = 0; i < path.Length; i++)
+                    {
+                        if (!On(path[i], out var t)) continue; float x = X(i, t); bool next = i + 1 < path.Length, mine = next && On(path[i + 1], out _), before = i > 0 && On(path[i - 1], out _), same = next && (path[i + 1] - path[i]).Length < 0.01;
+                        if (mine) { On(path[i + 1], out var t2); g.DrawLine(p, x, y, X(i + 1, t2), y); }
+                        // Тут траса покидає стіну: на стелю або в підлогу.
+                        if (next && !mine && t > 0.03 && t < L - 0.03 || i > 0 && !before && t > 0.03 && t < L - 0.03) g.DrawLine(p, x, y, x, Px(0, edge).Y);
+                        if (i == 0 && first && hub != null) Foot(p, hub, x, y);
+                    }
+                    if (end != null && here.Contains(end)) Foot(p, end, Xu(end), y);
+                }
+            }
+            foreach (var l in Net.Lines)
+            {
+                float shift = Math.Max(-9, Math.Min(9, (l.No - (all + 1) / 2f) * 3)) * U; var c = Ink.Of(l);
+                foreach (var s in l.Path.Where(s => s.r == Room)) { var end = l.Dots.FirstOrDefault(d => d.R == Room && (d.At - s.path[s.path.Length - 1]).Length < 0.001); bool start = panel != null && (Up(panel) - s.path[0]).Length < 0.01; Go(s.path, end?.M, c, shift, panel, start); }
+            }
+            foreach (var s in Net.Low.Where(s => s.D.R == Room)) Go(s.Path, s.D.M, Ink.Low, (12 + low++ % 3 * 3) * U, rack, rack != null && (Up(rack) - s.Path[0]).Length < 0.01);
+        }
+
         /// Стіна без фото: штукатурка, вікна й двері.
         void Paint(Graphics g, RectangleF box)
         {
@@ -346,7 +414,7 @@ namespace Skan3D
                 {
                     var o = h.Kind == "windows" ? RectangleF.Inflate(q, e, e) : new RectangleF(q.X - e, q.Y - e, q.Width + 2 * e, q.Height + e); g.FillRectangle(frame, o); g.DrawRectangle(pen, o.X, o.Y, o.Width, o.Height);
                     if (h.Kind == "windows") { using (var sky = new LinearGradientBrush(RectangleF.Inflate(q, 1, 1), Ink.Dark ? Color.FromArgb(39, 80, 92) : Color.FromArgb(150, 208, 224), Ink.Dark ? Color.FromArgb(58, 104, 112) : Color.FromArgb(214, 236, 240), 90f)) g.FillRectangle(sky, q); g.FillRectangle(frame, q.X + q.Width / 2 - e / 2, q.Y, e, q.Height); }
-                    else if (h.Kind == "doors") { using (var wood = new SolidBrush(Ink.ObjWood)) g.FillRectangle(wood, q); using (var knob = new SolidBrush(Ink.Tape)) g.FillEllipse(knob, q.Right - 0.1f * S, q.Y + q.Height * 0.52f, 0.05f * S, 0.05f * S); }
+                    else if (h.Kind == "doors") { using (var wood = new SolidBrush(Ink.ObjWood)) g.FillRectangle(wood, q); using (var knob = new SolidBrush(Ink.Dark ? Color.FromArgb(176, 186, 183) : Color.FromArgb(96, 104, 102))) using (var k = Ink.Round(new RectangleF(q.Right - 0.17f * S, q.Y + q.Height * 0.52f, 0.13f * S, 0.03f * S), 0.015f * S)) g.FillPath(knob, k); }
                     else using (var dark = new SolidBrush(Ink.Paper)) g.FillRectangle(dark, q);
                 }
             }
@@ -356,7 +424,7 @@ namespace Skan3D
         void Plate(Graphics g, Mark m, PointF c, bool on)
         {
             var ln = Net?.Lines.FirstOrDefault(l => l.Dots.Any(d => d.M == m)); var color = ln != null ? Ink.Of(ln) : Kind.Of(m.Kind).Low ? Ink.Low : m.Kind == "Щит" ? Ink.Text : Ink.Petrol; bool sock = Kind.Of(m.Kind).Name == "Розетка";
-            if (!sock && m.Kind != "Вимикач") { Ink.Badge(g, m, c.X, c.Y, 12 * U, on, color); return; }
+            if (!sock && m.Kind != "Вимикач") { Thing(g, m, Body(m), on, color); return; }
             float one = Math.Max(17 * U, 0.071f * S), h = one * 1.25f, w = one * m.Places + h - one; var q = new RectangleF(c.X - w / 2, c.Y - h / 2, w, h);
             if (on) using (var p = Ink.Round(RectangleF.Inflate(q, 4 * U, 4 * U), h * 0.3f)) using (var pen = new Pen(Ink.Tape, 4 * U)) g.DrawPath(pen, p);
             using (var p = Ink.Round(q, h * 0.16f)) using (var b = new SolidBrush(Color.FromArgb(250, 250, 248))) using (var pen = new Pen(color, 2.2f * U)) { g.FillPath(b, p); g.DrawPath(pen, p); }
@@ -370,14 +438,41 @@ namespace Skan3D
                 }
         }
 
+        /// Щит, лічильник, батарея та інше – в розмірі стіни.
+        void Thing(Graphics g, Mark m, RectangleF q, bool on, Color color)
+        {
+            if (new[] { "Стояк", "Труби", "Пошкодження", "Інше" }.Contains(m.Kind)) { Ink.Badge(g, m, q.X + q.Width / 2, q.Y + q.Height / 2, 12 * U, on, color); return; }
+            bool round = m.Kind == "Точка Wi-Fi" || m.Kind == "Камера" || m.Kind.StartsWith("Датчик"), door = m.Kind == "Щит" || m.Kind == "Слабкострумова шафа"; float k = round ? q.Width / 2 : Math.Min(6 * U, q.Width * 0.12f); bool inside = door && (m.Kind != "Щит" || Net?.Set.Board.Mount != "out");
+            if (on) using (var p = Ink.Round(RectangleF.Inflate(q, 4 * U, 4 * U), k + 4 * U)) using (var pen = new Pen(Ink.Tape, 4 * U)) g.DrawPath(pen, p);
+            // Накладний відкидає тінь, вбудований сидить у рамці ніші.
+            if (!inside) using (var s = new SolidBrush(Ink.Shadow)) using (var p = Ink.Round(new RectangleF(q.X + 3 * U, q.Y + 4 * U, q.Width, q.Height), k)) g.FillPath(s, p); else using (var pen = new Pen(Ink.Edge, U) { DashStyle = DashStyle.Dash }) { var n = RectangleF.Inflate(q, 3 * U, 3 * U); g.DrawRectangle(pen, n.X, n.Y, n.Width, n.Height); }
+            using (var p = Ink.Round(q, k)) using (var b = new LinearGradientBrush(RectangleF.Inflate(q, 1, 1), Color.FromArgb(252, 252, 250), Color.FromArgb(222, 228, 225), 90f)) using (var pen = new Pen(Color.FromArgb(110, 124, 120), 1.5f * U)) { g.FillPath(b, p); g.DrawPath(pen, p); }
+            using (var gray = new Pen(Color.FromArgb(124, 137, 133), U)) using (var dark = new SolidBrush(Color.FromArgb(70, 84, 81)))
+            {
+                if (m.Kind == "Батарея") { int n = Math.Max(4, (int)(q.Width / (9 * U))); for (int i = 1; i < n; i++) g.DrawLine(gray, q.X + q.Width * i / n, q.Y + 3 * U, q.X + q.Width * i / n, q.Bottom - 3 * U); return; }
+                if (door)
+                {
+                    var i = RectangleF.Inflate(q, -q.Width * 0.08f, -q.Height * 0.08f); g.DrawRectangle(gray, i.X, i.Y, i.Width, i.Height); using (var h = Ink.Round(new RectangleF(i.Right - q.Width * 0.09f, q.Y + q.Height * 0.45f, q.Width * 0.04f, q.Height * 0.1f), 2 * U)) g.FillPath(dark, h);
+                    // Смужки дверцят – за кількістю рейок.
+                    int n = m.Kind == "Щит" ? Math.Max(1, Net?.Board.Spec.Rails ?? 1) : 1; if (m.Kind == "Щит" && q.Height > 40 * U) using (var w = new SolidBrush(Color.FromArgb(60, color == Ink.Text ? Ink.Petrol : color))) for (int a = 0; a < n; a++) g.FillRectangle(w, i.X + i.Width * 0.1f, i.Y + i.Height * (a + 0.3f) / n, i.Width * 0.66f, i.Height * 0.4f / n);
+                }
+                float z = Math.Min(Math.Min(q.Width, q.Height) * (door ? 0.34f : 0.7f), 26 * U); Ink.Icon(g, Ink.IconOf(m), q.X + (q.Width - z) / 2, q.Y + (q.Height - z) / 2, z, Color.FromArgb(50, 62, 60));
+            }
+        }
+
         /// Розміри вибраної точки. Жовтий кінець можна перетягнути: до кута, вікна, дверей чи іншої розетки.
         void Dims(Graphics g, Mark m, Font f)
         {
-            var c = Px(Pos(m).X, Pos(m).Y); var (x, y) = Ends(m); var rx = Room.Ref(m, true); var ry = Room.Ref(m, false); float s = x.Y < c.Y ? -1 : 1, t = y.X > c.X ? 1 : -1;
-            using (var p = new Pen(Ink.Petrol, 1.6f * U)) { g.DrawLine(p, x.X, x.Y, c.X, x.Y); g.DrawLine(p, c.X, x.Y + s * 5 * U, c.X, c.Y + s * 17 * U); g.DrawLine(p, y.X, y.Y, y.X, c.Y); g.DrawLine(p, c.X + t * 17 * U, c.Y, y.X + t * 5 * U, c.Y); }
+            var d = Place(m); var q0 = Body(m); float Cl(float v, float a, float b) => Math.Max(a, Math.Min(b, v));
+            using (var p = new Pen(Ink.Petrol, 1.6f * U)) using (var thin = new Pen(Color.FromArgb(150, Ink.Petrol), U))
+            {
+                // Тонкі виноски ведуть від предмета й точки відліку до розмірної лінії.
+                g.DrawLine(p, d.X0, d.LineY, d.X1, d.LineY); g.DrawLine(thin, d.X1, Cl(d.LineY, q0.Top, q0.Bottom), d.X1, d.LineY + (d.LineY > q0.Bottom ? 5 : -5) * U); if (d.LineY > Px(0, Hh).Y) g.DrawLine(thin, d.X0, Px(0, Hh).Y, d.X0, d.LineY);
+                g.DrawLine(p, d.LineX, d.Y0, d.LineX, d.Y1); g.DrawLine(thin, Cl(d.LineX, q0.Left, q0.Right), d.Y1, d.LineX + (d.LineX > q0.Right ? 5 : -5) * U, d.Y1); var e0 = Px(0, 0).X; var e1 = Px(L, 0).X; if (d.LineX > e1 || d.LineX < e0) g.DrawLine(thin, Cl(d.LineX, e0, e1), d.Y0, d.LineX, d.Y0);
+            }
             void Pill(string a, float px, float py) { var z = g.MeasureString(a, f); var q = new RectangleF(px - z.Width / 2 - 5 * U, py - z.Height / 2 - U, z.Width + 10 * U, z.Height + 2 * U); using (var k = Ink.Round(q, q.Height / 2)) using (var b = new SolidBrush(Ink.Petrol)) g.FillPath(b, k); using (var b = new SolidBrush(Ink.OnPetrol)) g.DrawString(a, f, b, px - z.Width / 2, py - z.Height / 2); }
             void Knob(PointF q) { using (var b = new SolidBrush(Ink.Tape)) using (var p = new Pen(Ink.Petrol, 2 * U)) { g.FillEllipse(b, q.X - 6 * U, q.Y - 6 * U, 12 * U, 12 * U); g.DrawEllipse(p, q.X - 6 * U, q.Y - 6 * U, 12 * U, 12 * U); } }
-            Pill(Ink.M(Math.Abs(m.X * Wall.K - rx.v)), (x.X + c.X) / 2, x.Y); Pill(Ink.M(Math.Abs(m.Y * Room.Hk - ry.v)), y.X, (y.Y + c.Y) / 2); Knob(x); Knob(y);
+            Knob(d.KnobX); Knob(d.KnobY); Pill(Ink.M(Room.Gap(m, true)), d.PillX.X + d.PillX.Width / 2, d.LineY); Pill(Ink.M(Room.Gap(m, false)), d.LineX, d.PillY.Y + d.PillY.Height / 2);
             if (refs == null) return; bool side = refs == "x"; PointF a0 = Px(0, 0), b0 = Px(L, Hh);
             foreach (var r in Room.Refs(m, side)) { bool hit = aim.HasValue && aim.Value.id == r.id; using (var p = new Pen(Ink.Tape, (hit ? 3.5f : 1.4f) * U)) { if (!hit) p.DashPattern = new[] { 4f, 4f }; if (side) { float q = Px(r.v, 0).X; g.DrawLine(p, q, a0.Y - 6 * U, q, b0.Y); } else { float q = Px(0, Hh - r.v).Y; g.DrawLine(p, a0.X, q, b0.X + 6 * U, q); } } }
             if (aim.HasValue) Pill("Від: " + aim.Value.name, (a0.X + b0.X) / 2, a0.Y + 18 * U);

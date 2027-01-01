@@ -33,7 +33,7 @@ namespace Skan3D
             Groups = (dark ? new[] { 0x6db7e6, 0xf0995a, 0x4fc3a1, 0xe29cc0, 0xa9a1ec, 0xd3bd62 } : new[] { 0x0067a3, 0xb34700, 0x00755a, 0x97406f, 0x5a4fb0, 0x6d5a12 }).Select(C).ToArray(); Light = C(dark ? 0xe6b84d : 0x8f6200); Low = C(dark ? 0x8fc0c6 : 0x3f6f77);
             var map = new Dictionary<int, Color>(); var now = All(); for (int i = 0; i < was.Length; i++) if (was[i].A > 0) map[was[i].ToArgb()] = now[i]; return map;
         }
-        public static Color Of(Line l) => l == null ? Petrol : l.Lit ? Light : Groups[(l.No - 1) % 6];
+        public static Color Of(Line l) => l == null ? Petrol : l.Tint >= 0 ? Groups[l.Tint % 6] : l.Lit ? Light : Groups[(l.No - 1) % 6];
         /// Після шести кольорів починається новий вид пунктиру.
         public static float[] Dash(Line l) => l.Lit ? new[] { 4f, 3f } : new[] { null, new[] { 9f, 3f }, new[] { 5f, 3f }, new[] { 2f, 2f }, new[] { 9f, 2f, 2f, 2f } }[(l.No - 1) / 6 % 5];
 
@@ -44,6 +44,10 @@ namespace Skan3D
             if (c is Button x && map.TryGetValue(x.FlatAppearance.BorderColor.ToArgb(), out var e)) x.FlatAppearance.BorderColor = e;
             foreach (Control k in c.Controls) Repaint(k, map); c.Invalidate();
         }
+        static ToolTip tip;
+        public static void Tip(Control c, string t) { tip = tip ?? new ToolTip { InitialDelay = 350, ReshowDelay = 80, AutoPopDelay = 9000 }; if (tip.GetToolTip(c) != (t ?? "")) tip.SetToolTip(c, t ?? ""); }
+        /// Одна висота для кнопок, списків і полів.
+        public static int Row(Control c) => (int)(34 * c.DeviceDpi / 96f * Scale);
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string a, string b);
         /// Смуга прокрутки в кольорах теми.
         public static void Bars(Control c) { try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
@@ -90,7 +94,7 @@ namespace Skan3D
         public static readonly Dictionary<string, string> Icons = new Dictionary<string, string> {
             ["home"] = "M3 10l8 -7l8 7v9H3zM8 19v-6h6v6", ["plan"] = "M3 3h16v16H3zM3 11h7M10 3v5M10 14v5", ["wall"] = "M3 4h16v14H3zM3 9h16M3 14h16M9 4v5M14 9v5M9 14v4", ["load"] = "M12 2L5 13h6l-1 7l7 -11h-6z", ["board"] = "M3 3h16v16H3zM7 6v10M11 6v10M15 6v10",
             ["docs"] = "M5 2h8l4 4v14H5zM8 11h6M8 15h6", ["phone"] = "M6 2h10v18H6zM10 17h2", ["look"] = "M3 6h9M16 6h3M3 11h3M10 11h9M3 16h9M16 16h3M12 4v4h4V4zM6 9v4h4V9zM12 14v4h4v-4z",
-            ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
+            ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["plus"] = "M11 4v14M4 11h14", ["minus"] = "M4 11h14", ["fit"] = "M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
             ["a-gen"] = "O11 11 8M8 11h0.1M14 11h0.1", ["a-fridge"] = "M6 2h10v18H6zM6 9h10M8 5v2M8 11v3", ["a-kettle"] = "M6 8h9l1 10H5zM8 8Q10.5 3 13 8M15 10h3v5M6 10L3 8", ["a-micro"] = "M3 5h16v12H3zM5 7h9v8H5zM16.5 8h0.1M16.5 11h0.1", ["a-dish"] = "M4 3h14v16H4zM4 7h14M7 5h2O11 13 3", ["a-oven"] = "M4 3h14v16H4zM4 8h14M7 11h8v5H7zM7 5.5h1M11 5.5h1", ["a-hob"] = "M3 3h16v16H3zO7.5 7.5 2O14.5 7.5 2O7.5 14.5 2O14.5 14.5 2", ["a-hood"] = "M9 3h4v6l5 5v3H4v-3l5 -5z",
             ["a-wash"] = "M4 3h14v16H4zM7 5.5h2O11 12 4", ["a-boiler"] = "M7 2h8v15H7zM9 17v3M13 17v3O11 12 2", ["a-ac"] = "M2 5h18v7H2zM5 9h12M6 15v3M11 15v4M16 15v3", ["a-floor"] = "M3 5h13Q19 5 19 8Q19 11 16 11H6Q3 11 3 14Q3 17 6 17h13", ["a-tvs"] = "M2 4h18v11H2zM8 19h6M11 15v4", ["a-pc"] = "M3 4h16v10H3zM8 18h6M11 14v4", ["a-gas"] = "M5 2h12v15H5zO11 8 3M8 17v3M14 17v3", ["a-router"] = "M3 12h16v6H3zM6 12V5M16 12V5M6 15h0.1M9 15h0.1",
             ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
@@ -170,6 +174,7 @@ namespace Skan3D
     class FlatBtn : Button
     {
         bool hot, held;
+        public override Size GetPreferredSize(Size s) { var z = base.GetPreferredSize(s); return new Size(z.Width, Ink.Row(this)); }
         public FlatBtn() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); Cursor = Cursors.Hand; }
         protected override void OnMouseEnter(EventArgs e) { hot = true; base.OnMouseEnter(e); Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { hot = held = false; base.OnMouseLeave(e); Invalidate(); }
@@ -186,11 +191,11 @@ namespace Skan3D
     }
 
     /// Список із рамкою як у полів: стандартний не вміє темної теми.
-    class Pick : ComboBox
+class Pick : ComboBox
     {
-        public Pick() { DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); BackColor = Ink.Field; ForeColor = Ink.Text; }
-        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); ItemHeight = Font.Height + 3; Invalidate(); }
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ItemHeight = Font.Height + 3; }
+        public Pick() { DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); BackColor = Ink.Field; ForeColor = Ink.Text; ItemHeight = Ink.Row(this) - 6; }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); ItemHeight = Ink.Row(this) - 6; Invalidate(); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ItemHeight = Ink.Row(this) - 6; }
         protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
         protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
         protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
@@ -198,14 +203,27 @@ namespace Skan3D
         {
             if (e.Index < 0) return; bool on = (e.State & DrawItemState.Selected) != 0;
             using (var b = new SolidBrush(on ? Ink.Petrol : Ink.Field)) e.Graphics.FillRectangle(b, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, e.Bounds, on ? Ink.OnPetrol : Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, Rectangle.Inflate(e.Bounds, -5, 0), on ? Ink.OnPetrol : Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.Clear(Ink.Field); int a = Font.Height; float x = Width - a * 0.75f, y = Height / 2f, k = a * 0.2f;
-            TextRenderer.DrawText(g, SelectedItem?.ToString() ?? "", Font, new Rectangle(2, 0, Width - a - 6, Height), Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            g.SmoothingMode = SmoothingMode.AntiAlias; using (var p = new Pen(Ink.Soft, a / 11f)) g.DrawLines(p, new[] { new PointF(x - k, y - k / 2), new PointF(x, y + k / 2), new PointF(x + k, y - k / 2) });
-            g.SmoothingMode = SmoothingMode.None; using (var p = new Pen(Focused ? Ink.Petrol : Ink.Edge)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+            var g = e.Graphics; float u = DeviceDpi / 96f; g.Clear(Parent?.BackColor ?? Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; int a = Font.Height; float x = Width - a * 0.8f, y = Height / 2f, k = a * 0.2f;
+            using (var p = Ink.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7 * u)) using (var b = new SolidBrush(Ink.Field)) using (var pen = new Pen(Focused ? Ink.Petrol : Ink.Edge, u)) { g.FillPath(b, p); g.DrawPath(pen, p); }
+            TextRenderer.DrawText(g, SelectedItem?.ToString() ?? "", Font, new Rectangle((int)(7 * u), 0, Width - a - (int)(12 * u), Height), Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            using (var p = new Pen(Ink.Soft, a / 11f)) g.DrawLines(p, new[] { new PointF(x - k, y - k / 2), new PointF(x, y + k / 2), new PointF(x + k, y - k / 2) });
+        }
+    }
+
+    /// Поле вводу такої самої висоти й форми, як списки та кнопки; текст – посередині.
+    class Entry : Panel
+    {
+        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ink.Field, ForeColor = Ink.Text };
+        public Entry(string text, Font f) { DoubleBuffered = true; ResizeRedraw = true; Font = f; Box.Text = text; Box.Font = f; Controls.Add(Box); Height = Ink.Row(this); Box.GotFocus += (s, e) => Invalidate(); Box.LostFocus += (s, e) => Invalidate(); Click += (s, e) => Box.Focus(); Cursor = Cursors.IBeam; }
+        protected override void OnLayout(LayoutEventArgs e) { base.OnLayout(e); int p = (int)(9 * DeviceDpi / 96f); Box.SetBounds(p, Math.Max(1, (Height - Box.Height) / 2), Math.Max(10, Width - 2 * p), Box.Height); }
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            var g = e.Graphics; float u = DeviceDpi / 96f; g.Clear(Parent?.BackColor ?? Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var p = Ink.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7 * u)) using (var b = new SolidBrush(Ink.Field)) using (var pen = new Pen(Box.Focused ? Ink.Petrol : Ink.Edge, u)) { g.FillPath(b, p); g.DrawPath(pen, p); }
         }
     }
 

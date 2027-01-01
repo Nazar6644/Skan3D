@@ -29,6 +29,8 @@ namespace Skan3D
         public string Load = "gen"; public double? Watts; public int Group; public bool Smart, Backup;
         /// Номер не міняється: на нього посилаються розміри інших точок.
         public int Id; public string Rx = "L", Ry = "F", Mount = "con", Switch = "1", Lamp = "pan"; public int Places = 1, Ip = 20, Count = 1;
+        /// Куди людина відтягнула розмірні лінії, м від точки; null – програма вибирає сама. Розмір предмета, якщо його змінили.
+        public double? Ox, Oy, Wide, Tall;
         public Mark Copy() => (Mark)MemberwiseClone();
     }
     class Thing
@@ -370,9 +372,16 @@ namespace Skan3D
         string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
-            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count }).ToArray() });
+            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall }).ToArray() });
 
         static int I(Dictionary<string, object> j, string k, int def) => j.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : def;
+        static double? D(Dictionary<string, object> j, string k) => j.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : (double?)null;
+        /// Розмір щита приходить із його корпусу.
+        public (double w, double h) PanelSize = (0.32, 0.38);
+        public (double w, double h) SizeOf(Mark m) { var k = Kind.Of(m.Kind); var s = m.Kind == "Щит" ? PanelSize : (k.W, k.T); return (m.Wide ?? s.Item1, m.Tall ?? s.Item2); }
+        /// Великі речі міряємо від краю, дрібні – від центра.
+        double Half(Mark m, bool x) { var s = SizeOf(m); double v = x ? s.w : s.h; return v >= 0.15 ? v / 2 : 0; }
+        public double Gap(Mark m, bool x) { var w = Walls[m.Wall]; double d = Math.Abs((x ? m.X * w.K : m.Y * Hk) - Ref(m, x).v); return Math.Max(0, d - Half(m, x)); }
         static string T(Dictionary<string, object> j, string k, string def) => j.TryGetValue(k, out var v) && v is string s ? s : def;
         /// Кожна позначка має свій номер; копія дістає новий.
         void Number() { var used = new HashSet<int>(); int top = Marks.Select(m => m.Id).DefaultIfEmpty(0).Max(); foreach (var m in Marks) if (m.Id == 0 || !used.Add(m.Id)) { m.Id = ++top; used.Add(m.Id); } }
@@ -393,7 +402,7 @@ namespace Skan3D
         /// Ставить точку на відстані від вибраного місця, з того самого боку.
         public void Away(Mark m, bool x, double d)
         {
-            var w = Walls[m.Wall]; double r = Ref(m, x).v, now = x ? m.X * w.K : m.Y * Hk, top = x ? w.Length : w.Height * Hk, v = now < r - 1e-6 || r >= top - 1e-6 ? r - d : r + d;
+            var w = Walls[m.Wall]; double r = Ref(m, x).v, now = x ? m.X * w.K : m.Y * Hk; d += Half(m, x); double top = x ? w.Length : w.Height * Hk, v = now < r - 1e-6 || r >= top - 1e-6 ? r - d : r + d;
             if (v < 0 || v > top) v = 2 * r - v; v = Math.Max(0, Math.Min(top, v)); if (x) m.X = Math.Round(v / w.K, 4); else m.Y = Math.Round(v / Hk, 4);
         }
 
@@ -403,7 +412,7 @@ namespace Skan3D
             var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"],
                 Load = m.TryGetValue("load", out var l) && l != null ? (string)l : "gen", Watts = m.TryGetValue("watts", out var v) && v != null ? Convert.ToDouble(v) : (double?)null, Group = m.TryGetValue("group", out var g) ? Convert.ToInt32(g) : 0,
                 Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk,
-                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)) }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
+                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)), Ox = D(m, "ox"), Oy = D(m, "oy"), Wide = D(m, "wide"), Tall = D(m, "tall") }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
             Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null;

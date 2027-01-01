@@ -216,6 +216,7 @@ namespace Skan3D
             rooms.Say += t => bar.Text = t;
             rooms.WantWall += () => Show("wall");
             rooms.WantPlan += () => Show("plan");
+            rooms.WantBoard += () => Show("board");
             rooms.Folder = client.Folder;
             bar.Text = "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все";
             ShowFolder();
@@ -298,7 +299,7 @@ namespace Skan3D
             rooms.Visible = !phoneTab;
             filesPage.Visible = phoneTab;
             if (!phoneTab) rooms.ShowTab(id);
-            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (id == "plan" ? ". R розетка, B вимикач, C світло" : "") : id == "load" || id == "board" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
+            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (id == "plan" ? ". R розетка, B вимикач, C світло" : "") : id == "board" ? "Клацни клему, потім іншу: з'явиться провід. Модулі тягни по рейках. Delete прибирає, Esc скасовує" : id == "load" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
         }
 
         /// Тема й розмір тексту – до створення вікна: його частини беруть кольори вже під час створення.
@@ -373,6 +374,19 @@ namespace Skan3D
                 Save("3");
                 f.Show("board");
                 Save("4");
+                f.rooms.Board.Scheme = true;
+                f.rooms.Board.Stale();
+                Save("12");
+                f.rooms.Board.Scheme = false;
+                f.rooms.Plan.SelMark = null;
+                f.rooms.Plan.Sel = r.Walls[r.Marks.First(m => m.Kind == "Щит").Wall];
+                f.Show("wall");
+                Wait(1500);
+                f.rooms.Wall.Photo = null;
+                f.rooms.Wall.Sel = r.Marks.First(m => m.Kind == "Щит");
+                f.rooms.Wall.Spot = null;
+                f.Show("wall");
+                Save("13");
                 f.rooms.Plan.Sel = null;
                 f.Restyle(true);
                 f.Show("plan");
