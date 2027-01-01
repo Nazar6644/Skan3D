@@ -11,7 +11,7 @@ using System.Windows.Forms;
 namespace Skan3D
 {
     /// План і стіни кімнати: головна частина програми.
-    class RoomPage : UserControl
+    partial class RoomPage : UserControl
     {
         static readonly string[] Kinds = Kind.All.Select(k => k.Name).Where(n => n != "Світильник").ToArray();
         public readonly PlanView Plan = new PlanView { Dock = DockStyle.Fill };
@@ -61,11 +61,12 @@ namespace Skan3D
                 Item(m, "Розміри текстом", on, () => Export("Розміри.txt", "Текст|*.txt", f => File.WriteAllText(f, Report(), Encoding.UTF8)));
             }));
             top.Controls.Add(tools); panel.Controls.Add(side); panel.Controls.Add(heads);
-            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(Board); mid.Controls.Add(Draw); mid.Controls.Add(home); mid.Controls.Add(shelf); mid.Controls.Add(top);
+            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(Board); mid.Controls.Add(Draw); mid.Controls.Add(Docs); mid.Controls.Add(home); mid.Controls.Add(shelf); mid.Controls.Add(top);
             Controls.Add(mid); Controls.Add(grip); Controls.Add(panel); int w0 = 0; grip.Start = () => w0 = SideShut ? 0 : SideW; grip.Pull = d => { int w = (int)(w0 + d / Math.Max(0.1f, LogicalToDeviceUnits(100) / 100f * Ink.Scale)); SideShut = w < 170; if (!SideShut) SideW = Math.Max(250, Math.Min(620, w)); Fold(); }; grip.Done = moved => { if (!moved) { SideShut = !SideShut; Fold(); } Side(); Sized?.Invoke(); };
             Board.Sized += () => Sized?.Invoke();
             home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
             Plan.FitHint = "Показати весь план"; Wall.FitHint = "Показати всю стіну"; Board.FitHint = "Показати весь щит"; Wall.OpenPanel += () => WantBoard?.Invoke();
+            Docs.Make = Render; Docs.Changed += Side; Docs.Tick += id => { var l = new HashSet<string>(Docs.On); if (!l.Remove(id)) l.Add(id); set.Docs = Docs.All.Select(d => d.Id).Where(l.Contains).ToList(); Docs.On = l; Keep(); Remember(); Docs.Stale(); Side(); };
             Draw.Kit = DrawKit; Draw.Near1 = DrawNear; Draw.Say += t => Say?.Invoke(t); Draw.Changed += () => { if (draw) Side(); }; Draw.Commit = d => Settings(() => set.Plan = d); Draw.Under = () => { try { using (var b = new Bitmap(Path.Combine(Folder, set.Plan.Back))) return new Bitmap(b); } catch (ArgumentException) { return null; } };
             Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Rewire = Rewire; Plan.Lay = LayCable;
             Wall.Jogged = (m, d) => { var k = Net.DirOf(room) + "|" + m.Id; Settings(() => { if (!set.Ways.TryGetValue(k, out var w)) set.Ways[k] = w = new Way(); w.Jog = Math.Abs(d) < 0.02 ? 0 : d; }); Say?.Invoke("Спуск кабелю пересунуто"); };
@@ -374,7 +375,7 @@ void EditBoard(Action<BoardSpec> a)
         {
             set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Draw.D = set.Plan ?? new Draft(); Draw.SelRoom = Draw.SelEdge = Draw.SelHole = -1; Draw.Tool = null; Draw.Forget(); synced = new HashSet<string>(Draw.D.Rooms.Select(r => r.Dir)); Draw.Whole(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc(); Recall();
             Plan.Room = Wall.Room = room; Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
-            Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (walls) LoadPhoto(); Tools(); Side();
+            Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (tab == "docs") { Docs.Visible = room != null; if (room != null) FillDocs(); } if (walls) LoadPhoto(); Tools(); Side();
         }
 
         void Example()
@@ -386,7 +387,7 @@ void EditBoard(Action<BoardSpec> a)
 
         public void ShowTab(string name)
         {
-            if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Plan.Visible = plan; Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw; Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
+            if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Plan.Visible = plan; Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw && (tab != "docs" || room == null); Docs.Visible = tab == "docs" && room != null; if (Docs.Visible) FillDocs(); else Docs.Stale(); Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
             if (first) { if (room != null) home.Forget(room.Folder); Cards(); }
             if (walls) LoadPhoto(); Plan.Tool = null; Tools(); Side();
         }
@@ -534,7 +535,7 @@ void EditBoard(Action<BoardSpec> a)
         void Fresh()
         {
             if (room == null) { Draw.Invalidate(); Remember(); if (IsHandleCreated) BeginInvoke(new Action(Rebuild)); return; }
-            if (!room.Marks.Contains(Plan.SelMark)) Plan.SelMark = null; Plan.Many.RemoveWhere(m => !room.Marks.Contains(m)); if (!room.Marks.Contains(Wall.Sel)) Wall.Sel = null;
+            if (tab == "docs" && IsHandleCreated) BeginInvoke(new Action(() => { if (tab == "docs" && room != null) FillDocs(); })); if (!room.Marks.Contains(Plan.SelMark)) Plan.SelMark = null; Plan.Many.RemoveWhere(m => !room.Marks.Contains(m)); if (!room.Marks.Contains(Wall.Sel)) Wall.Sel = null;
             Recalc(); Remember(); Wall.Invalidate(); if (IsHandleCreated) BeginInvoke(new Action(() => { Rebuild(); }));
         }
         /// Поки кнопку миші натиснуто, панель не чіпаємо: інакше клацання губиться.
@@ -716,14 +717,16 @@ void EditBoard(Action<BoardSpec> a)
             else if (room != null && !plan && !walls)
             {
                 if (Chart.Sel != null) { LineInfo(Chart.Sel); foreach (var g in Chart.Sel.Dots.GroupBy(d => d.Title)) Row(g.Key, g.Count() + " шт."); side.Controls.Add(Btn("Показати на плані", () => { Plan.SelLine = Chart.Sel; Plan.SelMark = null; Plan.Sel = null; WantPlan?.Invoke(); })); }
-                else if (tab == "docs") { Text("Документи", true); Text("Проєкт у PDF містить план, траси, групи, щит і специфікацію."); side.Controls.Add(Btn("Зберегти проєкт у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); if (net.Lines.Count > 0) side.Controls.Add(Btn("Специфікація для Excel", () => Export("Специфікація.csv", "Таблиця|*.csv", f => File.WriteAllText(f, net.Csv(), new UTF8Encoding(true))))); side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII))));
+                else if (tab == "docs" && Docs.Now is Doc dc)
+                {
+                    DocsSide(dc); 
                     Text("Норми в розрахунку", true); Text($"Звірено з текстом {Norm.Checked}."); foreach (var q in Norm.All) { Text($"{q.What}: {q.Value}", false, Ink.Text); Text(q.Source, false, q.Seen ? (Color?)null : Ink.Alert); }
                 }
                 else
                 {
                     Text("Умови мережі", true); Num("Дозволено, кВт", set.Limit, 1, 100, v => Settings(() => set.Limit = v)); Num("Одночасно, %", set.Together, 20, 100, v => Settings(() => set.Together = v));
                     Pick("Мережа", new[] { ("1", "1 фаза, 230 В"), ("3", "3 фази, 400 В") }, set.Phases.ToString(), v => Settings(() => set.Phases = int.Parse(v))); Pick("Траса", new[] { ("ceil", "Під стелею"), ("wall", "Уздовж стін"), ("floor", "По підлозі") }, set.Way, v => Settings(() => set.Way = v)); Pick("З'єднання", new[] { ("auto", "За навантаженням"), ("loop", "Шлейфом"), ("box", "Через коробки"), ("star", "Зіркою від щита") }, set.Topo, v => Settings(() => set.Topo = v));
-                    Pick("Жили в коробках", Catalog.Joints.Select(j => (j.id, j.name)).ToArray(), set.Joint, v => Settings(() => set.Joint = v)); ReserveSide();
+                    Pick("Марка кабелю", new[] { ("", "Мідний, без марки"), ("ВВГнг-LS", "ВВГнг-LS"), ("ВВГ-Пнг", "ВВГ-Пнг, плаский"), ("NYM", "NYM"), ("N2XH", "N2XH, без галогенів"), ("ВВГнг-HF", "ВВГнг-HF, без галогенів") }, set.Brand ?? "", v => Settings(() => set.Brand = v)); Pick("Жили в коробках", Catalog.Joints.Select(j => (j.id, j.name)).ToArray(), set.Joint, v => Settings(() => set.Joint = v)); ReserveSide();
                     if (mates.Count > 0) Text("Разом із кімнатами: " + string.Join(", ", mates.Select(m => m.Title)) + ".");
                     Text("Розрахунок попередній. Перед монтажем його має перевірити електрик.", false, Ink.Alert);
                 }
@@ -817,7 +820,16 @@ void EditBoard(Action<BoardSpec> a)
                 Row("Кімнат", p.Rooms.Count.ToString()); if (p.Area > 0) Row("Площа", Ink.One(p.Area) + " м²"); if (net == null) return;
                 if (net.Lines.Count > 0) { Row("Розрахункова потужність", Net.Kw(net.Demand)); Row("Груп", net.Lines.Count(l => !l.Feeder).ToString()); if (net.Problems.Count > 0) Row("Зауважень", net.Problems.Count.ToString()); }
                 if (net.Lines.Count > 0) { Text(net.Nodes.Count > 1 ? "Щити" : "Щит", true); foreach (var n in net.Nodes.OrderBy(Order)) { int id = n.Id; side.Controls.Add(Btn(new string(' ', n.Depth * 3) + n.Name, () => { ShowPanel(id); WantBoard?.Invoke(); })); } }
-                side.Controls.Add(Btn("Зберегти все у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
+                side.Controls.Add(Btn("Зберегти все у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); side.Controls.Add(Btn("Реквізити фірми…", AskFirm)); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
+            }
+            void DocsSide(Doc d)
+            {
+                int on = Docs.All.Count(x => Docs.On.Contains(x.Id)); side.Controls.Add(Btn($"Зберегти вибрані у PDF: {on}", () => Export("Документи.pdf", "PDF|*.pdf", f => { Cursor = Cursors.WaitCursor; try { File.WriteAllBytes(f, PackPdf()); } finally { Cursor = Cursors.Default; } }), true, on > 0)); Text("Галочки ліворуч – що потрапить у пакет. Аркуші пронумеруються самі.");
+                Text(d.Name, true); Text(d.What); if (d.Measured) Text("Програма готує бланк: виміряні числа вписує електролабораторія. Вигадувати їх не можна.", false, Ink.Alert); string nm = d.Name.Replace("«", "").Replace("»", "").Replace("–", "-"); side.Controls.Add(Btn("Цей документ у PDF", () => Export(nm + ".pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, OnePdf(d)))));
+                if (d.Text != null) { side.Controls.Add(Btn("Відкрити для правок у Word", () => Export(nm + ".docx", "Word|*.docx", f => File.WriteAllBytes(f, Papers.Word(d.Text()))))); if (d.Text().Any(x => x.Kind == "table")) side.Controls.Add(Btn("Таблиця для Excel", () => Export(nm + ".csv", "Таблиця|*.csv", f => File.WriteAllText(f, Papers.Csv(d.Text()), new UTF8Encoding(true))))); } if (d.Id == "plans") side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII))));
+                if (d.Group == "Для клієнта" && d.Id != "memo") { var m = Money(); Text("Ціна", true); if (m.sum > 0) Row("Разом", Papers.Uah(m.sum) + " грн"); if (m.empty > 0) Text($"Рядків без ціни: {m.empty}.", false, Ink.Alert); side.Controls.Add(Btn("Ціни й свої роботи…", AskPrices)); Num("Знижка, %", Deal0.Off, 0, 90, v => Settings(() => Deal0.Off = v)); }
+                if (d.Id == "contract") Text("Це зразок. Перед підписанням покажи договір юристу.", false, Ink.Alert); Text("Дані для документів", true); side.Controls.Add(Btn(Firm.Me.Name == "" ? "Заповнити реквізити фірми…" : "Реквізити фірми…", AskFirm, Firm.Me.Name == "")); Field("Замовник", set.Client, v => { Settings(() => set.Client = v.Trim()); return true; }); Field("Його код", Deal0.Code, v => { Settings(() => Deal0.Code = v.Trim()); return true; }); Field("Його телефон", Deal0.Phone, v => { Settings(() => Deal0.Phone = v.Trim()); return true; }); Field("Адреса об'єкта", set.Address, v => { Settings(() => set.Address = v.Trim()); return true; });
+                Field("Номер договору", Deal0.No, v => { Settings(() => Deal0.No = v.Trim()); return true; }); Field("Дата договору", Deal0.Date, v => { Settings(() => Deal0.Date = v.Trim()); return true; }); Field("Початок робіт", Deal0.Start, v => { Settings(() => Deal0.Start = v.Trim()); return true; }); Field("Закінчення", Deal0.End, v => { Settings(() => Deal0.End = v.Trim()); return true; }); Field("Робочих днів", Deal0.Days, v => { Settings(() => Deal0.Days = v.Trim()); return true; }); Num("Передоплата, %", Deal0.Ahead, 0, 100, v => Settings(() => Deal0.Ahead = v)); Num("Гарантія, місяців", Deal0.Guard, 0, 240, v => Settings(() => Deal0.Guard = v));
             }
             void LowAsk() { if (!net.Nodes.Any(z => z.Low)) side.Controls.Add(Btn("Додати слабкострумовий щит", () => { Settings(() => set.LowBoard = "on"); ShowPanel(net.Nodes.First(z => z.Low).Id); Say?.Invoke("Щит зібрано за тим, що стоїть на плані: інтернет, ТВ, камери, датчики"); })); if (set.Reserve == "none") side.Controls.Add(Btn("Додати резерв живлення", () => { Settings(() => set.Reserve = "inv"); ShowPanel(net.Nodes.First(z => z.Res).Id); })); }
             void ReserveSide()
@@ -941,7 +953,7 @@ void EditBoard(Action<BoardSpec> a)
                 b.SetResolution(96, 96); using (var g = Graphics.FromImage(b)) using (var big = new Font("Segoe UI Semibold", 30, GraphicsUnit.Pixel)) using (var f = new Font("Segoe UI", 22, GraphicsUnit.Pixel))
                 {
                     g.Clear(Color.White); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; draw(g, new RectangleF(60, 40, W - 120, H - 215)); g.ResetTransform();
-                    g.DrawLine(Pens.Black, 60, H - 150, W - 60, H - 150); g.DrawString((string.IsNullOrEmpty(room.Object) ? "" : room.Object + ". ") + title, big, Brushes.Black, 60, H - 135); g.DrawString(note, f, Brushes.DimGray, 60, H - 88); g.DrawString(DateTime.Now.ToString("dd.MM.yyyy") + "   VOLTUM", f, Brushes.DimGray, 60, H - 54);
+                    g.DrawLine(Pens.Black, 60, H - 150, W - 60, H - 150); g.DrawString((string.IsNullOrEmpty(room.Object) ? "" : room.Object + ". ") + title, big, Brushes.Black, 60, H - 135); g.DrawString(note, f, Brushes.DimGray, 60, H - 88); g.DrawString((Firm.Me.Name != "" ? Firm.Me.Name + "   " : "") + DateTime.Now.ToString("dd.MM.yyyy") + "   VOLTUM", f, Brushes.DimGray, 60, H - 54);
                 }
             }
             finally { Ink.Use(dark); Ink.Scale = scale; }
@@ -955,26 +967,8 @@ void EditBoard(Action<BoardSpec> a)
                 using (var v = new PlanView { Room = r, Net = cables ? net : null, Size = new Size((int)box.Width + 120, (int)box.Height + 40), Boost = 2.4f, ShowDims = !cables, ShowPower = cables, ShowLight = cables, ShowLow = cables }) v.Draw(g);
             });
         }
-        public byte[] ProjectPdf()
-        {
-            var pages = new List<Bitmap>(); foreach (var r in net.Rooms) { pages.Add(PlanImage(false, r)); if (r.Marks.Count > 0) pages.Add(PlanImage(true, r)); }
-            if (net.Lines.Count > 0)
-            {
-                using (var f = new Font("Segoe UI", 26, GraphicsUnit.Pixel)) using (var b = new Font("Segoe UI Semibold", 26, GraphicsUnit.Pixel))
-                {
-                    for (int at = 0; at < net.Lines.Count; at += 22) { int skip = at; pages.Add(Sheet("Групи й навантаження", Draft, (g, box) => { float y = skip == 0 ? NetView.Kpi(g, box, net, 20, false) : box.Y; Table.Draw(g, new RectangleF(box.X, y, box.Width, box.Bottom - y), f, b, Table.LineCols, Table.Lines(net), skip, null, null); })); }
-                    var was = net.Cur; if (net.Nodes.Count > 1) pages.Add(Sheet("Усі щити", "Хто від кого живиться: кабель, довжина й автомат. " + Draft, (g, box) => { using (var v = new BoardView { Room = room, Net = net, Whole = true, Boost = 2f, Size = new Size((int)box.Width + 120, (int)box.Height + 40) }) v.Draw(g); }));
-                    foreach (var n in net.Nodes.OrderBy(Order).Where(n => n.Board.Spec.Mods.Count > 0 && (n.Lines.Count > 0 || n.Source.Manual)))
-                    {
-                        net.Cur = n; var b0 = n.Board.Spec; string many = net.Nodes.Count > 1 ? n.Name + ". " : ""; foreach (bool scheme in new[] { false, true }) pages.Add(Sheet(many + (scheme ? "Однолінійна схема щита" : "Щит, з'єднання"), $"{(b0.Mount == "in" ? "Вбудований" : "Накладний")}, {b0.Width * 1000:0} × {b0.High * 1000:0} × {b0.Depth} мм, {b0.Rails} × {b0.Per} модулів, зайнято {n.Modules}. {Draft}", (g, box) => { using (var v = new BoardView { Room = room, Net = net, Scheme = scheme, Boost = 2f, Size = new Size((int)box.Width + 120, (int)box.Height + 40) }) v.Draw(g); }));
-                    }
-                    net.Cur = was;
-                    foreach (var n in net.Nodes.OrderBy(Order)) { var rows = Table.Joints(n); string many = net.Nodes.Count > 1 ? n.Name + ". " : ""; for (int at = 0; at < rows.Count; at += 28) { int skip = at; pages.Add(Sheet(many + "Таблиця з'єднань", "Номер після двокрапки – клема модуля або отвір шини. " + Draft, (g, box) => Table.Draw(g, box, f, b, Table.JointCols, rows, skip, null, null))); } }
-                    var bill = Table.Bill(net); for (int at = 0; at < bill.Count; at += 28) { int skip = at; pages.Add(Sheet("Специфікація", "Довжини кабелю із запасом 10%. " + Draft, (g, box) => Table.Draw(g, box, f, b, Table.BillCols, bill, skip, null, null))); }
-                }
-            }
-            return Pdf(pages.ToArray());
-        }
+        /// Увесь проєкт: плани, розрахунки, щити, журнали й специфікація.
+        public byte[] ProjectPdf() => PackPdf(DocList().Where(d => d.Group == "Проєкт").Select(d => d.Id));
 
         /// Аркуші A4 картинками: відкриваються будь-де й друкуються.
         public static byte[] Pdf(params Bitmap[] pages)

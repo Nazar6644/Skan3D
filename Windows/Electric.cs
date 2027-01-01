@@ -60,7 +60,8 @@ namespace Skan3D
         public List<GroupDef> Groups = new List<GroupDef>(); public Dictionary<string, string> Names = new Dictionary<string, string>(); public bool Named; public BoardSpec Board = new BoardSpec();
         /// Проєкт: назва, вид житла, клієнт, адреса.
         /// Чим з'єднують жили в коробках: Catalog.Joints.
-        public string Joint = "lever"; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
+        public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
+        public Deal Deal; public List<Extra> Extras; public List<string> Docs; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
         public Draft Plan; public string Title = "", Type = "flat", Client = "", Address = "";
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
         public string Reserve = "none", Chem = "lfp", LowBoard = "auto"; public bool AutoSwitch; public double InvW, BatKwh, BatV = 48, ChargeA, DcLen = 1.5, GenW;
@@ -462,7 +463,7 @@ namespace Skan3D
         public List<(string name, string count, string unit)> Bill()
         {
             var o = new List<(string, string, string)>(); void N(string n, int c, string u = "шт.") { if (c > 0) o.Add((n, c.ToString(), u)); }
-            foreach (var g in Lines.SelectMany(l => l.Mix ? new[] { (s: l.Section, m: l.Length - l.LenThin), (s: l.Thin, m: l.LenThin) } : new[] { (s: l.Section, m: l.Length) }).GroupBy(x => x.s).OrderBy(g => g.Key)) N("Кабель мідний 3×" + Mm(g.Key), (int)Math.Ceiling(g.Sum(x => x.m)), "м");
+            foreach (var g in Lines.SelectMany(l => l.Mix ? new[] { (s: l.Section, m: l.Length - l.LenThin), (s: l.Thin, m: l.LenThin) } : new[] { (s: l.Section, m: l.Length) }).GroupBy(x => x.s).OrderBy(g => g.Key)) N($"Кабель {(string.IsNullOrEmpty(Set.Brand) ? "мідний" : Set.Brand)} 3×" + Mm(g.Key), (int)Math.Ceiling(g.Sum(x => x.m)), "м");
             foreach (var g in Low.GroupBy(l => l.D.K.Cable).OrderBy(g => g.Key)) N("Кабель " + g.Key, (int)Math.Ceiling(g.Sum(l => l.Length)), "м");
             string Ip(Dot d) => d.M.Ip > 20 ? ", IP" + d.M.Ip : "";
             foreach (var g in Dots.Where(d => d.Socket).GroupBy(d => $"{Mounts.Socket(d.M.Sort)} {(d.W > 3680 && !Mounts.Strong(d.M.Sort) ? "силова, " : "")}{Mounts.Of(d.M.Mount).ToLower()}{Ip(d)}")) N(g.Key, g.Sum(d => d.M.Places));
