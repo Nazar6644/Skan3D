@@ -77,7 +77,7 @@ namespace Skan3D
         readonly Client client;
         readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
         readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
-        static readonly (string id, string name)[] Pages = { ("home", "Проєкти"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
+        static readonly (string id, string name)[] Pages = { ("home", "Проєкти"), ("draw", "Креслення"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
         readonly TopBar steps = new TopBar { Dock = DockStyle.Top, Steps = Pages };
         readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
         readonly Entry addressBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 190 }; TextBox address => addressBox.Box;
@@ -219,7 +219,7 @@ namespace Skan3D
             rooms.WantWall += () => Show("wall");
             rooms.WantPlan += () => Show("plan");
             rooms.WantHome += () => Show("home");
-            rooms.WantBoard += () => Show("board");
+            rooms.WantBoard += () => Show("board"); rooms.WantDraw += () => Show("draw");
             rooms.Folder = client.Folder;
             bar.Text = "F1: усі клавіші";
             ShowFolder();
@@ -248,6 +248,7 @@ namespace Skan3D
             tray.ContextMenuStrip.Items.Add("Вийти", null, (s, e) => { quitting = true; Close(); });
             FormClosing += (s, e) =>
             {
+                if (rooms.Draw.Visible) rooms.SyncDraft();
                 if (quitting || e.CloseReason != CloseReason.UserClosing) { tray.Visible = false; return; }
                 e.Cancel = true;
                 Hide();
@@ -302,7 +303,7 @@ namespace Skan3D
             rooms.Visible = !phoneTab;
             filesPage.Visible = phoneTab;
             if (!phoneTab) rooms.ShowTab(id);
-            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Пробіл або середня кнопка: рух. F: вмістити все. F1: усі клавіші" + (id == "plan" ? ". S розетка, B вимикач, C світло" : "") : id == "board" ? "Клацни клему, потім іншу: з'явиться провід. Модулі тягни по рейках. Delete прибирає, Esc скасовує. F1: усі клавіші" : id == "load" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
+            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Пробіл або середня кнопка: рух. F: вмістити все. F1: усі клавіші" + (id == "plan" ? ". S розетка, B вимикач, C світло" : "") : id == "board" ? "Клацни клему, потім іншу: з'явиться провід. Модулі тягни по рейках. Delete прибирає, Esc скасовує. F1: усі клавіші" : id == "draw" ? "Кімнату тягни від кута до кута. Розмір набирай цифрами в сантиметрах. Backspace забирає останню стіну, Esc скасовує. F1: усі клавіші" : id == "load" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
         }
 
         /// Тема й розмір тексту – до створення вікна: його частини беруть кольори вже під час створення.

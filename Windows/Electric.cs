@@ -60,7 +60,8 @@ namespace Skan3D
         public List<GroupDef> Groups = new List<GroupDef>(); public Dictionary<string, string> Names = new Dictionary<string, string>(); public bool Named; public BoardSpec Board = new BoardSpec();
         /// Проєкт: назва, вид житла, клієнт, адреса.
         /// Чим з'єднують жили в коробках: Catalog.Joints.
-        public string Joint = "lever"; public string Title = "", Type = "flat", Client = "", Address = "";
+        public string Joint = "lever"; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
+        public Draft Plan; public string Title = "", Type = "flat", Client = "", Address = "";
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
         public string Reserve = "none", Chem = "lfp", LowBoard = "auto"; public bool AutoSwitch; public double InvW, BatKwh, BatV = 48, ChargeA, DcLen = 1.5, GenW;
         /// Щити, крім головного, і лінії, які людина сама віддала певному щиту.
@@ -313,6 +314,8 @@ namespace Skan3D
         (P2 at, double far) Origin(Room r, PanelNode n)
         {
             if (n.Dot != null && n.Dot.R == r) return (n.Dot.At, Down(n.Dot));
+            // Накреслені кімнати стоять на своїх місцях, тож відстань між ними відома.
+            if (n.Dot != null && r.Drawn && n.Dot.R.Drawn) { var a = n.Dot.R.Back(n.Dot.At); var b = r.Back(r.Door()); return (r.Door(), Down(n.Dot) + Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Climb(r, n)); }
             if (!Guessed.Contains(r)) Guessed.Add(r);
             return (r.Door(), r.Feed + Climb(r, n) + 1.2);                                  // 1,2 м – спуск у щиті
         }
@@ -434,6 +437,7 @@ namespace Skan3D
             foreach (var d in Dots)
             {
                 if (d.Socket && d.W > 3680 && !Mounts.Strong(d.M.Sort)) P($"{d.Title}: {Kw(d.W)} забагато для розетки 16 А. Потрібна силова розетка або вивід.", d);
+                if (d.R.Yard && d.M.Ip < 44 && (d.K.Power || d.M.Kind == "Вимикач")) P($"{d.Title}, {d.R.Title}: надворі потрібен захист щонайменше IP44.", d);
                 if (d.M.Wall < 0) continue;
                 var w = d.R.Walls[d.M.Wall]; double x = d.M.X, y = d.M.Y;
                 if (w.Holes.Any(h => x > h.X - 0.05 && x < h.X + h.W + 0.05 && y > h.Bottom - 0.03 && y < h.Bottom + h.H) && (d.K.Power || d.K.Low || d.M.Kind == "Вимикач" || d.M.Kind == "Щит")) P($"{d.Title} потрапляє на двері чи вікно.", d);
@@ -444,7 +448,7 @@ namespace Skan3D
                 if (d.Socket && d.A.Id == "gen" && !d.R.IsWet && !Kitchen(d.R) && y1 > Norm.SocketTop + 0.005) P($"{d.Title} на висоті {Ink.M(y1)} м. У житловій кімнаті не вище 1 м{N("4.66")}.", d);
             }
             // Кількість розеток перевіряємо, лише коли їх уже почали ставити.
-            foreach (var r in Rooms.Where(r => !r.IsWet && r.Area > 1))
+            foreach (var r in Rooms.Where(r => !r.IsWet && !r.Yard && r.Area > 1))
             {
                 int have = Dots.Where(d => d.R == r && d.Socket).Sum(d => d.M.Places), need = Kitchen(r) ? (int)Norm.KitchenSockets : (int)Math.Ceiling(r.Area / Norm.PerSocket);
                 if (have > 0 && have < need) P($"{r.Title}: розеток {have}, а треба щонайменше {need} ({Norm.Dbn}, п. 4.58).");

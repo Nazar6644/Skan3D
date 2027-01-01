@@ -96,8 +96,9 @@ namespace Skan3D
         /// Поверх: 1, 2…; підвал -1. Нульового немає.
         public int Floor = 1; public int Storey => Floor < 0 ? Floor : Floor - 1;
         public static string FloorName(int f) => f < 0 ? f == -1 ? "Підвал" : $"Підвал, рівень {-f}" : f + " поверх";
-        public bool? Wet;
-        public bool IsWet => Wet ?? (new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
+        public bool? Wet; /// Drawn – накреслена в програмі, а не знята телефоном; Yard – двір.
+        public bool Drawn, Yard;
+        public bool IsWet => Wet ?? (Yard || new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
         public double? TapeHeight;
         public List<Thing> Things = new List<Thing>();
         public List<Photo> Photos = new List<Photo>();
@@ -128,6 +129,7 @@ namespace Skan3D
             if ((string)j["format"] != "skan3d-room") throw new InvalidDataException("Це не файл кімнати");
             if (Convert.ToInt32(j["version"]) > 1) throw new InvalidDataException("Файл із новішої версії додатка: онови програму");
             var r = new Room { Folder = folder, Object = (string)j["object"], Name = (string)j["name"], FloorY = Convert.ToDouble(j["floorY"]) };
+            r.Drawn = j.TryGetValue("drawn", out var dr) && dr is bool b1 && b1; r.Yard = j.TryGetValue("yard", out var yr) && yr is bool b2 && b2;
             r.Created = DateTime.TryParse(j["created"] as string, CultureInfo.InvariantCulture, DateTimeStyles.None, out var c) ? c : Directory.GetCreationTime(folder);
             IEnumerable<Dictionary<string, object>> L(string n) => ((System.Collections.IEnumerable)j[n]).Cast<Dictionary<string, object>>();
             foreach (var p in L("photos"))
