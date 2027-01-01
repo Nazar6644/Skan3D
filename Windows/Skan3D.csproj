@@ -6,8 +6,8 @@
     <AssemblyName>Skan3D</AssemblyName>
     <RootNamespace>Skan3D</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <AssemblyTitle>Скан 3D</AssemblyTitle>
-    <Version>2.2.0</Version>
+    <AssemblyTitle>ВОЛЬТУМ</AssemblyTitle>
+    <Version>2.3.0</Version>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <Optimize>true</Optimize>

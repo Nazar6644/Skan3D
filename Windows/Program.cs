@@ -38,7 +38,7 @@ namespace Skan3D
             }
             using (var one = new Mutex(true, "Skan3D-Windows", out bool first))
             {
-                if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "Скан 3D"); return; }
+                if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "ВОЛЬТУМ"); return; }
                 MainForm.Look();
                 var form = new MainForm(false);
                 if (args.Contains("--tray")) { form.WindowState = FormWindowState.Minimized; form.ShowInTaskbar = false; }
@@ -95,7 +95,7 @@ namespace Skan3D
                 Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
             };
 
-            Text = "Скан 3D";
+            Text = "ВОЛЬТУМ";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f * Ink.Scale);
             AutoScaleDimensions = new SizeF(96, 96);
@@ -234,7 +234,7 @@ namespace Skan3D
             }
 
             tray.Icon = Icon;
-            tray.Text = "Скан 3D";
+            tray.Text = "ВОЛЬТУМ";
             tray.Visible = true;
             tray.DoubleClick += (s, e) => Restore();
             tray.ContextMenuStrip = new ContextMenuStrip();
@@ -245,7 +245,7 @@ namespace Skan3D
                 if (quitting || e.CloseReason != CloseReason.UserClosing) { tray.Visible = false; return; }
                 e.Cancel = true;
                 Hide();
-                if (!told) { told = true; tray.ShowBalloonTip(4000, "Скан 3D працює далі", "Щоб закрити зовсім, натисни правою кнопкою на значок і вибери «Вийти».", ToolTipIcon.Info); }
+                if (!told) { told = true; tray.ShowBalloonTip(4000, "ВОЛЬТУМ працює далі", "Щоб закрити зовсім, натисни правою кнопкою на значок і вибери «Вийти».", ToolTipIcon.Info); }
             };
             Shown += async (s, e) =>
             {
@@ -397,6 +397,9 @@ namespace Skan3D
                 Save("15");
                 f.Show("board");
                 Save("16");
+                f.rooms.Board.Add("sock");
+                Save("17");
+                f.rooms.Undo();
                 f.rooms.Undo();
                 f.Show("plan");
                 while (r.Marks.Any(m => m.Group != 0) && r.CanUndo) r.Undo();
@@ -546,7 +549,7 @@ namespace Skan3D
 
         async Task Send(string[] files)
         {
-            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "Скан 3D"); return; }
+            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "ВОЛЬТУМ"); return; }
             foreach (var f in files.Where(File.Exists))
             {
                 Say("Надсилаю на телефон", Path.GetFileName(f));

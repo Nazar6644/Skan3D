@@ -339,10 +339,11 @@ namespace Skan3D
             if (Shell > 0)
             {
                 N($"Щит {(b.Mount == "in" ? "вбудований" : "накладний")}, {(b.Mat == "metal" ? "метал" : "пластик")}, {b.Rails} × {b.Per} модулів, глибина {b.Depth} мм", 1); N("Шина нульова", Board.Buses); N("Шина заземлення", 1);
-                foreach (var g in b.Wires.Where(w => w.Flex).GroupBy(w => w.S).OrderBy(g => g.Key)) N("Провід ПВ-3 " + Mm(g.Key) + " у щит", (int)Math.Ceiling(g.Count() * 0.35), "м");
+                foreach (var c in b.Combs().Select(c => (two: c.Any(w => w.Pole == "N"), n: c.SelectMany(w => new[] { BoardNet.ModOf(w.A), BoardNet.ModOf(w.B) }).Distinct().Count())).GroupBy(c => c)) N(c.Key.two ? $"Гребінка 1P+N, 63 А, {c.Key.n * 2} модулів" : $"Гребінка 1P, 63 А, {c.Key.n} модулів", c.Count());
+                foreach (var g in b.Wires.Where(w => w.Flex && !w.Comb).GroupBy(w => w.S).OrderBy(g => g.Key)) N("Провід ПВ-3 " + Mm(g.Key) + " у щит", (int)Math.Ceiling(g.Count() * 0.35), "м");
                 // Гнучкий провід – лише з наконечником; два проводи в одній клемі – зі спільним.
-                var ends = b.Wires.SelectMany(w => new[] { (n: w.A, w), (n: w.B, w) }).Where(x => x.n.StartsWith("m")).GroupBy(x => x.n).ToList(); foreach (var g in ends.Where(g => g.Count() > 1).GroupBy(g => g.Max(x => x.w.S)).OrderBy(g => g.Key)) N("Наконечник НШВІ подвійний " + Mm(g.Key), g.Count());
-                foreach (var g in b.Wires.Where(w => w.Flex).SelectMany(w => new[] { (n: w.A, w.S), (n: w.B, w.S) }).Where(x => !x.n.StartsWith("m") || ends.First(e => e.Key == x.n).Count() == 1).GroupBy(x => x.S).OrderBy(g => g.Key)) N("Наконечник НШВІ " + Mm(g.Key), g.Count());
+                var ends = b.Wires.Where(w => !w.Comb).SelectMany(w => new[] { (n: w.A, w), (n: w.B, w) }).Where(x => x.n.StartsWith("m")).GroupBy(x => x.n).ToList(); foreach (var g in ends.Where(g => g.Count() > 1).GroupBy(g => g.Max(x => x.w.S)).OrderBy(g => g.Key)) N("Наконечник НШВІ подвійний " + Mm(g.Key), g.Count());
+                foreach (var g in b.Wires.Where(w => w.Flex && !w.Comb).SelectMany(w => new[] { (n: w.A, w.S), (n: w.B, w.S) }).Where(x => !x.n.StartsWith("m") || ends.First(e => e.Key == x.n).Count() == 1).GroupBy(x => x.S).OrderBy(g => g.Key)) N("Наконечник НШВІ " + Mm(g.Key), g.Count());
             }
             if (Backup > 0) { N($"Інвертор від {Math.Ceiling(Backup * 1.3 / 100) * 100:0} Вт", 1); N($"Акумулятор від {Ink.One(Battery)} кВт·год", 1); }
             return o;
