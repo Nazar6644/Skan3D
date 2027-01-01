@@ -50,6 +50,15 @@ namespace Skan3D
 
         public static readonly Col[] LineCols = { new Col("Група"), new Col("Потужність", true, 4), new Col("Струм", true), new Col("Автомат", true), new Col("Кабель"), new Col("Довжина", true, 3), new Col("Втрата", true, 2), new Col("З'єднання", false, 1) };
         public static List<Row> Lines(Net n) => n.Lines.Select(l => new Row { Line = l, Cells = new[] { l.Name + (n.Set.Phases == 3 ? $"  L{l.Ph + 1}" : ""), Net.Kw(l.P), Net.Am(l.I), l.Curve, l.Cable, Ink.One(l.Length) + " м", Ink.One(l.Fall) + "%", Net.Topos[l.Topo] } }).ToList();
+        public static readonly Col[] JointCols = { new Col("№"), new Col("Звідки"), new Col("Куди"), new Col("Жила"), new Col("Переріз", true), new Col("Чим") };
+        /// Усі проводи щита списком: збирати можна рядок за рядком.
+        public static List<Row> Joints(PanelNode n)
+        {
+            var b = n.Board.Spec; var o = new List<string[]>(); string Pole(string p) => p == "L" ? "фаза" : p == "N" ? "нуль" : "земля"; int Rank(string x) => x.StartsWith("in:") ? 0 : BoardNet.ModOf(x) != 0 ? 1 : x.StartsWith("b:") ? 2 : x.StartsWith("e:") && x != "e:loop:PE" ? 2 : 3;
+            foreach (var w in b.Wires.Where(w => !w.Comb).OrderBy(w => w.Pole == "L" ? 0 : w.Pole == "N" ? 1 : 2).ThenBy(w => Math.Max(Rank(w.A), Rank(w.B))).ThenBy(w => w.Id)) { bool turn = Rank(w.B) < Rank(w.A); string x = turn ? w.B : w.A, y = turn ? w.A : w.B; bool cable = Rank(x) == 0 || Rank(y) == 3; o.Add(new[] { "", n.Board.Code(x), n.Board.Code(y), Pole(w.Pole), Net.Mm(w.S), cable ? "жила кабелю" : w.Flex ? "ПВ-3, наконечники" : "моножила" }); }
+            foreach (var c in b.Combs()) { var u = b.Under(c[0]); string Top(Mod m) => n.Board.Code($"m{m.Id}:1"); o.Add(new[] { "", Top(u[0]), Top(u[u.Count - 1]), c[0].Bar > 0 ? "три фази" : c.Any(w => w.Pole == "N") ? "фаза й нуль" : "фаза", Net.Mm(c[0].S), $"гребінка, модулів: {u.Sum(m => m.K.W)}" }); }
+            for (int i = 0; i < o.Count; i++) o[i][0] = (i + 1).ToString(); return o.Select(x => new Row { Cells = x }).ToList();
+        }
         public static readonly Col[] BillCols = { new Col("Назва"), new Col("Кількість", true), new Col("Од.") };
         public static List<Row> Bill(Net n) => n.Bill().Select(b => new Row { Cells = new[] { b.name, b.count, b.unit } }).ToList();
     }

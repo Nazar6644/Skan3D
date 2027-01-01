@@ -94,7 +94,7 @@ namespace Skan3D
         public static readonly Dictionary<string, string> Icons = new Dictionary<string, string> {
             ["home"] = "M3 10l8 -7l8 7v9H3zM8 19v-6h6v6", ["plan"] = "M3 3h16v16H3zM3 11h7M10 3v5M10 14v5", ["wall"] = "M3 4h16v14H3zM3 9h16M3 14h16M9 4v5M14 9v5M9 14v4", ["load"] = "M12 2L5 13h6l-1 7l7 -11h-6z", ["board"] = "M3 3h16v16H3zM7 6v10M11 6v10M15 6v10",
             ["docs"] = "M5 2h8l4 4v14H5zM8 11h6M8 15h6", ["phone"] = "M6 2h10v18H6zM10 17h2", ["look"] = "M3 6h9M16 6h3M3 11h3M10 11h9M3 16h9M16 16h3M12 4v4h4V4zM6 9v4h4V9zM12 14v4h4v-4z",
-            ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["plus"] = "M11 4v14M4 11h14", ["minus"] = "M4 11h14", ["fit"] = "M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
+            ["hist"] = "M11 3Q19 3 19 11Q19 19 11 19Q3 19 3 11M3 11l-2 -3M3 11l3 -2M11 7v4l3 2", ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["plus"] = "M11 4v14M4 11h14", ["minus"] = "M4 11h14", ["fit"] = "M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
             ["a-gen"] = "O11 11 8M8 11h0.1M14 11h0.1", ["a-fridge"] = "M6 2h10v18H6zM6 9h10M8 5v2M8 11v3", ["a-kettle"] = "M6 8h9l1 10H5zM8 8Q10.5 3 13 8M15 10h3v5M6 10L3 8", ["a-micro"] = "M3 5h16v12H3zM5 7h9v8H5zM16.5 8h0.1M16.5 11h0.1", ["a-dish"] = "M4 3h14v16H4zM4 7h14M7 5h2O11 13 3", ["a-oven"] = "M4 3h14v16H4zM4 8h14M7 11h8v5H7zM7 5.5h1M11 5.5h1", ["a-hob"] = "M3 3h16v16H3zO7.5 7.5 2O14.5 7.5 2O7.5 14.5 2O14.5 14.5 2", ["a-hood"] = "M9 3h4v6l5 5v3H4v-3l5 -5z",
             ["a-wash"] = "M4 3h14v16H4zM7 5.5h2O11 12 4", ["a-boiler"] = "M7 2h8v15H7zM9 17v3M13 17v3O11 12 2", ["a-ac"] = "M2 5h18v7H2zM5 9h12M6 15v3M11 15v4M16 15v3", ["a-floor"] = "M3 5h13Q19 5 19 8Q19 11 16 11H6Q3 11 3 14Q3 17 6 17h13", ["a-tvs"] = "M2 4h18v11H2zM8 19h6M11 15v4", ["a-pc"] = "M3 4h16v10H3zM8 18h6M11 14v4", ["a-gas"] = "M5 2h12v15H5zO11 8 3M8 17v3M14 17v3", ["a-router"] = "M3 12h16v6H3zM6 12V5M16 12V5M6 15h0.1M9 15h0.1",
             ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
@@ -123,14 +123,14 @@ namespace Skan3D
     /// Верхня смуга: кроки роботи, скасування й вигляд.
     class TopBar : Control
     {
-        public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo;
+        public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo; public Func<string, string> Hint;
         public event Action<string> Go; readonly List<(RectangleF r, string id)> hits = new List<(RectangleF, string)>(); string hot; float need;
         public TopBar() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Розділи"; }
         float U => DeviceDpi / 96f * Ink.Scale;
         public void Fix() { Height = (int)(50 * (IsHandleCreated ? U : Ink.Scale)); Invalidate(); }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); var h = At(e.Location); if (h != hot) { hot = h; Cursor = h == null ? Cursors.Default : Cursors.Hand; Invalidate(); } }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); var h = At(e.Location); if (h != hot) { hot = h; Ink.Tip(this, h == null ? null : Hint?.Invoke(h)); Cursor = h == null ? Cursors.Default : Cursors.Hand; Invalidate(); } }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = null; Invalidate(); }
-        string At(Point p) { var h = hits.FirstOrDefault(x => x.r.Contains(p)).id; return h == "undo" && !CanUndo || h == "redo" && !CanRedo ? null : h; }
+        string At(Point p) { var h = hits.FirstOrDefault(x => x.r.Contains(p)).id; return h == "undo" && !CanUndo || h == "redo" && !CanRedo || h == "hist" && !CanUndo && !CanRedo ? null : h; }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); var h = At(e.Location); if (h != null && e.Button == MouseButtons.Left) Go?.Invoke(h); }
         protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || base.IsInputKey(k);
         protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); int d = e.KeyCode == Keys.Right ? 1 : e.KeyCode == Keys.Left ? -1 : 0, i = Array.FindIndex(Steps, s => s.id == On); if (d != 0) Go?.Invoke(Steps[(i + d + Steps.Length) % Steps.Length].id); }
@@ -142,7 +142,7 @@ namespace Skan3D
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
             using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
             {
-                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 3 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
+                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 4 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
                 bool tight = need > right - left; var mid = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
                 g.DrawString("VOLTUM", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
                 foreach (var s in Steps)
@@ -154,9 +154,9 @@ namespace Skan3D
                     if (sel && Focused && ShowFocusCues) using (var p = Ink.Round(RectangleF.Inflate(r, 2 * u, 2 * u), h / 2)) using (var pen = new Pen(Ink.Tape, 2 * u)) g.DrawPath(pen, p);
                     x += w;
                 }
-                x = right; foreach (var id in new[] { "undo", "redo", "look" })
+                x = right; foreach (var id in new[] { "undo", "redo", "hist", "look" })
                 {
-                    var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || (id == "undo" ? CanUndo : CanRedo); if (hot == id && can) g.FillEllipse(hv, r);
+                    var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || (id == "undo" ? CanUndo : id == "redo" ? CanRedo : CanUndo || CanRedo); if (can && (hot == id || id != "look")) g.FillEllipse(hv, r); if (hot == id && can) g.FillEllipse(hv, r);
                     Ink.Icon(g, id, x + h / 2 - 9.5f * u, Height / 2f - 9.5f * u, 19 * u, Color.FromArgb(can ? 255 : 90, Ink.RailText)); x += 40 * u;
                 }
             }

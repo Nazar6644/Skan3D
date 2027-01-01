@@ -62,7 +62,7 @@ namespace Skan3D
             Controls.Add(mid); Controls.Add(panel);
             home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
             Plan.FitHint = "Показати весь план"; Wall.FitHint = "Показати всю стіну"; Board.FitHint = "Показати весь щит"; Wall.OpenPanel += () => WantBoard?.Invoke();
-            Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Changed += Side; Board.Edit = EditBoard;
+            Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Rewire = Rewire; Board.Move = PutCables; Board.Slide = (q, at, first) => Settings(() => Spec0.PutBus(q, at, first)); Ask = t => MessageBox.Show(FindForm(), t, "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK; Room.Edited += OnRoom; Disposed += (s, e) => { Room.Edited -= OnRoom; Flush(); }; Board.Changed += Side; Board.Edit = EditBoard;
             rooms.SelectedIndexChanged += (s, e) => { if (!filling && rooms.SelectedIndex >= 0) Open(listed[rooms.SelectedIndex].folder); };
             Chart.Changed += () => { Plan.SelLine = Chart.Sel; Side(); }; Plan.WantMenu += (m, at) => MarkMenu(Plan, m, at); Wall.Many = Plan.Many; Wall.WantMenu += (m, at) => MarkMenu(Wall, m, at); Board.WantMenu += BoardMenu;
             Plan.Changed += () => { Recalc(); Tools(); Side(); }; Wall.Changed += () => { Recalc(); if (Wall.Tool != null && Wall.Tool != "measure") { Wall.Tool = null; Tools(); } Side(); };
@@ -81,15 +81,72 @@ namespace Skan3D
             mates.Clear(); if (room == null || string.IsNullOrEmpty(room.Object)) return;
             var key = Project.KeyOf(room); foreach (var k in known.Where(k => k.folder != room.Folder && k.r != null && Project.KeyOf(k.r) == key)) try { mates.Add(Room.Load(k.folder)); } catch (Exception e) when (!(e is OutOfMemoryException)) { }
         }
-        readonly List<string> past = new List<string>(), next = new List<string>();
-        void Settings(Action a) { past.Add(Net.Text(set)); if (past.Count > 60) past.RemoveAt(0); next.Clear(); a(); Keep(); Fresh(); }
+        // MARK: історія
+
+        /// Тека для історій; null – не зберігати.
+        public string Past; History hist = new History(null); string histKey; bool open, quiet; string glue; System.Windows.Forms.Timer later;
+        Room Of(string dir) => new[] { room }.Concat(mates).FirstOrDefault(q => q != null && Path.GetFileName(q.Folder) == dir);
+        int? No(string key) => net?.Lines.FirstOrDefault(l => l.Key == key)?.No;
+        Dictionary<string, string> Live() { var o = new Dictionary<string, string> { ["set"] = Net.Text(set) }; foreach (var q in new[] { room }.Concat(mates)) if (q != null) o[Path.GetFileName(q.Folder)] = q.State(); return o; }
+        void Push(string key, string was, string now, Func<string> what)
+        {
+            if (was == now) return; string t; try { t = what(); } catch (Exception e) when (!(e is OutOfMemoryException)) { t = "Зміна"; } hist.Push(key, was, now, t, open, glue);
+            // Усе, що сталося за одне клацання, – один крок.
+            if (!open && IsHandleCreated) { open = true; BeginInvoke(new Action(() => open = false)); }
+        }
+        void OnRoom(Room q, string was, string now) { if (!quiet && (q == room || mates.Contains(q))) Push(Path.GetFileName(q.Folder), was, now, () => History.RoomDiff(was, now, mates.Count > 0 ? q.Title : "")); }
+        void Remember() { hist.Marks = Live().ToDictionary(x => x.Key, x => History.Hash(x.Value)); if (later == null) { later = new System.Windows.Forms.Timer { Interval = 1500 }; later.Tick += (s, e) => { later.Stop(); hist.Save(); }; } later.Stop(); later.Start(); }
+        public void Flush() { if (later?.Enabled == true) { later.Stop(); hist.Save(true); } }
+        void Recall() { var key = Cur?.Key ?? ""; if (key == histKey) return; Flush(); histKey = key; hist = key == "" ? new History(null) : History.Load(PastFile(key), Live()); }
+        string PastFile(string key) => Past == null ? null : Path.Combine(Past, History.Hash((Folder + "|" + key).ToLowerInvariant()).Replace('/', '_').Replace('+', '-').TrimEnd('=') + ".gz");
+        void Forget0(params string[] keys) { Flush(); foreach (var k in keys.Where(k => k != null)) Try(() => { var f = PastFile(k); if (f != null && File.Exists(f)) File.Delete(f); }); histKey = null; hist = new History(null); }
+        void Apply(Dictionary<string, string> state)
+        {
+            quiet = true; try { foreach (var x in state) if (x.Key == "set") { set = Net.Parse(x.Value); Keep(); } else Of(x.Key)?.Reset(x.Value); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } finally { quiet = false; }
+        }
+        /// Повертає проєкт на мить після n-го кроку.
+        public void GoTo(int n)
+        {
+            n = Math.Max(0, Math.Min(hist.Steps.Count, n)); if (n == hist.Pos) return; bool back = n < hist.Pos; var s = back ? hist.Steps[n] : hist.Steps[n - 1]; int many = Math.Abs(n - hist.Pos); var state = new Dictionary<string, string>();
+            if (back) for (int i = hist.Pos - 1; i >= n; i--) foreach (var x in hist.Steps[i].Was) state[x.Key] = x.Value; else for (int i = hist.Pos; i < n; i++) foreach (var x in hist.Steps[i].Now) state[x.Key] = x.Value;
+            hist.Pos = n; Board.Cancel(); Apply(state); Fresh(); List(); if (home.Visible) Cards(); Say?.Invoke((back ? "Скасовано: " : "Повернуто: ") + (many == 1 ? s.What : $"кроків – {many}"));
+        }
+        public bool CanUndo => hist.CanUndo; public bool CanRedo => hist.CanRedo; public void Undo() { if (Board.Visible && Board.StepBack()) return; if (CanUndo) GoTo(hist.Pos - 1); } public void Redo() { if (CanRedo) GoTo(hist.Pos + 1); }
+        public string UndoName => CanUndo ? "Скасувати: " + hist.Steps[hist.Pos - 1].What : "Скасувати"; public string RedoName => CanRedo ? "Повернути: " + hist.Steps[hist.Pos].What : "Повернути";
+        public ContextMenuStrip HistoryMenu()
+        {
+            var m = MenuColors.Make(Font); m.MaximumSize = new Size(LogicalToDeviceUnits(560), LogicalToDeviceUnits(520)); string When(DateTime d) => d.Date == DateTime.Today ? d.ToString("HH:mm") : d.ToString("dd.MM HH:mm");
+            for (int i = hist.Steps.Count; i >= 1; i--) { int n = i; var s = hist.Steps[i - 1]; var t = MenuColors.Item(m, s.What.Replace("&", "&&"), () => GoTo(n), true, i == hist.Pos); t.ShortcutKeyDisplayString = When(s.At); if (i > hist.Pos) t.ForeColor = Ink.Soft; }
+            MenuColors.Item(m, "Початок", () => GoTo(0), true, hist.Pos == 0); return m;
+        }
+        void Settings(Action a) => Settings(a, null);
+        /// early – стан щита до правки, коли його ще збирала програма: лише для назви кроку.
+        void Settings(Action a, NetSettings early) { var was = Net.Text(set); a(); var now = Net.Text(set); Push("set", was, now, () => History.Settings(early ?? Net.Parse(was), Net.Parse(now), No)); Keep(); Fresh(); }
         void Keep() { try { if (room != null) Net.Save(Folder ?? "", room, set); else if (empty != null) { empty.Set = set; empty.Save(Folder); } var p = Cur; if (p != null) p.Set = set; } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Умови мережі не збережено: " + e.Message); } }
-        void Swap(List<string> a, List<string> b) { b.Add(Net.Text(set)); set = Net.Parse(a[a.Count - 1]); a.RemoveAt(a.Count - 1); Keep(); Fresh(); }
 
         // MARK: щит
 
         /// Перша ж правка робить щит ручним: далі програма його сама не перебудовує.
-void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manual) { var b = net.Board.Spec; b.Manual = true; if (net.Cur.Def == null) set.Board = b; else set.Panels.First(p => p.Id == net.Cur.Id).Board = b; } a(Spec0); Spec0.Mend(); }); }
+void EditBoard(Action<BoardSpec> a)
+        {
+            NetSettings early = null; if (!net.Cur.Source.Manual) { early = Net.Parse(Net.Text(set)); var auto = Net.Parse(Net.Text(new NetSettings { Board = net.Board.Spec })).Board; auto.Manual = true; if (net.Cur.Def == null) early.Board = auto; else early.Panels.First(p => p.Id == net.Cur.Id).Board = auto; }
+            Settings(() => { if (!net.Cur.Source.Manual) { var b = net.Board.Spec; b.Manual = true; if (net.Cur.Def == null) set.Board = b; else set.Panels.First(p => p.Id == net.Cur.Id).Board = b; } a(Spec0); Spec0.Mend(); }, early);
+        }
+        /// Кінець проводу на іншу клему; зайняту – з дозволу міняє місцями.
+        void Rewire(int id, bool a, string to)
+        {
+            BoardSpec Copy() => Net.Parse(Net.Text(new NetSettings { Board = net.Board.Spec })).Board; var why = Copy().Rewire(id, a, to, false); bool swap = false;
+            if (why == "Клема зайнята") { why = Copy().Rewire(id, a, to, true); swap = true; if (why == null) { var w = net.Board.Spec.Wires.First(x => x.Id != id && !x.Comb && x.Has(to)); if (!Ask($"Клема {net.Board.Code(to)} зайнята: звідти йде провід до {net.Board.Code(w.Other(to))}. Поміняти ці два проводи місцями?")) { Side(); return; } } }
+            if (why != null) { Say?.Invoke(why); Side(); return; } EditBoard(b => b.Rewire(id, a, to, swap)); Board.SelMod = null; Board.SelWire = net.Board.Spec.Wires.FirstOrDefault(w => w.Id == id); Board.Invalidate(); Say?.Invoke("Провід перепідключено: " + net.Board.Code(to));
+        }
+        /// Нові місця кабелів, зліва направо. Ручні шляхи переставлених кабелів скидаються: вони вели до старого місця.
+        void PutCables(List<(string key, bool top)> all)
+        {
+            Settings(() => { var s = Spec0; var was = s.Exits ?? new Dictionary<string, Exit>(); var now = new Dictionary<string, Exit>(); foreach (bool top in new[] { true, false }) { var own = all.Where(q => q.top == top).ToList(); for (int i = 0; i < own.Count; i++) now[own[i].key] = new Exit { Top = top, X = (i + 0.5) / own.Count }; } foreach (var w in s.Wires) foreach (var n in new[] { w.A, w.B }) if (now.TryGetValue(BoardSpec.Site(n), out var e) && (!was.TryGetValue(BoardSpec.Site(n), out var q) || q.Top != e.Top)) { if (e.Top || q != null) w.Via = null; } s.Exits = now; });
+        }
+        void Side0(Func<string, bool> which, bool top) => PutCables(Board.Cables0().Select(q => (q.key, which(q.key) ? top : q.top)).ToList());
+        /// Запитання «так чи ні»; у перевірках відповідає сама перевірка.
+        public Func<string, bool> Ask = null;
         /// Корпус відкритого щита в налаштуваннях проєкту.
         BoardSpec Spec0 => set.Panels.FirstOrDefault(p => p.Id == net.Cur.Id)?.Board ?? set.Board;
         public void ShowPanel(int id) { panelId = id; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Whole = false; Board.Cancel(); Recalc(); Board.Fit(); Tools(); Side(); }
@@ -246,7 +303,7 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
         bool Try(Action a) { try { a(); return true; } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { MessageBox.Show(FindForm(), "Не вийшло зберегти: " + e.Message, "Проєкт"); return false; } }
         void Again(string key) { string f = room?.Folder; room = null; empty = null; Reload0(f); GoProject(key); }
         void Reload0(string folder) { Reload(); if (folder != null && known.Any(k => k.folder == folder)) { room = null; Open(folder); } }
-        void Carry(string folder, string key) { var all = Disk(); var from = all.FirstOrDefault(p => p.Rooms.Any(r => r.Folder == folder)); if (from == null) { Reload(); all = Disk(); from = all.FirstOrDefault(p => p.Rooms.Any(r => r.Folder == folder)); } var to = key == null ? null : all.FirstOrDefault(p => p.Key == key); if (from == null || key != null && to == null) return; if (Try(() => Project.Move(Folder, from.Rooms.First(r => r.Folder == folder), from, to))) { Again(key ?? "r:" + folder); Say?.Invoke(key == null ? "Кімната тепер окремий проєкт" : $"Кімнату додано в «{to.Title}»"); } }
+        void Carry(string folder, string key) { var all = Disk(); var from = all.FirstOrDefault(p => p.Rooms.Any(r => r.Folder == folder)); if (from == null) { Reload(); all = Disk(); from = all.FirstOrDefault(p => p.Rooms.Any(r => r.Folder == folder)); } var to = key == null ? null : all.FirstOrDefault(p => p.Key == key); if (from == null || key != null && to == null) return; Forget0(from.Key, to?.Key, key ?? "r:" + folder); if (Try(() => Project.Move(Folder, from.Rooms.First(r => r.Folder == folder), from, to))) { Again(key ?? "r:" + folder); Say?.Invoke(key == null ? "Кімната тепер окремий проєкт" : $"Кімнату додано в «{to.Title}»"); } }
         string AskScan() { using (var d = new OpenFileDialog { Title = "Архів скану або файл кімнати", Filter = "Скани|*.zip;kimnata.json;plan.dxf|Усі файли|*.*" }) { if (d.ShowDialog(FindForm()) != DialogResult.OK) return null; string got = null; try { got = Library.Import(d.FileName, Folder); } catch (Exception e) when (!(e is OutOfMemoryException)) { MessageBox.Show(FindForm(), "Скан не додано: " + e.Message, "Скан"); return null; } if (!Library.IsRoom(got)) { MessageBox.Show(FindForm(), "У цьому файлі немає кімнати.", "Скан"); return null; } Reload(); return got; } }
         /// Створює проєкт і, якщо задано, одразу кладе в нього кімнату. Повертає його ключ.
         string NewProject(string folder, bool go = true)
@@ -304,7 +361,7 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
 
         void Bind()
         {
-            set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; past.Clear(); next.Clear(); Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc();
+            set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc(); Recall();
             Plan.Room = Wall.Room = room; Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
             Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (walls) LoadPhoto(); Tools(); Side();
         }
@@ -394,9 +451,6 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
         }
         public event Action Changed; bool draft => plan || walls;
         /// На плані й стінах скасовуються правки кімнати, на решті сторінок – правки щита й умов.
-        public bool CanUndo => room != null && (draft ? room.CanUndo : past.Count > 0); public bool CanRedo => room != null && (draft ? room.CanRedo : next.Count > 0);
-        public void Undo() { if (!CanUndo) return; if (draft) { room.Undo(); Fresh(); } else Swap(past, next); }
-        public void Redo() { if (!CanRedo) return; if (draft) { room.Redo(); Fresh(); } else Swap(next, past); }
 
         /// Панель унизу: що поставити.
         List<Tip> Instruments(Sheet on, string now, Action<string> set)
@@ -432,8 +486,9 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
         }
         void Fresh()
         {
+            if (room == null) { Remember(); if (IsHandleCreated) BeginInvoke(new Action(Rebuild)); return; }
             if (!room.Marks.Contains(Plan.SelMark)) Plan.SelMark = null; Plan.Many.RemoveWhere(m => !room.Marks.Contains(m)); if (!room.Marks.Contains(Wall.Sel)) Wall.Sel = null;
-            Recalc(); Wall.Invalidate(); if (IsHandleCreated) BeginInvoke(new Action(() => { Rebuild(); }));
+            Recalc(); Remember(); Wall.Invalidate(); if (IsHandleCreated) BeginInvoke(new Action(() => { Rebuild(); }));
         }
         /// Поки кнопку миші натиснуто, панель не чіпаємо: інакше клацання губиться.
         async void Rebuild() { while (MouseButtons != MouseButtons.None) await Task.Delay(30); if (!IsDisposed) { Tools(); Side(); } }
@@ -513,8 +568,8 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
         static readonly (string head, (string key, string what)[] keys)[] Help = {
             ("Миша", new[] { ("Коліщатко", "масштаб"), ("Середня кнопка", "рухати креслення"), ("Пробіл і тягнути", "рухати креслення, зручно на тачпаді"), ("Тягнути по порожньому", "рамка вибору"), ("Shift або Ctrl і клацання", "додати до вибору"), ("Права кнопка", "меню дій"), ("Подвійне клацання", "стіна або щит") }),
             ("План і стіна", new[] { ("S, B, C", "розетка, вимикач, світло"), ("V", "вибирати"), ("Цифри й Enter", "точна відстань у см, Tab – висота"), ("Стрілки", "на 1 см, із Shift на 10 см"), ("M", "віддзеркалити по стіні") }),
-            ("Щит", new[] { ("Стрілки", "модуль рейкою чи на сусідню"), ("Backspace", "забрати останній поворот проводу"), ("Край гребінки", "потягни, щоб змінити довжину") }),
-            ("Усюди", new[] { ("Ctrl+Z, Ctrl+Y", "скасувати, повернути"), ("Ctrl+C, Ctrl+V, Ctrl+D", "копіювати, вставити, ще одну поруч"), ("Ctrl+A", "вибрати все"), ("Delete", "видалити"), ("Esc", "скинути вибір"), ("F", "вмістити все"), ("F1", "цей перелік") }) };
+            ("Щит", new[] { ("Стрілки", "модуль рейкою чи на сусідню"), ("Backspace або Ctrl+Z", "забрати останній поворот проводу"), ("Тягнути за клему", "перепідключити провід"), ("Тягнути за шину N чи PE", "переставити між рядами"), ("Тягнути за номер кабелю", "переставити вгору, вниз, убік"), ("Край гребінки", "потягни, щоб змінити довжину") }),
+            ("Усюди", new[] { ("Ctrl+Z, Ctrl+Y", "скасувати, повернути; годинник угорі – усі дії"), ("Ctrl+C, Ctrl+V, Ctrl+D", "копіювати, вставити, ще одну поруч"), ("Ctrl+A", "вибрати все"), ("Delete", "видалити"), ("Esc", "скинути вибір"), ("F", "вмістити все"), ("F1", "цей перелік") }) };
         public void Keys0()
         {
             using (var f = new Form { Text = "Миша й клавіші", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font, BackColor = Ink.Paper, ForeColor = Ink.Text })
@@ -530,9 +585,9 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
         {
             if (k == Keys.F1) { Keys0(); return true; }
             var who = ActiveControl; while (who is ContainerControl q && q.ActiveControl != null) who = q.ActiveControl; bool text = who is TextBoxBase, pick = text || who is ComboBox || who is ListControl; var on = walls ? (Sheet)Wall : plan ? Plan : board ? Board : null;
+            bool z0 = k == (Keys.Control | Keys.Z), y0 = k == (Keys.Control | Keys.Y) || k == (Keys.Control | Keys.Shift | Keys.Z); if (z0 || y0) { if (who is TextBoxBase tb && tb.Modified) return base.ProcessCmdKey(ref msg, k); if (text) on?.Focus(); if (z0) Undo(); else Redo(); return true; }
             if (room == null || text) return base.ProcessCmdKey(ref msg, k);
             if (on != null && on.Typed != "") { if (k == Keys.Enter) { on.Enter0(); return true; } if (k == Keys.Escape) { on.Typed = ""; on.Invalidate(); return true; } if (k == Keys.Back) { on.Typed = on.Typed.Substring(0, on.Typed.Length - 1); on.Invalidate(); return true; } if (k == Keys.Tab) { on.Second = !on.Second; on.Invalidate(); return true; } }
-            if (k == (Keys.Control | Keys.Z)) { Undo(); return true; } if (k == (Keys.Control | Keys.Y) || k == (Keys.Control | Keys.Shift | Keys.Z)) { Redo(); return true; }
             if (k == Keys.Escape) { if (board) { Board.Cancel(); return true; } Plan.Many.Clear(); Wall.Tool = Plan.Tool = null; Chart.Sel = Plan.SelLine = null; Wall.Sel = null; Plan.Sel = null; Plan.SelMark = null; Fresh(); return true; }
             if (on == null || pick) return base.ProcessCmdKey(ref msg, k);
             if (k == (Keys.Control | Keys.A)) { All(); return true; }
@@ -540,9 +595,9 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
             if (board)
             {
                 if (k == Keys.Delete && (Board.SelMod != null || Board.SelWire != null || Board.Many.Count > 1)) { DropBoard(); return true; } if (k == Keys.Back && Board.StepBack()) return true;
-                if (!Board.Scheme && !Board.Whole) { if (dx != 0 || dy != 0) { Board.Nudge(big ? dx * 3 : dx, dy); return true; } if (k == (Keys.Control | Keys.C)) { CopyMods(); return true; } if (k == (Keys.Control | Keys.V)) { PasteMods(); return true; } if (k == (Keys.Control | Keys.D)) { CopyMods(); PasteMods(); return true; } } return base.ProcessCmdKey(ref msg, k);
+                if (!Board.Scheme && !Board.Whole) { if (dx != 0 || dy != 0) { glue = "mods"; try { Board.Nudge(big ? dx * 3 : dx, dy); } finally { glue = null; } return true; } if (k == (Keys.Control | Keys.C)) { CopyMods(); return true; } if (k == (Keys.Control | Keys.V)) { PasteMods(); return true; } if (k == (Keys.Control | Keys.D)) { CopyMods(); PasteMods(); return true; } } return base.ProcessCmdKey(ref msg, k);
             }
-            var list = Chosen0(); if (k == Keys.Delete && list.Count > 0) { Kill(list); return true; } if ((dx != 0 || dy != 0) && list.Count > 0) { Nudge(dx, dy, big); return true; }
+            var list = Chosen0(); if (k == Keys.Delete && list.Count > 0) { Kill(list); return true; } if ((dx != 0 || dy != 0) && list.Count > 0) { glue = "marks" + string.Join(",", list.Select(q => q.Id)); try { Nudge(dx, dy, big); } finally { glue = null; } return true; }
             if (k == (Keys.Control | Keys.C)) { Take(list); return true; } if (k == (Keys.Control | Keys.V)) { Put(on.Mouse0); return true; } if (k == (Keys.Control | Keys.D) && list.Count > 0) { Take(list); Put(null); return true; } if (k == Keys.M && list.Count > 0) { Mirror(list); return true; }
             var t = k == Keys.S ? "Розетка" : k == Keys.B ? "Вимикач" : k == Keys.C && plan ? "Світильник" : k == Keys.V ? "" : null; if (t != null) { if (plan) Plan.Tool = t == "" ? null : t; else Wall.Tool = t == "" ? null : t; Tools(); Side(); return true; }
             return base.ProcessCmdKey(ref msg, k);
@@ -562,13 +617,14 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
                 t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ok(t.Text); } }; p.Controls.Add(en); p.Controls.Add(Btn(button, () => ok(t.Text), true)); side.Controls.Add(p); return t;
             }
             void Pair(string label, Control c) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 3) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.44f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.56f)); p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ink.Soft, Anchor = AnchorStyles.Left, Margin = new Padding(0) }); c.Width = (int)(wide * 0.55f); c.Margin = new Padding(0, 0, 0, 2); p.Controls.Add(c); side.Controls.Add(p); }
-            void Field(string label, string value, Func<string, bool> set) { var en = new Entry(value, Font); var t = en.Box; string last = value; void Go() { if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, en); }
+            void Field(string label, string value, Func<string, bool> set) { var en = new Entry(value, Font); var t = en.Box; string last = value; void Go() { t.Modified = false; if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, en); }
             void Num(string label, double now, double min, double max, Action<double> set, string f = "0.#") => Field(label, now.ToString(f).Replace('.', ','), s => { var v = Ink.Number(s); if (v == null || v < min || v > max) { Say?.Invoke($"{label}: введи число від {min:0.#} до {max:0.#}"); return false; } set(v.Value); return true; });
             void Pick(string label, (string id, string name)[] list, string now, Action<string> set) { var c = new Pick { Font = Font }; c.Items.AddRange(list.Select(x => (object)x.name).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.id == now); c.DropDownWidth = Math.Max(1, (int)(wide * 0.8f)); c.MaxDropDownItems = 14; c.SelectionChangeCommitted += (s, e) => { if (c.SelectedIndex >= 0) set(list[c.SelectedIndex].id); }; Pair(label, c); }
             void Tick(string label, bool on, Action<bool> set) { var c = new CheckBox { Text = label, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(0, 2, 0, 2) }; c.CheckedChanged += (s, e) => set(c.Checked); side.Controls.Add(c); }
             void LineInfo(Line l)
             {
                 Text($"Лінія {l.No}: {l.Name}", true); side.Controls.Add(Btn(l.Def != null ? "Назва й колір" : "Перейменувати", () => RenameLine(l))); Row("Потужність", Net.Kw(l.P)); Row("Струм", Net.Am(l.I)); Row("Автомат", l.Curve); Row("Кабель", l.Cable); Row("Довжина", Ink.One(l.Length) + " м"); Row("Втрата напруги", Ink.One(l.Fall) + "%");
+                if (board && !Board.Scheme && !Board.Whole && l.Home == net.Cur) Pick("Вихід зі щита", new[] { ("1", "Зверху"), ("0", "Знизу") }, net.Board.Spec.OnTop("c:" + l.Key) ? "1" : "0", v => Side0(q => q.Length > 2 && q.Substring(2) == l.Key, v == "1"));
                 if (l.Feeder) { int to = l.Feeds.Id; side.Controls.Add(Btn("Відкрити цей щит", () => { ShowPanel(to); WantBoard?.Invoke(); }, true)); return; }
                 if (net.Nodes.Count > 1) Pick("Щит", net.Nodes.Select(n => (n.Id.ToString(), n.Name)).ToArray(), l.Home.Id.ToString(), v => Settings(() => set.Where[l.Key] = int.Parse(v)));
                 if (l.Mix)
@@ -722,14 +778,23 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
                 }
                 if (w != null)
                 {
-                    int id = w.Id; bool inner = BoardNet.ModOf(w.A) != 0 && BoardNet.ModOf(w.B) != 0 || w.A.StartsWith("b:") && BoardNet.ModOf(w.B) != 0 || w.B.StartsWith("b:") && BoardNet.ModOf(w.A) != 0; Text(w.Pole == "L" ? "Фазний провід" : w.Pole == "N" ? "Нульовий провід" : "Провід заземлення", true); Text("Від: " + Board.Title(w.A)); Text("До: " + Board.Title(w.B));
+                    int id = w.Id; bool inner = BoardNet.ModOf(w.A) != 0 && BoardNet.ModOf(w.B) != 0 || w.A.StartsWith("b:") && BoardNet.ModOf(w.B) != 0 || w.B.StartsWith("b:") && BoardNet.ModOf(w.A) != 0; Text(w.Pole == "L" ? "Фазний провід" : w.Pole == "N" ? "Нульовий провід" : "Провід заземлення", true); foreach (bool a in new[] { true, false })
+                    {
+                        bool first = a; string at = a ? w.A : w.B, site = BoardSpec.Site(at); var all = Board.Ends(w.Pole); var sites = all.Select(BoardSpec.Site).Distinct().ToList(); string Name(string z) { var n = all.First(q => BoardSpec.Site(q) == z); if (BoardNet.ModOf(n) != 0) return net.Board.NameOf(b.Mods.First(q => q.Id == BoardNet.ModOf(n))); var c = net.Board.Code(n); c = c.Substring(0, c.LastIndexOf(':')); return z.StartsWith("b:") ? "Шина " + c : c; }
+                        Pick(a ? "Звідки" : "Куди", sites.Select(z => (z, Name(z))).ToArray(), site, v => { var own = all.Where(q => BoardSpec.Site(q) == v).ToList(); Rewire(id, first, own.FirstOrDefault(q => b.Load(q) == 0) ?? own.FirstOrDefault(q => b.Load(q) < b.Limit(q)) ?? own[0]); });
+                        var terms = all.Where(q => BoardSpec.Site(q) == site).ToList(); string Busy(string q) { if (q == at) return ""; var w2 = b.Wires.FirstOrDefault(x => !x.Comb && x.Has(q)); return w2 != null ? " – зайнято: " + net.Board.Code(w2.Other(q)) : b.Load(q) > 0 ? " – гребінка" : " – вільно"; }
+                        if (terms.Count > 1) Pick("Клема", terms.Select(q => (q, net.Board.Code(q).Substring(net.Board.Code(q).LastIndexOf(':') + 1) + Busy(q))).ToArray(), at, v => Rewire(id, first, v)); else Row("Клема", net.Board.Code(at).Substring(net.Board.Code(at).LastIndexOf(':') + 1));
+                    }
                     if (inner) { Pick("Переріз", new[] { 1.5, 2.5, 4, 6, 10, 16 }.Select(z => (z.ToString(System.Globalization.CultureInfo.InvariantCulture), Net.Mm(z))).ToArray(), w.S.ToString(System.Globalization.CultureInfo.InvariantCulture), v => EditBoard(q => q.Wires.First(z => z.Id == id).S = Ink.Number(v).Value)); Pick("Жила", new[] { ("1", "Багатожильна"), ("0", "Моножила") }, w.Flex ? "1" : "0", v => EditBoard(q => q.Wires.First(z => z.Id == id).Flex = v == "1")); if (w.Flex) Text("На кінцях потрібні наконечники НШВІ. Їх додано в специфікацію."); } else Row("Переріз", Net.Mm(w.S));
-                    Text(w.Via == null ? "Потягни провід за будь-який відрізок, щоб прокласти по-своєму." : "Прокладено вручну, програма цей шлях не змінює."); if (w.Via != null) side.Controls.Add(Btn("Автоматичний шлях", () => EditBoard(q => q.Wires.First(z => z.Id == id).Via = null))); side.Controls.Add(Btn("Від'єднати", DropBoard)); return;
+                    Text(w.Via == null ? "Потягни за відрізок, щоб прокласти по-своєму, або за клему, щоб перепідключити." : "Прокладено вручну, програма цей шлях не змінює."); if (w.Via != null) side.Controls.Add(Btn("Автоматичний шлях", () => EditBoard(q => q.Wires.First(z => z.Id == id).Via = null))); side.Controls.Add(Btn("Від'єднати", DropBoard)); return;
                 }
                 if (Board.SelLine != null && net.Lines.FirstOrDefault(z => z.Key == Board.SelLine) is Line sl) { LineInfo(sl); return; }
                 if (net.Nodes.Count > 1) Node(); Text("Корпус щита", true); int busy = b.Mods.Sum(z => z.K.W); void Fits(Action<BoardSpec> a) { var t = Net.Parse(Net.Text(new NetSettings { Board = b })).Board; a(t); if (t.Mods.Any(z => z.Rail >= t.Rails || z.Pos + z.K.W > t.Per)) { Say?.Invoke("Спершу звільни місце: модулі не вмістяться"); Side(); return; } if (Spec0.Manual) EditBoard(a); else Settings(() => a(Spec0)); }
                 Pick("Монтаж", new[] { ("in", "Вбудований"), ("out", "Накладний") }, b.Mount, v => Fits(q => q.Mount = v)); Pick("DIN-рейок", Enumerable.Range(1, 6).Select(z => (z.ToString(), z.ToString())).ToArray(), b.Rails.ToString(), v => Fits(q => q.Rails = int.Parse(v))); Pick("На рейці", new[] { 8, 12, 18, 24 }.Select(z => (z.ToString(), z + " модулів")).ToArray(), b.Per.ToString(), v => { if (!Spec0.Manual) Settings(() => { Spec0.Per = int.Parse(v); Spec0.Rails = 0; }); else Fits(q => q.Per = int.Parse(v)); });
-                Num("Глибина, мм", b.Depth, 50, 400, v => Fits(q => q.Depth = (int)v), "0"); if (b.Mount == "in") Num("Стіна, мм", b.WallT, 50, 800, v => Fits(q => q.WallT = (int)v), "0"); Pick("Матеріал", new[] { ("plastic", "Пластик"), ("metal", "Метал") }, b.Mat, v => Fits(q => q.Mat = v)); Pick("Захист", new[] { ("30", "IP30"), ("40", "IP40"), ("54", "IP54"), ("65", "IP65") }, b.Ip.ToString(), v => Fits(q => q.Ip = int.Parse(v)));
+                Num("Глибина, мм", b.Depth, 50, 400, v => Fits(q => q.Depth = (int)v), "0"); if (b.Mount == "in") Num("Стіна, мм", b.WallT, 50, 800, v => Fits(q => q.WallT = (int)v), "0"); Pick("Матеріал", new[] { ("plastic", "Пластик"), ("metal", "Метал") }, b.Mat, v => Fits(q => { q.Mat = v; q.Earths = null; if (q.Manual) foreach (var e in new[] { "body", "door" }) { bool on = q.EarthKeys.Contains(e); q.Earth(e, on, BoardNet.Section(net.Cur.Main)); q.Earths = null; } })); Pick("Захист", new[] { ("30", "IP30"), ("40", "IP40"), ("54", "IP54"), ("65", "IP65") }, b.Ip.ToString(), v => Fits(q => q.Ip = int.Parse(v)));
+                var cab = Board.Cables0(); if (cab.Count > 0) { var ups = new[] { ("1", "Зверху"), ("0", "Знизу") }; Pick("Ввід", ups, b.OnTop("in") ? "1" : "0", v => Side0(q => q == "in", v == "1")); var rest = cab.Where(q => q.key != "in" && !q.key.StartsWith("e:")).ToList(); if (rest.Count > 0) { Pick("Кабелі ліній", ups, rest.All(q => q.top) ? "1" : rest.All(q => !q.top) ? "0" : "", v => Side0(q => q != "in" && !q.StartsWith("e:"), v == "1")); Text("Окремий кабель потягни за його номер: угору, вниз або вбік."); } }
+                var places = new[] { ("0", "Угорі") }.Concat(Enumerable.Range(1, Math.Max(0, b.Rails - 1)).Select(z => (z.ToString(), "Під рейкою " + z))).Concat(new[] { ("-1", "Унизу") }).ToArray(); string At0(int z) => z >= b.Rails ? "-1" : z.ToString(); Pick("Шини N", places, At0(b.NAt), v => Settings(() => Spec0.PutBus(-1, int.Parse(v), !Spec0.PeFirst))); Pick("Шина PE", places, At0(b.PeAt), v => Settings(() => Spec0.PutBus(-2, int.Parse(v), Spec0.PeFirst)));
+                Text("Заземлення за межі щита:"); foreach (var e in BoardSpec.Earthing) { string id = e.id; bool on = b.EarthKeys.Contains(id), wired = b.Wires.Any(z => z.Has($"e:{id}:PE")); Tick(e.name, on, v => Settings(() => Spec0.Earth(id, v, BoardNet.Section(net.Cur.Main)))); if (on && !wired) side.Controls.Add(Btn("Під'єднати до шини PE", () => Settings(() => Spec0.Earth(id, true, BoardNet.Section(net.Cur.Main))))); }
                 Row("Зайнято", $"{busy} з {b.Rails * b.Per} модулів"); Row("Розмір", $"{b.Width * 1000:0} × {b.High * 1000:0} мм");
                 if (Spec0.Manual) { Text("Щит змінено вручну."); if (b.Wires.Any(z => z.Via != null)) side.Controls.Add(Btn("Усі проводи – автоматично", () => EditBoard(q => { foreach (var z in q.Wires) z.Via = null; }))); side.Controls.Add(Btn("Зібрати автоматично", () => { if (MessageBox.Show(FindForm(), "Зібрати щит наново? Твої модулі й проводи заміняться. Повернути їх можна кнопкою «Скасувати».", "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK) Settings(() => Spec0.Manual = false); })); } else Text("Щит зібрано автоматично. Клацни клему, потім іншу – з'явиться провід. Проводи й модулі можна перетягувати.");
                 var bad = net.Board.Problems; Text(bad.Count == 0 ? "Перевірка" : $"Зауваження: {bad.Count}", true); if (bad.Count == 0 && net.Lines.Count > 0) side.Controls.Add(new Label { Text = "З'єднання в порядку.", AutoSize = true, MinimumSize = new Size(wide, 0), Padding = new Padding(8), ForeColor = Ink.GoodText, BackColor = Ink.Good });
@@ -811,6 +876,7 @@ void EditBoard(Action<BoardSpec> a) { Settings(() => { if (!net.Cur.Source.Manua
                         net.Cur = n; var b0 = n.Board.Spec; string many = net.Nodes.Count > 1 ? n.Name + ". " : ""; foreach (bool scheme in new[] { false, true }) pages.Add(Sheet(many + (scheme ? "Однолінійна схема щита" : "Щит, з'єднання"), $"{(b0.Mount == "in" ? "Вбудований" : "Накладний")}, {b0.Width * 1000:0} × {b0.High * 1000:0} × {b0.Depth} мм, {b0.Rails} × {b0.Per} модулів, зайнято {n.Modules}. {Draft}", (g, box) => { using (var v = new BoardView { Room = room, Net = net, Scheme = scheme, Boost = 2f, Size = new Size((int)box.Width + 120, (int)box.Height + 40) }) v.Draw(g); }));
                     }
                     net.Cur = was;
+                    foreach (var n in net.Nodes.OrderBy(Order)) { var rows = Table.Joints(n); string many = net.Nodes.Count > 1 ? n.Name + ". " : ""; for (int at = 0; at < rows.Count; at += 28) { int skip = at; pages.Add(Sheet(many + "Таблиця з'єднань", "Номер після двокрапки – клема модуля або отвір шини. " + Draft, (g, box) => Table.Draw(g, box, f, b, Table.JointCols, rows, skip, null, null))); } }
                     var bill = Table.Bill(net); for (int at = 0; at < bill.Count; at += 28) { int skip = at; pages.Add(Sheet("Специфікація", "Довжини кабелю із запасом 10%. " + Draft, (g, box) => Table.Draw(g, box, f, b, Table.BillCols, bill, skip, null, null))); }
                 }
             }

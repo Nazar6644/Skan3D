@@ -67,6 +67,7 @@ namespace Skan3D
         {
             bool any = false; string One(string k) { if (string.IsNullOrEmpty(k)) return k; var v = f(k); any |= v != k; return v; }
             string Node(string n) { if (!n.StartsWith("c:") && !n.StartsWith("d:")) return n; int i = n.LastIndexOf(':'); return n.Substring(0, 2) + One(n.Substring(2, i - 2)) + n.Substring(i); }
+            if (b.Exits != null) foreach (var k in b.Exits.Keys.Where(k => k.Length > 2 && k[1] == ':').ToList()) { var v = k.Substring(0, 2) + One(k.Substring(2)); if (v != k) { b.Exits[v] = b.Exits[k]; b.Exits.Remove(k); } }
             foreach (var m in b.Mods) m.Line = One(m.Line); foreach (var w in b.Wires) { w.A = Node(w.A); w.B = Node(w.B); } return any;
         }
         public bool Rekey(Func<string, string> f)

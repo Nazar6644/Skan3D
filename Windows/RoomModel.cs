@@ -374,7 +374,7 @@ namespace Skan3D
             }
         }
 
-        string State() => Json().Serialize(new Dictionary<string, object> {
+        public string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet, ["floor"] = Floor,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
             ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel }).ToArray() });
@@ -429,9 +429,13 @@ namespace Skan3D
         /// Скан лишається недоторканим: усі правки лежать окремим файлом.
         public void Edit(Action change)
         {
-            undo.Push(State()); redo.Clear();
-            change(); Number(); Solve(); Save();
+            var was = State(); undo.Push(was); redo.Clear();
+            change(); Number(); Solve(); Save(); Edited?.Invoke(this, was, State());
         }
+        /// Кожна правка будь-якої кімнати: кімната, стан до і після.
+        public static event Action<Room, string, string> Edited;
+        /// Повертає кімнату до збереженого стану. Проєкт, якому вона належить, не міняється.
+        public void Reset(string state) { var o = Object; Restore(state); Object = o; Solve(); Save(); }
         public void Save()
         {
             string p = Path.Combine(Folder, "pravky.json"), t = p + ".part";

@@ -95,6 +95,7 @@ namespace Skan3D
                 Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
             };
 
+            if (!demo) rooms.Past = Path.Combine(data, "istoriia");
             Text = "VOLTUM";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f * Ink.Scale);
@@ -203,8 +204,9 @@ namespace Skan3D
             var body = new Panel { Dock = DockStyle.Fill };
             body.Controls.Add(rooms);
             body.Controls.Add(filesPage);
-            steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "look") LookMenu(); else Show(id); };
+            steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "look") LookMenu(); else if (id == "hist") { var z = steps.Spot("hist"); var m = rooms.HistoryMenu(); MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z); } else Show(id); };
             rooms.Changed += () => { steps.CanUndo = rooms.CanUndo; steps.CanRedo = rooms.CanRedo; steps.Invalidate(); };
+            steps.Hint = id => id == "undo" ? rooms.UndoName : id == "redo" ? rooms.RedoName : id == "hist" ? "Історія: усі дії в проєкті" : id == "look" ? "Вигляд" : null;
             steps.Fix();
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
             foot.Controls.Add(bar);
