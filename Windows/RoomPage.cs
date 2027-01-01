@@ -17,12 +17,13 @@ namespace Skan3D
         public readonly PlanView Plan = new PlanView { Dock = DockStyle.Fill };
         public readonly WallView Wall = new WallView { Dock = DockStyle.Fill, Visible = false };
         public readonly NetView Chart = new NetView { Dock = DockStyle.Fill, Visible = false };
-        readonly ComboBox rooms = new Pick { Width = 300 };
-        readonly FlowLayoutPanel tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 4, 6, 4), BackColor = Ink.Paper };
+        readonly Gallery home = new Gallery { Dock = DockStyle.Fill, Visible = false };
+        readonly ComboBox rooms = new Pick { Width = 240 };
+        readonly FlowLayoutPanel top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 8, 6, 2), BackColor = Ink.Paper }, tools = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0) };
         readonly TableLayoutPanel side = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12, 10, 12, 8), AutoScroll = true };
         readonly Dictionary<string, WallPhoto> photos = new Dictionary<string, WallPhoto>(); readonly HashSet<string> busy = new HashSet<string>();
-        readonly List<(string folder, string title, string obj)> known = new List<(string, string, string)>();
-        readonly FlowLayoutPanel heads = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 0) }; readonly Panel panel = new Panel { Dock = DockStyle.Right, Width = 300, BackColor = Ink.Panel };
+        readonly List<(string folder, string title, string obj, Room r)> known = new List<(string, string, string, Room)>();
+        readonly FlowLayoutPanel heads = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 0) }; readonly Panel panel = new CardPanel { Dock = DockStyle.Right, Width = 316, Padding = new Padding(8, 8, 9, 12) };
         readonly List<Room> mates = new List<Room>(); NetSettings set = new NetSettings(); Net net;
         Room room; bool filling, checks; string tab = "plan"; bool walls => tab == "wall"; bool plan => tab == "plan"; public string Folder; public event Action<string> Say;
 
@@ -31,7 +32,7 @@ namespace Skan3D
         public RoomPage()
         {
             BackColor = Ink.Paper;
-            var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 6, 6, 2), BackColor = Ink.Panel };
+            rooms.Margin = new Padding(3, 4, 3, 3);
             top.Controls.Add(rooms);
             top.Controls.Add(Menu("Кімната ▾", m =>
             {
@@ -51,9 +52,10 @@ namespace Skan3D
                 Item(m, "Фото цієї стіни", on && walls && Wall.Photo != null, () => Export($"Стіна {Wall.Wall.Id + 1}.jpg", "JPEG|*.jpg", f => { using (var b = new Bitmap(Wall.Photo.Image)) b.Save(f, ImageFormat.Jpeg); }));
                 Item(m, "Розміри текстом", on, () => Export("Розміри.txt", "Текст|*.txt", f => File.WriteAllText(f, Report(), Encoding.UTF8)));
             }));
-            panel.Controls.Add(side); panel.Controls.Add(heads);
-            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(tools);
-            Controls.Add(mid); Controls.Add(panel); Controls.Add(top);
+            top.Controls.Add(tools); panel.Controls.Add(side); panel.Controls.Add(heads);
+            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(home); mid.Controls.Add(top);
+            Controls.Add(mid); Controls.Add(panel);
+            home.Open += f => { Choose(f); WantPlan?.Invoke(); }; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
             rooms.SelectedIndexChanged += (s, e) => { if (!filling && rooms.SelectedIndex >= 0) Open(known[rooms.SelectedIndex].folder); };
             Chart.Changed += () => { Plan.SelLine = Chart.Sel; Side(); }; Plan.WantMenu += MarkMenu;
             Plan.Changed += () => { Recalc(); Tools(); Side(); }; Wall.Changed += () => { Recalc(); if (Wall.Tool != null && Wall.Tool != "measure") { Wall.Tool = null; Tools(); } Side(); };
@@ -84,18 +86,20 @@ namespace Skan3D
         public void Reload()
         {
             if (Folder == null) return;
-            var all = !Directory.Exists(Folder) ? new List<(string, string, DateTime, string)>() : Directory.GetDirectories(Folder).Where(Library.IsRoom).Select(d =>
+            var all = !Directory.Exists(Folder) ? new List<(string, string, DateTime, string, Room)>() : Directory.GetDirectories(Folder).Where(Library.IsRoom).Select(d =>
             {
-                try { var r = Room.Load(d); return (d, (string.IsNullOrEmpty(r.Object) ? "" : r.Object + ": ") + r.Title, r.Created, r.Object); }
-                catch (Exception e) when (!(e is OutOfMemoryException)) { return (d, Path.GetFileName(d) + " (не читається)", Directory.GetCreationTime(d), ""); }
+                try { var r = Room.Load(d); return (d, (string.IsNullOrEmpty(r.Object) ? "" : r.Object + ": ") + r.Title, r.Created, r.Object, r); }
+                catch (Exception e) when (!(e is OutOfMemoryException)) { return (d, Path.GetFileName(d) + " (не читається)", Directory.GetCreationTime(d), "", (Room)null); }
             }).OrderByDescending(x => x.Item3).ToList();
-            known.Clear(); known.AddRange(all.Select(x => (x.Item1, x.Item2, x.Item4)));
+            known.Clear(); known.AddRange(all.Select(x => (x.Item1, x.Item2, x.Item4, x.Item5)));
+            home.Forget(); Cards();
             filling = true; rooms.Items.Clear(); rooms.Items.AddRange(known.Select(k => (object)k.title).ToArray());
             int at = room == null ? -1 : known.FindIndex(k => k.folder == room.Folder); rooms.SelectedIndex = at; filling = false;
             if (at >= 0) { Mates(); Recalc(); }
             if (at < 0) { if (known.Count > 0) rooms.SelectedIndex = 0; else { room = null; Bind(); } }
         }
 
+        void Cards() { home.Items = known.Select(k => (k.folder, k.title, room != null && k.folder == room.Folder ? room : k.r)).ToList(); home.Current = room?.Folder; home.Invalidate(); }
         public void Choose(string folder) { int i = known.FindIndex(k => k.folder == folder); if (i >= 0) rooms.SelectedIndex = i; }
 
         public void Open(string folder)
@@ -123,11 +127,12 @@ namespace Skan3D
 
         public void ShowTab(string name)
         {
-            tab = name; checks = checks && (plan || walls); Plan.Visible = plan; Wall.Visible = walls; Chart.Visible = !plan && !walls; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
+            tab = name; bool first = tab == "home"; checks = checks && (plan || walls); home.Visible = first; top.Visible = panel.Visible = !first; Plan.Visible = plan; Wall.Visible = walls; Chart.Visible = !plan && !walls && !first; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
+            if (first) { if (room != null) home.Forget(room.Folder); Cards(); }
             if (walls) LoadPhoto(); Plan.Tool = null; Tools(); Side();
         }
         /// Нова тема або розмір тексту: рядки інструментів і панель будуються заново.
-        public void Restyle() { panel.Width = (int)(LogicalToDeviceUnits(300) * Ink.Scale); Tools(); Side(); Plan.Invalidate(); Wall.Invalidate(); Chart.Invalidate(); }
+        public void Restyle() { panel.Width = (int)(LogicalToDeviceUnits(290) * Ink.Scale) + LogicalToDeviceUnits(26); home.Forget(); Tools(); Side(); Plan.Invalidate(); Wall.Invalidate(); Chart.Invalidate(); }
         public event Action WantWall;
         public void ShowWall(Wall w)
         {
@@ -177,18 +182,9 @@ namespace Skan3D
                     var list = room.Walls.Where(w => w.Real).ToList(); int i = list.IndexOf(Wall.Wall);
                     void Go(int d) { Plan.SelMark = null; ShowWall(list[(i + d + list.Count) % list.Count]); }
                     tools.Controls.Add(Btn("◀", () => Go(-1), false, list.Count > 1)); tools.Controls.Add(new Label { Text = $"Стіна {i + 1} з {list.Count}", AutoSize = true, Margin = new Padding(4, 10, 4, 0) }); tools.Controls.Add(Btn("▶", () => Go(1), false, list.Count > 1));
-                    void T(string name, string t) => tools.Controls.Add(Btn(t, () => { Wall.Tool = Wall.Tool == name ? null : name; Wall.From = Wall.To = null; Wall.Invalidate(); Tools(); Side(); }, Wall.Tool == name));
-                    T("Розетка", "Розетка"); T("Вимикач", "Вимикач");
-                    bool other = Wall.Tool != null && !new[] { "Розетка", "Вимикач", "measure" }.Contains(Wall.Tool); Button b = null;
-                    b = Btn(other ? Wall.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Wall.Tool = k; Tools(); Side(); }); MenuColors.Open(m, b, 0, b.Height); }, other); tools.Controls.Add(b);
-                    T("measure", "Виміряти");
                 }
                 else if (plan)
                 {
-                    void T(string name, string t) => tools.Controls.Add(Btn(t, () => { Plan.Tool = Plan.Tool == name ? null : name; Tools(); Side(); }, Plan.Tool == name));
-                    T(null, "Вибрати"); T("Розетка", "Розетка"); T("Вимикач", "Вимикач"); T("Світильник", "Світло");
-                    bool other = Plan.Tool != null && !new[] { "Розетка", "Вимикач", "Світильник" }.Contains(Plan.Tool); Button b = null;
-                    b = Btn(other ? Plan.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Plan.Tool = k; Tools(); Side(); }); MenuColors.Open(m, b, 0, b.Height); }, other); tools.Controls.Add(b);
                     tools.Controls.Add(Menu("Шари ▾", m =>
                     {
                         void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on);
@@ -198,9 +194,39 @@ namespace Skan3D
                     tools.Controls.Add(Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square));
                 }
                 if (plan || walls) tools.Controls.Add(Btn("Вмістити", () => { Plan.Fit(); Wall.Fit(); }));
-                tools.Controls.Add(Btn("Скасувати", () => { room.Undo(); Fresh(); }, false, room.CanUndo)); tools.Controls.Add(Btn("Повернути", () => { room.Redo(); Fresh(); }, false, room.CanRedo));
             }
-            tools.ResumeLayout();
+            tools.ResumeLayout(); Plan.Invalidate(); Wall.Invalidate(); Changed?.Invoke();
+        }
+        public event Action Changed; public bool CanUndo => room != null && room.CanUndo; public bool CanRedo => room != null && room.CanRedo;
+        public void Undo() { if (CanUndo) { room.Undo(); Fresh(); } }
+        public void Redo() { if (CanRedo) { room.Redo(); Fresh(); } }
+
+        /// Панель унизу: що поставити.
+        List<Tip> Instruments(Sheet on, string now, Action<string> set)
+        {
+            void Take(string k) { set(now == k ? null : k); if (k != null && now != k) { Plan.SelMark = null; Plan.Sel = null; if (!walls) Plan.SelLine = null; else Wall.Sel = null; } Tools(); Side(); }
+            Tip T(string icon, string text, string k, bool gap = false) => new Tip { Icon = icon, Text = text, On = now == k, Gap = gap, Do = () => Take(k) };
+            var o = new List<Tip> { T("arrow", "Вибрати", null), T("sock", "Розетка", "Розетка", true), T("sw", "Вимикач", "Вимикач") }; if (plan) o.Add(T("light", "Світло", "Світильник"));
+            bool other = now != null && now != "measure" && !o.Any(t => t.On); string name = other ? now : "Інше";
+            o.Add(new Tip { Icon = other ? Kind.Of(now).Icon : "more", Text = name, On = other, Do = () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => Take(k), now == k); var z = on.Spot(name); MenuColors.Open(m, on, z.X, z.Y - m.PreferredSize.Height, z); } });
+            if (walls) o.Add(T("ruler", "Виміряти", "measure", true)); return o;
+        }
+        /// Дії біля вибраного предмета.
+        List<Tip> Actions()
+        {
+            var o = new List<Tip>(); Tip T(string icon, string text, Action a) => new Tip { Icon = icon, Text = text, Do = a }; var m = walls ? Wall.Sel : Plan.SelMark;
+            if (m != null)
+            {
+                if (walls) o.Add(T("plan", "На плані", () => { Plan.SelMark = m; Plan.Sel = null; WantPlan?.Invoke(); })); else if (m.Wall >= 0) o.Add(T("wall", "На стіні", () => ShowWall(room.Walls[m.Wall])));
+                o.Add(T("copy", "Ще одна", () => Twin(m))); o.Add(T("del", "Видалити", () => Change(() => room.Marks.Remove(m))));
+            }
+            else if (plan && Plan.Sel != null) o.Add(T("wall", "Відкрити стіну", () => ShowWall(Plan.Sel)));
+            return o;
+        }
+        void Twin(Mark m)
+        {
+            var c = m.Copy(); c.Id = 0; if (c.Wall < 0) c.X = c.X < 0.8 ? c.X + 0.15 : c.X - 0.15; else { var w = room.Walls[c.Wall]; c.X = c.X + 0.3 < w.Scan ? c.X + 0.3 : Math.Max(0, c.X - 0.3); }
+            if (walls) Wall.Sel = c; else Plan.SelMark = c; Change(() => room.Marks.Add(c));
         }
         void Change(Action a)
         {
@@ -217,7 +243,7 @@ namespace Skan3D
         void MarkMenu(Mark m, Point at)
         {
             var menu = MenuColors.Make(Font); if (m.Wall >= 0) Item(menu, "Показати на стіні", true, () => ShowWall(room.Walls[m.Wall]));
-            Item(menu, "Поставити таку саму поруч", true, () => { var c = m.Copy(); if (c.Wall < 0) c.X = c.X < 0.8 ? c.X + 0.15 : c.X - 0.15; else { var w = room.Walls[c.Wall]; c.X = c.X + 0.3 < w.Scan ? c.X + 0.3 : Math.Max(0, c.X - 0.3); } Plan.SelMark = c; Change(() => room.Marks.Add(c)); });
+            Item(menu, "Поставити таку саму поруч", true, () => Twin(m));
             Item(menu, "Видалити", true, () => Change(() => room.Marks.Remove(m))); menu.Show(Plan, at);
         }
         protected override bool ProcessCmdKey(ref Message msg, Keys k)
@@ -241,7 +267,7 @@ namespace Skan3D
         void Side()
         {
             side.SuspendLayout(); Clear(side); side.RowStyles.Clear();
-            Heads(); int wide = (int)(LogicalToDeviceUnits(268) * Ink.Scale);
+            Heads(); int wide = (int)(LogicalToDeviceUnits(262) * Ink.Scale);
             void Text(string t, bool head = false, Color? c = null) => side.Controls.Add(new Label { Text = t, AutoSize = true, MaximumSize = new Size(wide, 0), ForeColor = c ?? (head ? Ink.Text : Ink.Soft), Font = new Font(head ? "Segoe UI Semibold" : "Segoe UI", head ? Font.Size + 2 : Font.Size), Margin = new Padding(0, head ? 2 : 1, 0, head ? 4 : 5) });
             void Row(string a, string b) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 2) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.55f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.45f)); p.Controls.Add(new Label { Text = a, AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(0) }); p.Controls.Add(new Label { Text = b, AutoSize = true, ForeColor = Ink.Text, Font = new Font("Segoe UI Semibold", Font.Size), Margin = new Padding(0), Anchor = AnchorStyles.Right }); side.Controls.Add(p); }
             TextBox Input(string label, string value, string button, Action<string> ok)
@@ -259,7 +285,9 @@ namespace Skan3D
             else if (room != null && !plan && !walls)
             {
                 if (Chart.Sel != null) { LineInfo(Chart.Sel); foreach (var g in Chart.Sel.Dots.GroupBy(d => d.Title)) Row(g.Key, g.Count() + " шт."); side.Controls.Add(Btn("Показати на плані", () => { Plan.SelLine = Chart.Sel; Plan.SelMark = null; Plan.Sel = null; WantPlan?.Invoke(); })); }
-                else if (tab == "docs") { Text("Документи", true); Text("Проєкт у PDF містить план, траси, групи, щит і специфікацію."); side.Controls.Add(Btn("Зберегти проєкт у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); if (net.Lines.Count > 0) side.Controls.Add(Btn("Специфікація для Excel", () => Export("Специфікація.csv", "Таблиця|*.csv", f => File.WriteAllText(f, net.Csv(), new UTF8Encoding(true))))); side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII)))); }
+                else if (tab == "docs") { Text("Документи", true); Text("Проєкт у PDF містить план, траси, групи, щит і специфікацію."); side.Controls.Add(Btn("Зберегти проєкт у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); if (net.Lines.Count > 0) side.Controls.Add(Btn("Специфікація для Excel", () => Export("Специфікація.csv", "Таблиця|*.csv", f => File.WriteAllText(f, net.Csv(), new UTF8Encoding(true))))); side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII))));
+                    Text("Норми в розрахунку", true); Text($"Звірено з текстом {Norm.Checked}."); foreach (var q in Norm.All) { Text($"{q.What}: {q.Value}", false, Ink.Text); Text(q.Source, false, q.Seen ? (Color?)null : Ink.Alert); }
+                }
                 else
                 {
                     Text("Умови мережі", true); Num("Дозволено, кВт", set.Limit, 1, 100, v => Settings(() => set.Limit = v)); Num("Одночасно, %", set.Together, 20, 100, v => Settings(() => set.Together = v));
@@ -280,15 +308,29 @@ namespace Skan3D
                     var m = mark; var dot = net.Dots.FirstOrDefault(d => d.M == m); var k = Kind.Of(m.Kind); var line = net.Lines.FirstOrDefault(l => l.Dots.Any(d => d.M == m)); Text(dot?.Title ?? m.Kind, true);
                     if (m.Wall >= 0) Pick("Вид", (Kinds.Contains(m.Kind) ? Kinds : Kinds.Concat(new[] { m.Kind })).Select(x => (x, x)).ToArray(), m.Kind, v => Change(() => m.Kind = v));
                     if (k.Name == "Розетка") Pick("Прилад", Appliance.All.Select(a => (a.Id, a.Name)).ToArray(), Appliance.Of(m.Load).Id, v => Change(() => { m.Load = v; m.Watts = null; }));
-                    if (k.Power) { Num("Потужність, Вт", dot?.W ?? 0, 0, 20000, v => Change(() => m.Watts = v)); }
+                    if (dot?.Light == true)
+                    {
+                        bool strip = dot.L.Id == "strip"; Pick("Лампа", Lamp.All.Select(a => (a.Id, a.Name)).ToArray(), dot.L.Id, v => Change(() => { m.Lamp = v; m.Watts = null; })); Num(strip ? "Вт на метр" : "Вт на лампу", m.Watts ?? dot.L.W, 0, 2000, v => Change(() => m.Watts = v)); Num(strip ? "Метрів" : "Скільки ламп", m.Count, 1, 100, v => Change(() => m.Count = (int)Math.Round(v)), "0");
+                    }
+                    else if (k.Power) Num("Потужність, Вт", dot?.W ?? 0, 0, 20000, v => Change(() => m.Watts = v));
                     if (k.Power || m.Kind == "Вимикач") Pick("Група", new[] { ("0", "Авто") }.Concat(Enumerable.Range(1, 9).Select(i => (i.ToString(), "Своя " + i))).ToArray(), m.Group.ToString(), v => Change(() => m.Group = int.Parse(v)));
-                    if (m.Wall >= 0) { var w = room.Walls[m.Wall]; Num("Від кута, см", m.X * w.K * 100, 0, w.Length * 100, v => Change(() => m.X = v / 100 / w.K), "0"); Num("Від підлоги, см", m.Y * room.Hk * 100, 0, w.Height * room.Hk * 100, v => Change(() => m.Y = v / 100 / room.Hk), "0"); }
+                    if (m.Wall >= 0)
+                    {
+                        var w = room.Walls[m.Wall]; var rx = room.Ref(m, true); var ry = room.Ref(m, false);
+                        void Far(bool x, double d, double top) { Text($"Від: {(x ? rx : ry).name}"); Num("Відстань, см", d * 100, 0, top * 100, v => Change(() => room.Away(m, x, v / 100)), "0.#"); }
+                        Far(true, Math.Abs(m.X * w.K - rx.v), w.Length); Far(false, Math.Abs(m.Y * room.Hk - ry.v), w.Height * room.Hk);
+                        if (walls) Text("Жовту точку на кінці розміру перетягни туди, звідки міряти."); else if (m.Rx != "L" || m.Ry != "F") Text("Звідки міряти, видно на стіні.");
+                    }
+                    if (k.Name == "Розетка" || m.Kind == "Вимикач")
+                    {
+                        Pick("Монтаж", Mounts.All, m.Mount, v => Change(() => m.Mount = v)); if (m.Kind == "Вимикач") Pick("Тип", Mounts.Switches, m.Switch, v => Change(() => m.Switch = v));
+                        Pick("Місць у рамці", Enumerable.Range(1, 5).Select(i => (i.ToString(), i.ToString())).ToArray(), m.Places.ToString(), v => Change(() => m.Places = int.Parse(v))); Pick("Захист", new[] { ("20", "IP20"), ("44", "IP44"), ("54", "IP54"), ("65", "IP65") }, m.Ip.ToString(), v => Change(() => m.Ip = int.Parse(v)));
+                    }
                     Field("Примітка", m.Note, s => { Change(() => m.Note = s.Trim()); return true; });
                     if (k.Power || m.Kind == "Вимикач") Tick("Розумний дім" + (m.Kind == "Вимикач" ? " (потрібен нуль)" : ""), m.Smart, v => Change(() => m.Smart = v));
                     if (k.Power) Tick("Працює без світла", m.Backup, v => Change(() => m.Backup = v));
                     if (line != null) { Row("Лінія " + line.No, line.Name); Row("Струм лінії", Net.Am(line.I)); Row("Кабель", line.Cable); Row("Автомат", line.Curve); }
                     var low = net.Low.FirstOrDefault(l => l.D.M == m); if (low != null) { Row("Кабель", k.Cable); Row("Довжина", Ink.One(low.Length) + " м"); }
-                    var bb = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 4, 0, 0) }; if (!walls && m.Wall >= 0) bb.Controls.Add(Btn("На стіні", () => ShowWall(room.Walls[m.Wall]))); bb.Controls.Add(Btn("Видалити", () => Change(() => room.Marks.Remove(m)))); side.Controls.Add(bb);
                 }
                 else if (wall != null)
                 {
@@ -298,8 +340,7 @@ namespace Skan3D
                     foreach (var h in wall.Holes) Row(h.Kind == "doors" ? "Двері" : h.Kind == "windows" ? "Вікно" : "Проріз", $"{Ink.M(h.W * wall.K)} × {Ink.M(h.H * room.Hk)}");
                     Input("Довжина за рулеткою, м", wall.Tape.HasValue ? Ink.M(wall.Tape.Value) : "", "Виправити", s => SetTape(wall, s));
                     if (wall.Tape.HasValue) side.Controls.Add(Btn("Повернути розмір скану", () => Change(() => wall.Tape = null)));
-                    if (!walls) side.Controls.Add(Btn("Показати фото стіни", () => ShowWall(wall)));
-                    else if (Wall.Photo != null) { if (Wall.Photo.Clear < 0.98) Text($"Стіну відкрито видно на {Wall.Photo.Clear * 100:0}%. Блідіше – меблі перед нею{(Wall.Photo.Seen < 0.995 ? ", штриховка – не знято" : "")}."); }
+                    if (walls && Wall.Photo != null) { if (Wall.Photo.Clear < 0.98) Text($"Стіну відкрито видно на {Wall.Photo.Clear * 100:0}%. Блідіше – меблі перед нею{(Wall.Photo.Seen < 0.995 ? ", штриховка – не знято" : "")}."); }
                 }
                 else
                 {
@@ -336,10 +377,10 @@ namespace Skan3D
         public void ShowChecks() { checks = true; Fresh(); Side(); }
         void Problems(int wide)
         {
-            if (net.Problems.Count == 0) side.Controls.Add(new Label { Text = "Зауважень немає.", AutoSize = true, ForeColor = Ink.Soft });
+            if (net.Problems.Count == 0) side.Controls.Add(new Label { Text = "Усе гаразд: зауважень немає.", AutoSize = true, MinimumSize = new Size(wide, 0), Padding = new Padding(8), ForeColor = Ink.GoodText, BackColor = Ink.Good });
             foreach (var p in net.Problems)
             {
-                var q = p; var l = new Label { Text = p.text, AutoSize = true, MaximumSize = new Size(wide, 0), MinimumSize = new Size(wide, 0), Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6), BorderStyle = BorderStyle.FixedSingle, ForeColor = Ink.Alert, BackColor = Ink.Paper, Cursor = Cursors.Hand };
+                var q = p; var l = new Label { Text = p.text, AutoSize = true, MaximumSize = new Size(wide, 0), MinimumSize = new Size(wide, 0), Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6), ForeColor = Ink.Dark ? Color.FromArgb(255, 207, 189) : Color.FromArgb(124, 42, 18), BackColor = Ink.Bad, Cursor = Cursors.Hand };
                 l.Click += (s, e) => { Plan.SelLine = q.line; if (q.dot != null && q.dot.R == room) { Plan.SelMark = q.dot.M; Plan.Sel = q.dot.M.Wall < 0 ? null : room.Walls[q.dot.M.Wall]; } checks = false; WantPlan?.Invoke(); }; side.Controls.Add(l);
             }
         }

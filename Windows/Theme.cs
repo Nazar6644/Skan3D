@@ -14,6 +14,7 @@ namespace Skan3D
     static class Ink
     {
         public static Color Paper, Panel, Field, Floor, Text, Soft, Line, Edge, Petrol, OnPetrol, Rail, RailText, Tape, Alert, Wall, Thing;
+        public static Color Wood, Wood2, Tile, Tile2, Obj, Obj2, ObjWood, Glass, Plaster, Shadow, Bad, Good, GoodText;
         /// Групи: розрізняються й при дальтонізмі, а ще мають номери та різний пунктир.
         public static Color[] Groups; public static Color Light, Low;
         public static bool Dark; public static float Scale = 1;
@@ -24,9 +25,11 @@ namespace Skan3D
         /// Повертає відповідність «старий колір – новий» для вже створених елементів.
         public static Dictionary<int, Color> Use(bool dark)
         {
-            var was = All(); Dark = dark; Tape = C(0xf0b429); RailText = C(0xe6eeec);
-            Paper = C(dark ? 0x1b2325 : 0xf8f9f7); Panel = C(dark ? 0x242e30 : 0xedf0ed); Field = C(dark ? 0x2d393b : 0xfefefe); Floor = C(dark ? 0x212b2d : 0xfffffe); Text = C(dark ? 0xdde5e3 : 0x22302f); Soft = C(dark ? 0xa8b8b5 : 0x4c5d5b);
-            Line = C(dark ? 0x3a4749 : 0xd3dad6); Edge = C(dark ? 0x7f918e : 0x7a8986); Petrol = C(dark ? 0x7cc7c9 : 0x0b6470); OnPetrol = C(dark ? 0x132022 : 0xffffff); Rail = C(dark ? 0x141b1d : 0x2b484c); Alert = C(dark ? 0xf2a184 : 0xa63a1c); Wall = C(dark ? 0xc3cfcc : 0x33413f); Thing = C(dark ? 0x2f3b3d : 0xe8edea);
+            var was = All(); Dark = dark; Tape = C(0xf0b429); RailText = C(0xeaf3f1);
+            Paper = C(dark ? 0x151d1f : 0xdfe7e1); Panel = C(dark ? 0x1d282a : 0xeff4f0); Field = C(dark ? 0x253133 : 0xfefefe); Floor = C(dark ? 0x2b373a : 0xfffffe); Text = C(dark ? 0xe3ebe9 : 0x1d2b2a); Soft = C(dark ? 0xa6b7b4 : 0x4b5d5a);
+            Line = C(dark ? 0x3a4a4c : 0xcfd9d3); Edge = C(dark ? 0x778a87 : 0x7a8b87); Petrol = C(dark ? 0x7cc7c9 : 0x0b6470); OnPetrol = C(dark ? 0x102022 : 0xffffff); Rail = C(dark ? 0x0e2326 : 0x12474f); Alert = C(dark ? 0xf5a78a : 0xa63a1c); Wall = C(dark ? 0xaebcb8 : 0x3b4a48); Thing = C(dark ? 0x2f3b3d : 0xe8edea);
+            Wood = C(dark ? 0x4a3e2f : 0xe6cfa9); Wood2 = C(dark ? 0x3c3227 : 0xd8bd92); Tile = C(dark ? 0x2f4044 : 0xd5e3e6); Tile2 = C(dark ? 0x3d5156 : 0xbdd0d4); Obj = C(dark ? 0x5b6866 : 0xfbfaf6); Obj2 = C(dark ? 0x39504f : 0x8fa8a3); ObjWood = C(dark ? 0x77583a : 0xc69a63); Glass = C(dark ? 0x8fd0dc : 0x4d9fb0); Plaster = C(dark ? 0x39403b : 0xf4eedf); Shadow = Color.FromArgb(dark ? 110 : 60, 20, 25, 22);
+            Bad = C(dark ? 0x46291f : 0xfbe6dd); Good = C(dark ? 0x1e3a2c : 0xdff1e6); GoodText = C(dark ? 0xb4eacc : 0x145636);
             Groups = (dark ? new[] { 0x6db7e6, 0xf0995a, 0x4fc3a1, 0xe29cc0, 0xa9a1ec, 0xd3bd62 } : new[] { 0x0067a3, 0xb34700, 0x00755a, 0x97406f, 0x5a4fb0, 0x6d5a12 }).Select(C).ToArray(); Light = C(dark ? 0xe6b84d : 0x8f6200); Low = C(dark ? 0x8fc0c6 : 0x3f6f77);
             var map = new Dictionary<int, Color>(); var now = All(); for (int i = 0; i < was.Length; i++) if (was[i].A > 0) map[was[i].ToArgb()] = now[i]; return map;
         }
@@ -55,29 +58,41 @@ namespace Skan3D
             return v >= 1000 ? v / 1000 : v >= 30 ? v / 100 : v;
         }
 
-        /// Позначка на плані й на стіні: різна форма, не лише колір.
-        public static void Mark(Graphics g, string kind, float x, float y, float r, bool on, Color? color = null)
+        public static string IconOf(Mark m)
         {
-            var k = Kind.Of(kind); var c = color ?? (k.Low || kind == "Слабкострумова шафа" ? Low : Petrol);
-            using (var p = new Pen(on && !Dark ? Text : on ? Color.FromArgb(34, 48, 47) : c, Math.Max(1.5f, r / 4.5f))) using (var b = new SolidBrush(on ? Tape : Field))
+            var k = Kind.Of(m.Kind); if (k.Name == "Розетка") return Icons.ContainsKey("a-" + m.Load) ? "a-" + m.Load : "a-gen"; return k.Icon;
+        }
+        /// Прилад на плані: значок у кольоровому кружку; слабкий струм – у квадраті.
+        public static void Badge(Graphics g, Mark m, float x, float y, float r, bool on, Color color, float seen = 1)
+        {
+            int A(int a) => (int)(a * seen); bool sq = Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа"; var box = new RectangleF(x - r, y - r, 2 * r, 2 * r);
+            GraphicsPath Shape(float k) { var b = RectangleF.Inflate(box, k, k); if (sq) return Round(b, r * 0.45f); var p = new GraphicsPath(); p.AddEllipse(b); return p; }
+            if (on) using (var p = Shape(r * 0.32f)) using (var pen = new Pen(Tape, r * 0.3f)) g.DrawPath(pen, p);
+            using (var p = Shape(0)) using (var m1 = new Matrix()) using (var b = new SolidBrush(Color.FromArgb(A(255), color))) using (var sh = new SolidBrush(Color.FromArgb(A(Shadow.A), Shadow))) using (var pen = new Pen(Color.FromArgb(A(255), Field), r * 0.15f))
             {
-                if (k.Name == "Розетка") { g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r); g.DrawEllipse(p, x - r, y - r, 2 * r, 2 * r); g.DrawLine(p, x - r, y, x + r, y); }
-                else if (kind == "Вимикач") { var q = r * 0.6f; g.FillEllipse(b, x - q, y - q, 2 * q, 2 * q); g.DrawEllipse(p, x - q, y - q, 2 * q, 2 * q); using (var w = new Pen(on && Dark ? Tape : p.Color, p.Width)) g.DrawLine(w, x + q * 0.7f, y - q * 0.7f, x + r * 1.3f, y - r * 1.3f); }
-                else if (kind == "Світильник" || kind == "Вивід світла") { float q = r * 0.7f; g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r); g.DrawEllipse(p, x - r, y - r, 2 * r, 2 * r); g.DrawLine(p, x - q, y - q, x + q, y + q); g.DrawLine(p, x - q, y + q, x + q, y - q); }
-                else if (kind == "Щит" || kind == "Лічильник" || kind == "Слабкострумова шафа") { g.FillRectangle(b, x - r * 1.2f, y - r * 0.8f, r * 2.4f, r * 1.6f); g.DrawRectangle(p, x - r * 1.2f, y - r * 0.8f, r * 2.4f, r * 1.6f); g.DrawLine(p, x - r * 1.2f, y + r * 0.8f, x + r * 1.2f, y - r * 0.8f); }
-                else if (k.Low)
-                {
-                    g.FillRectangle(b, x - r, y - r, 2 * r, 2 * r); g.DrawRectangle(p, x - r, y - r, 2 * r, 2 * r);
-                    using (var f = new Font("Segoe UI Semibold", r * 1.05f, GraphicsUnit.Pixel)) using (var t = new SolidBrush(p.Color)) using (var s = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) g.DrawString(k.Short, f, t, x, y + r * 0.06f, s);
-                }
-                else { var q = new[] { new PointF(x, y - r * 1.2f), new PointF(x + r * 1.2f, y), new PointF(x, y + r * 1.2f), new PointF(x - r * 1.2f, y) }; g.FillPolygon(b, q); g.DrawPolygon(p, q); }
+                using (var q = (GraphicsPath)p.Clone()) { m1.Translate(r * 0.1f, r * 0.16f); q.Transform(m1); g.FillPath(sh, q); }
+                g.FillPath(b, p); g.DrawPath(pen, p);
             }
+            Icon(g, IconOf(m), x - r * 0.7f, y - r * 0.7f, r * 1.4f, Color.FromArgb(A(255), Dark ? OnPetrol : Color.White));
+        }
+        public static GraphicsPath Round(RectangleF r, float k) { var p = new GraphicsPath(); k = Math.Min(k, Math.Min(r.Width, r.Height) / 2.01f) * 2; p.AddArc(r.X, r.Y, k, k, 180, 90); p.AddArc(r.Right - k, r.Y, k, k, 270, 90); p.AddArc(r.Right - k, r.Bottom - k, k, k, 0, 90); p.AddArc(r.X, r.Bottom - k, k, k, 90, 90); p.CloseFigure(); return p; }
+        /// Картка: біле поле зі скругленими кутами й тінню.
+        public static void Card(Graphics g, RectangleF r, float k, Color c, float u)
+        {
+            for (int i = 4; i > 0; i--) using (var p = Round(new RectangleF(r.X - i * u * 0.6f, r.Y + u, r.Width + i * u * 1.2f, r.Height + i * u * 0.9f), k + i * u * 0.6f)) using (var b = new SolidBrush(Color.FromArgb(Dark ? 26 : 11, 0, 0, 0))) g.FillPath(b, p);
+            using (var p = Round(r, k)) using (var b = new SolidBrush(c)) g.FillPath(b, p);
         }
 
-        /// Прості значки з макета: лише прямі лінії, поле 22 × 22.
+        /// Значки з макета, поле 22 × 22: прямі, криві Q і кола O (центр, радіус).
         public static readonly Dictionary<string, string> Icons = new Dictionary<string, string> {
-            ["plan"] = "M3 3h16v16H3zM3 11h7M10 3v5M10 14v5", ["wall"] = "M3 4h16v14H3zM3 9h16M3 14h16M9 4v5M14 9v5M9 14v4", ["load"] = "M12 2L5 13h6l-1 7 7-11h-6z", ["board"] = "M3 3h16v16H3zM7 6v10M11 6v10M15 6v10",
-            ["docs"] = "M5 2h8l4 4v14H5zM8 11h6M8 15h6", ["phone"] = "M6 2h10v18H6zM10 17h2", ["look"] = "M3 6h9M16 6h3M3 11h3M10 11h9M3 16h9M16 16h3M12 4v4h4V4zM6 9v4h4V9zM12 14v4h4v-4z" };
+            ["home"] = "M3 10l8 -7l8 7v9H3zM8 19v-6h6v6", ["plan"] = "M3 3h16v16H3zM3 11h7M10 3v5M10 14v5", ["wall"] = "M3 4h16v14H3zM3 9h16M3 14h16M9 4v5M14 9v5M9 14v4", ["load"] = "M12 2L5 13h6l-1 7l7 -11h-6z", ["board"] = "M3 3h16v16H3zM7 6v10M11 6v10M15 6v10",
+            ["docs"] = "M5 2h8l4 4v14H5zM8 11h6M8 15h6", ["phone"] = "M6 2h10v18H6zM10 17h2", ["look"] = "M3 6h9M16 6h3M3 11h3M10 11h9M3 16h9M16 16h3M12 4v4h4V4zM6 9v4h4V9zM12 14v4h4v-4z",
+            ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
+            ["a-gen"] = "O11 11 8M8 11h0.1M14 11h0.1", ["a-fridge"] = "M6 2h10v18H6zM6 9h10M8 5v2M8 11v3", ["a-kettle"] = "M6 8h9l1 10H5zM8 8Q10.5 3 13 8M15 10h3v5M6 10L3 8", ["a-micro"] = "M3 5h16v12H3zM5 7h9v8H5zM16.5 8h0.1M16.5 11h0.1", ["a-dish"] = "M4 3h14v16H4zM4 7h14M7 5h2O11 13 3", ["a-oven"] = "M4 3h14v16H4zM4 8h14M7 11h8v5H7zM7 5.5h1M11 5.5h1", ["a-hob"] = "M3 3h16v16H3zO7.5 7.5 2O14.5 7.5 2O7.5 14.5 2O14.5 14.5 2", ["a-hood"] = "M9 3h4v6l5 5v3H4v-3l5 -5z",
+            ["a-wash"] = "M4 3h14v16H4zM7 5.5h2O11 12 4", ["a-boiler"] = "M7 2h8v15H7zM9 17v3M13 17v3O11 12 2", ["a-ac"] = "M2 5h18v7H2zM5 9h12M6 15v3M11 15v4M16 15v3", ["a-floor"] = "M3 5h13Q19 5 19 8Q19 11 16 11H6Q3 11 3 14Q3 17 6 17h13", ["a-tvs"] = "M2 4h18v11H2zM8 19h6M11 15v4", ["a-pc"] = "M3 4h16v10H3zM8 18h6M11 14v4", ["a-gas"] = "M5 2h12v15H5zO11 8 3M8 17v3M14 17v3", ["a-router"] = "M3 12h16v6H3zM6 12V5M16 12V5M6 15h0.1M9 15h0.1",
+            ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
+            ["sock"] = "O11 11 8M8 11h0.1M14 11h0.1", ["sw"] = "M5 3h12v16H5zM11 3v16", ["light"] = "M9 15Q9 13 7.5 11.5Q6 10 7 7Q8 4 11 4Q14 4 15 7Q16 10 14.5 11.5Q13 13 13 15zM9 18h4", ["panel"] = "M4 2h14v18H4zM7 6h8M7 10h8M7 14h8", ["meter"] = "M4 3h14v16H4zM7 6h8v4H7zO11 14 2", ["eth"] = "M4 5h14v12H4zM8 17v-4h6v4M8 5v3M11 5v3M14 5v3", ["wifi"] = "M3 9Q11 2 19 9M6 12Q11 8 16 12M11 16h0.1", ["cam"] = "M3 6h11v8H3zM14 9l5 -2v6l-5 -2",
+            ["door"] = "M6 2h10v18H6zO11 6 1.5M9 11h4M9 14h4", ["move"] = "O11 11 2M6 6Q2 11 6 16M16 6Q20 11 16 16", ["leak"] = "M11 3Q17 11 17 14Q17 19 11 19Q5 19 5 14Q5 11 11 3z", ["temp"] = "M9 3h4v9Q15 13.5 15 15.5Q15 19 11 19Q7 19 7 15.5Q7 13.5 9 12z", ["pipe"] = "M7 2v7h8v11", ["alert"] = "M11 3L20 19H2zM11 9v4M11 16h0.1", ["misc"] = "O11 11 7M11 7v4M11 15h0.1" };
         public static void Icon(Graphics g, string name, float x, float y, float size, Color c)
         {
             using (var p = new Pen(c, size / 13f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var path = new GraphicsPath())
@@ -85,7 +100,9 @@ namespace Skan3D
                 float px = 0, py = 0, sx = 0, sy = 0; var t = Regex.Matches(Icons[name], @"[A-Za-z]|-?\d+(\.\d+)?").Cast<Match>().Select(m => m.Value).ToArray(); char cmd = 'M'; int i = 0; float N() => float.Parse(t[i++], CultureInfo.InvariantCulture);
                 while (i < t.Length)
                 {
-                    if (char.IsLetter(t[i][0])) cmd = t[i++][0]; float nx = px, ny = py; bool rel = char.IsLower(cmd);
+                    if (char.IsLetter(t[i][0])) cmd = t[i++][0]; if (cmd == 'O') { float ox = N(), oy = N(), or = N(); path.AddEllipse(ox - or, oy - or, 2 * or, 2 * or); continue; }
+                    if (cmd == 'Q') { float ax = N(), ay = N(), qx = N(), qy = N(); path.AddBezier(px, py, px + (ax - px) * 2 / 3, py + (ay - py) * 2 / 3, qx + (ax - qx) * 2 / 3, qy + (ay - qy) * 2 / 3, qx, qy); px = qx; py = qy; continue; }
+                    float nx = px, ny = py; bool rel = char.IsLower(cmd);
                     switch (char.ToUpper(cmd)) { case 'Z': path.CloseFigure(); px = sx; py = sy; continue; case 'H': nx = N() + (rel ? px : 0); break; case 'V': ny = N() + (rel ? py : 0); break; default: nx = N() + (rel ? px : 0); ny = N() + (rel ? py : 0); break; }
                     if (char.ToUpper(cmd) == 'M') { path.StartFigure(); sx = nx; sy = ny; cmd = rel ? 'l' : 'L'; } else path.AddLine(px, py, nx, ny);
                     px = nx; py = ny;
@@ -96,25 +113,54 @@ namespace Skan3D
         }
     }
 
-    class RailButton : Control
+    /// Верхня смуга: кроки роботи, скасування й вигляд.
+    class TopBar : Control
     {
-        public string Icon; bool on, hot; public bool On { get => on; set { on = value; Invalidate(); } }
-        public RailButton() { DoubleBuffered = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.PageTab; }
-        protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
-        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
-        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) OnClick(EventArgs.Empty); base.OnKeyDown(e); }
+        public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo;
+        public event Action<string> Go; readonly List<(RectangleF r, string id)> hits = new List<(RectangleF, string)>(); string hot; float need;
+        public TopBar() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Розділи"; }
+        float U => DeviceDpi / 96f * Ink.Scale;
+        public void Fix() { Height = (int)(50 * (IsHandleCreated ? U : Ink.Scale)); Invalidate(); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); var h = At(e.Location); if (h != hot) { hot = h; Cursor = h == null ? Cursors.Default : Cursors.Hand; Invalidate(); } }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = null; Invalidate(); }
+        string At(Point p) { var h = hits.FirstOrDefault(x => x.r.Contains(p)).id; return h == "undo" && !CanUndo || h == "redo" && !CanRedo ? null : h; }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); var h = At(e.Location); if (h != null && e.Button == MouseButtons.Left) Go?.Invoke(h); }
+        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || base.IsInputKey(k);
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); int d = e.KeyCode == Keys.Right ? 1 : e.KeyCode == Keys.Left ? -1 : 0, i = Array.FindIndex(Steps, s => s.id == On); if (d != 0) Go?.Invoke(Steps[(i + d + Steps.Length) % Steps.Length].id); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        public Rectangle Spot(string id) => Rectangle.Round(hits.FirstOrDefault(h => h.id == id).r);
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; float u = DeviceDpi / 96f; g.Clear(Ink.Rail);
-            var fore = on ? Color.FromArgb(34, 48, 47) : Ink.RailText;
-            if (on || hot) using (var b = new SolidBrush(on ? Ink.RailText : Color.FromArgb(34, 255, 255, 255))) using (var p = Round(new RectangleF(0, 0, Width - 1, Height - 1), 6 * u)) g.FillPath(b, p);
-            Ink.Icon(g, Icon, Width / 2f - 11 * u, 7 * u, 22 * u, fore);
-            using (var f = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 9f * Ink.Scale)) using (var b = new SolidBrush(fore)) using (var s = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) g.DrawString(Text, f, b, Width / 2f, 32 * u, s);
-            if (Focused && ShowFocusCues) using (var p = new Pen(Ink.Tape, 2 * u)) g.DrawRectangle(p, u, u, Width - 3 * u, Height - 3 * u);
+            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
+            using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
+            {
+                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 3 * 40 * u - 10 * u, left = x + g.MeasureString("Скан 3D", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
+                bool tight = need > right - left; var mid = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
+                g.DrawString("Скан 3D", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
+                foreach (var s in Steps)
+                {
+                    bool sel = s.id == On; float w = tight && !sel ? 42 * u : W(s.name, sel); var r = new RectangleF(x, y, w - 2 * u, h); hits.Add((r, s.id));
+                    if (sel || hot == s.id) using (var p = Ink.Round(r, h / 2)) g.FillPath(sel ? on : hv, p);
+                    Ink.Icon(g, s.id, x + 12 * u, Height / 2f - 9.5f * u, 19 * u, sel ? dark.Color : Ink.RailText);
+                    if (!tight || sel) g.DrawString(s.name, sel ? b : f, sel ? dark : t, new RectangleF(x + 35 * u, 0, w, Height), mid);
+                    if (sel && Focused && ShowFocusCues) using (var p = Ink.Round(RectangleF.Inflate(r, 2 * u, 2 * u), h / 2)) using (var pen = new Pen(Ink.Tape, 2 * u)) g.DrawPath(pen, p);
+                    x += w;
+                }
+                x = right; foreach (var id in new[] { "undo", "redo", "look" })
+                {
+                    var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || (id == "undo" ? CanUndo : CanRedo); if (hot == id && can) g.FillEllipse(hv, r);
+                    Ink.Icon(g, id, x + h / 2 - 9.5f * u, Height / 2f - 9.5f * u, 19 * u, Color.FromArgb(can ? 255 : 90, Ink.RailText)); x += 40 * u;
+                }
+            }
         }
-        public static GraphicsPath Round(RectangleF r, float k) { var p = new GraphicsPath(); k *= 2; p.AddArc(r.X, r.Y, k, k, 180, 90); p.AddArc(r.Right - k, r.Y, k, k, 270, 90); p.AddArc(r.Right - k, r.Bottom - k, k, k, 0, 90); p.AddArc(r.X, r.Bottom - k, k, k, 90, 90); p.CloseFigure(); return p; }
+    }
+
+    /// Праворуч: біла картка на кольоровому полі.
+    class CardPanel : Panel
+    {
+        public CardPanel() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Ink.Field; }
+        protected override void OnPaintBackground(PaintEventArgs e) { var g = e.Graphics; g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; float u = DeviceDpi / 96f; Ink.Card(g, new RectangleF(3 * u, 2 * u, Width - 7 * u, Height - 8 * u), 11 * u, BackColor, u); }
     }
 
     /// Вимкнена кнопка: Windows пише на ній майже чорним, у темній темі це не читається.
@@ -159,10 +205,10 @@ namespace Skan3D
         public override Color SeparatorDark => Ink.Line; public override Color SeparatorLight => Ink.Line; public override Color CheckBackground => Ink.Panel; public override Color CheckSelectedBackground => Ink.Panel; public override Color CheckPressedBackground => Ink.Panel; public override Color ButtonSelectedBorder => Ink.Line;
         static Control skip; static int when;
         /// Клацання на кнопці з відкритим меню лише закриває його: Windows закриває меню сама ще до клацання.
-        public static void Open(ContextMenuStrip m, Control b, int x, int y)
+        public static void Open(ContextMenuStrip m, Control b, int x, int y, Rectangle? zone = null)
         {
             bool again = skip == b && unchecked(Environment.TickCount - when) < 1500; skip = null; if (again) { m.Dispose(); return; }
-            m.Closed += (s, e) => { if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && !b.IsDisposed && b.ClientRectangle.Contains(b.PointToClient(Cursor.Position))) { skip = b; when = Environment.TickCount; } };
+            m.Closed += (s, e) => { if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && !b.IsDisposed && (zone ?? b.ClientRectangle).Contains(b.PointToClient(Cursor.Position))) { skip = b; when = Environment.TickCount; } };
             m.Show(b, x, y);
         }
         public static ContextMenuStrip Make(Font f) { var m = new ContextMenuStrip { Font = f, Renderer = new ToolStripProfessionalRenderer(new MenuColors()), BackColor = Ink.Field, ForeColor = Ink.Text }; return m; }

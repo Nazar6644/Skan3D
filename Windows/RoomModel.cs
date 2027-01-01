@@ -27,6 +27,8 @@ namespace Skan3D
     {
         public int Wall; public double X, Y; public string Kind = "", Note = "";
         public string Load = "gen"; public double? Watts; public int Group; public bool Smart, Backup;
+        /// Номер не міняється: на нього посилаються розміри інших точок.
+        public int Id; public string Rx = "L", Ry = "F", Mount = "con", Switch = "1", Lamp = "pan"; public int Places = 1, Ip = 20, Count = 1;
         public Mark Copy() => (Mark)MemberwiseClone();
     }
     class Thing
@@ -368,27 +370,53 @@ namespace Skan3D
         string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
-            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup }).ToArray() });
+            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count }).ToArray() });
+
+        static int I(Dictionary<string, object> j, string k, int def) => j.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : def;
+        static string T(Dictionary<string, object> j, string k, string def) => j.TryGetValue(k, out var v) && v is string s ? s : def;
+        /// Кожна позначка має свій номер; копія дістає новий.
+        void Number() { var used = new HashSet<int>(); int top = Marks.Select(m => m.Id).DefaultIfEmpty(0).Max(); foreach (var m in Marks) if (m.Id == 0 || !used.Add(m.Id)) { m.Id = ++top; used.Add(m.Id); } }
+
+        /// Звідки можна міряти: кути, підлога, стеля, краї дверей і вікон, інші точки. Метри вже з правками.
+        public List<(string id, double v, string name)> Refs(Mark m, bool x)
+        {
+            var w = Walls[m.Wall]; var o = x ? new List<(string, double, string)> { ("L", 0, "лівий кут"), ("R", w.Length, "правий кут") } : new List<(string, double, string)> { ("F", 0, "підлога"), ("C", w.Height * Hk, "стеля") };
+            for (int i = 0; i < w.Holes.Count; i++)
+            {
+                var h = w.Holes[i]; string n = h.Kind == "windows" ? "вікно" : h.Kind == "doors" ? "двері" : "проріз";
+                if (x) { o.Add(("a" + i, h.X * w.K, n + ", лівий край")); o.Add(("b" + i, (h.X + h.W) * w.K, n + ", правий край")); } else { if (h.Bottom > 0.05) o.Add(("a" + i, h.Bottom * Hk, n + ", низ")); o.Add(("b" + i, (h.Bottom + h.H) * Hk, n + ", верх")); }
+            }
+            foreach (var q in Marks.Where(q => q != m && q.Wall == m.Wall && q.Id != 0)) o.Add(("m" + q.Id, x ? q.X * w.K : q.Y * Hk, (Kind.Of(q.Kind).Name == "Розетка" ? Appliance.Of(q.Load).Name : q.Kind).ToLower()));
+            return o;
+        }
+        public (string id, double v, string name) Ref(Mark m, bool x) { var o = Refs(m, x); int i = o.FindIndex(r => r.id == (x ? m.Rx : m.Ry)); return o[Math.Max(0, i)]; }
+        /// Ставить точку на відстані від вибраного місця, з того самого боку.
+        public void Away(Mark m, bool x, double d)
+        {
+            var w = Walls[m.Wall]; double r = Ref(m, x).v, now = x ? m.X * w.K : m.Y * Hk, top = x ? w.Length : w.Height * Hk, v = now < r - 1e-6 || r >= top - 1e-6 ? r - d : r + d;
+            if (v < 0 || v > top) v = 2 * r - v; v = Math.Max(0, Math.Min(top, v)); if (x) m.X = Math.Round(v / w.K, 4); else m.Y = Math.Round(v / Hk, 4);
+        }
 
         void Restore(string text)
         {
             var j = Json().Deserialize<Dictionary<string, object>>(text);
             var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"],
                 Load = m.TryGetValue("load", out var l) && l != null ? (string)l : "gen", Watts = m.TryGetValue("watts", out var v) && v != null ? Convert.ToDouble(v) : (double?)null, Group = m.TryGetValue("group", out var g) ? Convert.ToInt32(g) : 0,
-                Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
+                Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk,
+                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)) }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
             Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null;
             foreach (var w in Walls) w.Tape = null;
             foreach (var t in tape) if (t[0] >= 0 && t[0] < Walls.Count) Walls[(int)t[0]].Tape = t[1];
-            Marks = marks;
+            Marks = marks; Number();
         }
 
         /// Скан лишається недоторканим: усі правки лежать окремим файлом.
         public void Edit(Action change)
         {
             undo.Push(State()); redo.Clear();
-            change(); Solve(); Save();
+            change(); Number(); Solve(); Save();
         }
         void Save()
         {

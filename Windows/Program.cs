@@ -77,9 +77,8 @@ namespace Skan3D
         readonly Client client;
         readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
         readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
-        static readonly (string id, string name)[] Pages = { ("plan", "План"), ("wall", "Стіни"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
-        FlowLayoutPanel rail;
-        readonly RailButton[] tabs = new RailButton[Pages.Length];
+        static readonly (string id, string name)[] Pages = { ("home", "Кімнати"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
+        readonly TopBar steps = new TopBar { Dock = DockStyle.Top, Steps = Pages };
         readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
         readonly TextBox address = new TextBox { Width = 170 };
         readonly FlowLayoutPanel manual = new FlowLayoutPanel { AutoSize = true, Visible = false };
@@ -205,27 +204,18 @@ namespace Skan3D
             var body = new Panel { Dock = DockStyle.Fill };
             body.Controls.Add(rooms);
             body.Controls.Add(filesPage);
-            rail = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 116, BackColor = Ink.Rail, FlowDirection = FlowDirection.TopDown, Padding = new Padding(6), WrapContents = false };
-            for (int i = 0; i < Pages.Length; i++)
-            {
-                int n = i;
-                tabs[i] = new RailButton { Text = Pages[i].name, Icon = Pages[i].id, Width = 104, Height = 54, Margin = new Padding(0, i == Pages.Length - 1 ? 16 : 0, 0, 3) };
-                tabs[i].Click += (s, e) => Show(n);
-                rail.Controls.Add(tabs[i]);
-            }
-            var look = new RailButton { Text = "Вигляд", Icon = "look", Width = 104, Height = 54 };
-            look.Click += (s, e) => LookMenu(look);
-            rail.Controls.Add(look);
-            RailSize();
+            steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "look") LookMenu(); else Show(id); };
+            rooms.Changed += () => { steps.CanUndo = rooms.CanUndo; steps.CanRedo = rooms.CanRedo; steps.Invalidate(); };
+            steps.Fix();
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
             foot.Controls.Add(bar);
             foot.Controls.Add(phone);
             Controls.Add(body);
-            Controls.Add(rail);
+            Controls.Add(steps);
             Controls.Add(foot);
             rooms.Say += t => bar.Text = t;
-            rooms.WantWall += () => Show(1);
-            rooms.WantPlan += () => Show(0);
+            rooms.WantWall += () => Show("wall");
+            rooms.WantPlan += () => Show("plan");
             rooms.Folder = client.Folder;
             bar.Text = "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все";
             ShowFolder();
@@ -236,8 +226,8 @@ namespace Skan3D
             rooms.Restyle();
             ForeColor = Ink.Text;
             foreach (var t in new[] { code, address }) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; t.BorderStyle = BorderStyle.FixedSingle; }
-            HandleCreated += (s, e) => Ink.Title(this);
-            Show(0);
+            HandleCreated += (s, e) => { Ink.Title(this); steps.Fix(); };
+            Show("home");
             if (demo)
             {
                 Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і вибери внизу «Ноутбук».", true);
@@ -264,7 +254,7 @@ namespace Skan3D
                 if (WindowState == FormWindowState.Minimized) Hide();
                 try { rooms.Reload(); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { bar.Text = x.Message; }
                 FillList();
-                if (client.Key == null) Show(Pages.Length - 1);
+                if (client.Key == null) Show("phone");
                 await Loop();
             };
         }
@@ -300,22 +290,17 @@ namespace Skan3D
         void ShowFolder() => folderLabel.Text = "Тека: " + client.Folder;
         void Say(string a, string b, bool needCode = false) { status.Text = a; hint.Text = b; pairing.Visible = needCode; phone.Text = a; }
 
-        void Show(int n)
+        void Show(string id)
         {
-            for (int i = 0; i < tabs.Length; i++) tabs[i].On = i == n;
-            bool phoneTab = Pages[n].id == "phone";
+            steps.On = id;
+            steps.Invalidate();
+            bool phoneTab = id == "phone";
             rooms.Visible = !phoneTab;
             filesPage.Visible = phoneTab;
-            if (!phoneTab) rooms.ShowTab(Pages[n].id);
-            bar.Text = n < 2 ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (n == 0 ? ". R розетка, B вимикач, C світло" : "") : n == 2 || n == 3 ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
+            if (!phoneTab) rooms.ShowTab(id);
+            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (id == "plan" ? ". R розетка, B вимикач, C світло" : "") : id == "load" || id == "board" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
         }
 
-        void RailSize()
-        {
-            float k = Ink.Scale * (IsHandleCreated ? DeviceDpi / 96f : 1);
-            rail.Width = (int)(104 * k) + rail.Padding.Horizontal;
-            foreach (Control c in rail.Controls) c.Size = new Size((int)(104 * k), (int)(54 * (1 + (k - 1) * 0.6f)));
-        }
         /// Тема й розмір тексту – до створення вікна: його частини беруть кольори вже під час створення.
         public static void Look()
         {
@@ -334,12 +319,12 @@ namespace Skan3D
             SuspendLayout();
             Font = new Font("Segoe UI", 10f * Ink.Scale);
             Ink.Repaint(this, map);
-            RailSize();
+            steps.Fix();
             rooms.Restyle();
             ResumeLayout(true);
             if (IsHandleCreated) Ink.Title(this);
         }
-        void LookMenu(Control at)
+        void LookMenu()
         {
             var m = MenuColors.Make(Font);
             void Theme(string id, string t) => MenuColors.Item(m, t, () => { Set("theme", id); Restyle(WantDark()); }, true, Get("theme") == id);
@@ -347,7 +332,8 @@ namespace Skan3D
             m.Items.Add(new ToolStripSeparator());
             void Size(string v, string t) => MenuColors.Item(m, t, () => { Set("size", v); Ink.Scale = (float)Ink.Number(v).Value; Restyle(Ink.Dark); }, true, Math.Abs(Ink.Scale - Ink.Number(v).Value) < 0.01);
             Size("1", "Текст звичайний"); Size("1.15", "Текст більший"); Size("1.3", "Текст великий");
-            MenuColors.Open(m, at, at.Width, 0);
+            var z = steps.Spot("look");
+            MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z);
         }
 
         /// Знімки вікна для перевірки: план, стіна, телефон.
@@ -369,38 +355,40 @@ namespace Skan3D
                 r.Edit(() => { w.Tape = 4.92; Demo.Wire(r, w.Id); });
                 Net.Save(dir, r, new NetSettings());
                 f.rooms.Reload();
-                f.Show(0);
+                f.Show("plan");
                 f.rooms.Plan.SelMark = r.Marks.First(m => m.Load == "kettle");
-                f.Show(0);
+                f.Show("plan");
                 Save("");
+                f.Show("home");
+                Save("11");
                 f.rooms.Plan.SelMark = null;
                 f.rooms.Plan.Sel = w;
-                f.Show(1);
+                f.Show("wall");
                 for (int i = 0; i < 100 && f.rooms.Wall.Photo == null; i++) Wait(200);
                 f.rooms.Wall.Sel = r.Marks.First(m => m.Wall == w.Id && m.Kind == "Розетка");
                 f.rooms.Wall.Spot = new PointF((float)(0.9 * w.K), 2.38f);
-                f.Show(1);
+                f.Show("wall");
                 Save("2");
-                f.Show(2);
+                f.Show("load");
                 Save("3");
-                f.Show(3);
+                f.Show("board");
                 Save("4");
                 f.rooms.Plan.Sel = null;
                 f.Restyle(true);
-                f.Show(0);
+                f.Show("plan");
                 Save("5");
-                f.Show(4);
+                f.Show("docs");
                 Save("6");
                 f.Say("Телефона не видно", "Кабель: телефон не під'єднано або на ньому не натиснуто «Довіряти».\r\nWi-Fi: ноутбук у мережі 192.168.0.x.");
                 f.manual.Visible = true;
-                f.Show(5);
+                f.Show("phone");
                 Save("7");
-                Ink.Scale = 1.3f; f.Restyle(false); f.Show(2); Save("8");
-                Ink.Scale = 1; f.Restyle(false); r.Marks.First(m => m.Load == "tvs").Load = "hob"; r.Marks.RemoveAll(m => m.Kind == "Щит"); f.Show(0); f.rooms.ShowChecks(); Save("9");
+                Ink.Scale = 1.3f; f.Restyle(false); f.Show("load"); Save("8");
+                Ink.Scale = 1; f.Restyle(false); r.Marks.First(m => m.Load == "tvs").Load = "hob"; r.Marks.RemoveAll(m => m.Kind == "Щит"); f.Show("plan"); f.rooms.ShowChecks(); Save("9");
                 File.WriteAllBytes(Path.ChangeExtension(path, null) + ".pdf", f.rooms.ProjectPdf());
                 // Друге клацання на кнопці має закрити меню, третє – відкрити знову.
-                var at = f.tabs[0];
-                ContextMenuStrip Click() { var m = MenuColors.Make(f.Font); MenuColors.Item(m, "Пункт", () => { }); MenuColors.Open(m, at, at.Width, 0); Wait(100); return m; }
+                var at = f.steps;
+                ContextMenuStrip Click() { var m = MenuColors.Make(f.Font); MenuColors.Item(m, "Пункт", () => { }); MenuColors.Open(m, at, 0, at.Height); Wait(100); return m; }
                 Cursor.Position = at.PointToScreen(new Point(20, 20));
                 var menu = Click();
                 if (!menu.Visible) throw new Exception("меню не відкрилося");
@@ -418,7 +406,7 @@ namespace Skan3D
                 f.Show();
                 f.rooms.Reload();
                 f.rooms.Plan.SelMark = f.rooms.Room.Marks.First(m => m.Kind == "Вимикач");
-                f.Show(0);
+                f.Show("plan");
                 var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 400) { Application.DoEvents(); Thread.Sleep(20); }
                 using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(Path.ChangeExtension(path, null) + "10.png"); }
             }
@@ -440,7 +428,7 @@ namespace Skan3D
         void OpenScan(string folder)
         {
             if (!Directory.Exists(folder)) return;
-            if (Library.IsRoom(folder)) { rooms.Reload(); rooms.Choose(folder); Show(0); return; }
+            if (Library.IsRoom(folder)) { rooms.Reload(); rooms.Choose(folder); Show("plan"); return; }
             Process.Start("explorer.exe", "\"" + folder + "\"");
         }
 

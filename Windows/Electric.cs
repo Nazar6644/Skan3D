@@ -10,14 +10,14 @@ namespace Skan3D
     /// Що можна поставити на стіну чи стелю.
     class Kind
     {
-        public string Name, Short, Cable; public double H; public bool Power, Low;
+        public string Name, Short, Cable, Icon = "misc"; public double H; public bool Power, Low;
         public static readonly Kind[] All = {
-            new Kind { Name = "Розетка", H = 0.3, Power = true }, new Kind { Name = "Вимикач", H = 0.9 }, new Kind { Name = "Світильник", H = 9, Power = true }, new Kind { Name = "Вивід світла", H = 2.1, Power = true },
-            new Kind { Name = "Щит", H = 1.6 }, new Kind { Name = "Лічильник", H = 1.6 },
-            new Kind { Name = "Інтернет", H = 0.3, Low = true, Cable = "Cat 6", Short = "І" }, new Kind { Name = "ТВ", H = 0.3, Low = true, Cable = "RG-6", Short = "ТВ" }, new Kind { Name = "Точка Wi-Fi", H = 2.4, Low = true, Cable = "Cat 6", Short = "Wi" },
-            new Kind { Name = "Камера", H = 2.3, Low = true, Cable = "Cat 6", Short = "К" }, new Kind { Name = "Домофон", H = 1.4, Low = true, Cable = "Cat 6", Short = "Д" }, new Kind { Name = "Датчик руху", H = 2.2, Low = true, Cable = "4×0,22", Short = "Р" },
-            new Kind { Name = "Датчик протікання", H = 0.1, Low = true, Cable = "4×0,22", Short = "В" }, new Kind { Name = "Термостат", H = 1.4, Low = true, Cable = "4×0,22", Short = "t°" }, new Kind { Name = "Слабкострумова шафа", H = 1.6 },
-            new Kind { Name = "Стояк", H = 1 }, new Kind { Name = "Труби", H = 1 }, new Kind { Name = "Батарея", H = 0.4 }, new Kind { Name = "Пошкодження", H = 1.3 }, new Kind { Name = "Інше", H = 1 } };
+            new Kind { Name = "Розетка", Icon = "sock", H = 0.3, Power = true }, new Kind { Name = "Вимикач", Icon = "sw", H = 0.9 }, new Kind { Name = "Світильник", Icon = "light", H = 9, Power = true }, new Kind { Name = "Вивід світла", Icon = "light", H = 2.1, Power = true },
+            new Kind { Name = "Щит", Icon = "panel", H = 1.6 }, new Kind { Name = "Лічильник", Icon = "meter", H = 1.6 },
+            new Kind { Name = "Інтернет", Icon = "eth", H = 0.3, Low = true, Cable = "Cat 6", Short = "І" }, new Kind { Name = "ТВ", Icon = "a-tvs", H = 0.3, Low = true, Cable = "RG-6", Short = "ТВ" }, new Kind { Name = "Точка Wi-Fi", Icon = "wifi", H = 2.4, Low = true, Cable = "Cat 6", Short = "Wi" },
+            new Kind { Name = "Камера", Icon = "cam", H = 2.3, Low = true, Cable = "Cat 6", Short = "К" }, new Kind { Name = "Домофон", Icon = "door", H = 1.4, Low = true, Cable = "Cat 6", Short = "Д" }, new Kind { Name = "Датчик руху", Icon = "move", H = 2.2, Low = true, Cable = "4×0,22", Short = "Р" },
+            new Kind { Name = "Датчик протікання", Icon = "leak", H = 0.1, Low = true, Cable = "4×0,22", Short = "В" }, new Kind { Name = "Термостат", Icon = "temp", H = 1.4, Low = true, Cable = "4×0,22", Short = "t°" }, new Kind { Name = "Слабкострумова шафа", Icon = "panel", H = 1.6 },
+            new Kind { Name = "Стояк", Icon = "pipe", H = 1 }, new Kind { Name = "Труби", Icon = "pipe", H = 1 }, new Kind { Name = "Батарея", Icon = "a-heater", H = 0.4 }, new Kind { Name = "Пошкодження", Icon = "alert", H = 1.3 }, new Kind { Name = "Інше", H = 1 } };
         public static Kind Of(string n) => All.FirstOrDefault(k => k.Name == n) ?? (n == "Інтернет чи ТВ" ? All.First(k => k.Name == "Інтернет") : n.StartsWith("Розетка") ? All[0] : All.Last());
     }
 
@@ -32,6 +32,24 @@ namespace Skan3D
         public static Appliance Of(string id) => All.FirstOrDefault(a => a.Id == id) ?? All[0];
     }
 
+    /// Чим світить: потужність однієї лампи або метра стрічки.
+    class Lamp
+    {
+        public string Id, Name; public double W;
+        static Lamp N(string id, string n, double w) => new Lamp { Id = id, Name = n, W = w };
+        public static readonly Lamp[] All = { N("pan", "LED-світильник", 24), N("led", "LED-лампа", 9), N("strip", "LED-стрічка 24 В", 10), N("track", "Трек", 30), N("hal", "Галогенна лампа", 42), N("inc", "Лампа розжарювання", 60), N("flu", "Люмінесцентна лампа", 18) };
+        public static Lamp Of(string id) => All.FirstOrDefault(l => l.Id == id) ?? All[0];
+    }
+
+    /// Як стоїть розетка чи вимикач.
+    static class Mounts
+    {
+        public static readonly (string id, string name)[] All = { ("con", "Прихована, бетон чи цегла"), ("gyp", "Прихована, гіпсокартон"), ("out", "Накладна"), ("chan", "На кабель-каналі"), ("furn", "У меблях"), ("floor", "У підлозі") };
+        public static readonly (string id, string name)[] Switches = { ("1", "1 клавіша"), ("2", "2 клавіші"), ("p", "Прохідний"), ("d", "Димер") };
+        public static string Of(string id) => All.FirstOrDefault(a => a.id == id).name ?? All[0].name;
+        public static string Switch(string id) => Switches.FirstOrDefault(a => a.id == id).name ?? Switches[0].name;
+    }
+
     /// Умови мережі для всього об'єкта.
     class NetSettings { public string Way = "ceil", Topo = "auto"; public int Phases = 1; public double Limit = 10, Together = 50, Hours = 6; }
 
@@ -42,8 +60,9 @@ namespace Skan3D
         public bool Light => M.Kind == "Світильник" || M.Kind == "Вивід світла";
         public bool Socket => K.Name == "Розетка";
         public Appliance A => Appliance.Of(M.Load);
-        public double W => M.Watts ?? (Light ? 40 : Socket ? A.W : 0);
-        public string Title => Socket ? A.Name : M.Kind;
+        public double W => Light ? (M.Watts ?? L.W) * M.Count : M.Watts ?? (Socket ? A.W : 0);
+        public Lamp L => Lamp.Of(M.Lamp);
+        public string Title => Socket ? A.Name : Light ? L.Name : M.Kind;
     }
 
     class Line
@@ -61,8 +80,7 @@ namespace Skan3D
     /// Спрощено: мідь, типовий опір, без поправок на нагрів і прокладання в пучку, без струмів короткого замикання.
     class Net
     {
-        /// Переріз, мм²; допустимий струм; автомат. Допустимі струми – ПУЕ, один трижильний мідний кабель у трубі.
-        static readonly (double s, double iz, int b)[] Copper = { (1.5, 15, 10), (2.5, 21, 16), (4, 27, 25), (6, 34, 32), (10, 50, 50) };
+        static readonly (double s, double iz, int b)[] Copper = Norm.Copper;
         const double Rho = 0.0225, U = 230, Spare = 1.1;
 
         public readonly List<Room> Rooms; public readonly NetSettings Set;
@@ -119,7 +137,7 @@ namespace Skan3D
 
         // MARK: траси
 
-        double Level(Room r) => Set.Way == "floor" ? 0.05 : Math.Max(1, r.Height - 0.2);
+        public double Level(Room r) => Set.Way == "floor" ? 0.05 : Math.Max(1, r.Height - Norm.FromCeiling);
         double Down(Dot d) => Math.Abs(Level(d.R) - Math.Min(d.H, d.R.Height));
 
         /// Відстань і ламана: навпростець під прямими кутами або вздовж стін.
@@ -245,9 +263,19 @@ namespace Skan3D
                 if (d.M.Wall < 0) continue;
                 var w = d.R.Walls[d.M.Wall]; double x = d.M.X, y = d.M.Y;
                 if (w.Holes.Any(h => x > h.X - 0.05 && x < h.X + h.W + 0.05 && y > h.Bottom - 0.03 && y < h.Bottom + h.H) && (d.K.Power || d.K.Low || d.M.Kind == "Вимикач" || d.M.Kind == "Щит")) P($"{d.Title} потрапляє на двері чи вікно.", d);
-                if (d.Socket) foreach (var t in d.R.Things.Where(t => t.Name == "Ванна")) { double far = d.R.Placed(t).Near(d.At); if (far < 0.6) P($"{d.Title}: розетка за {far * 100:0} см від ванни. Потрібно щонайменше 60 см.", d); }
+                if (d.Socket) foreach (var t in d.R.Things.Where(t => t.Name == "Ванна")) { double far = d.R.Placed(t).Near(d.At); if (far < Norm.BathGap) P($"{d.Title}: розетка за {far * 100:0} см від ванни. Потрібно щонайменше 60 см.", d); }
+                string N(string p) => $" ({Norm.Dbn}, п. {p})"; double y1 = d.H;
+                if (d.M.Kind == "Вимикач" && (y1 < Norm.SwitchLow - 0.005 || y1 > Norm.SwitchTop + 0.005)) P($"{d.Title} на висоті {Ink.M(y1)} м. Треба 0,8–1,7 м{N("4.68")}.", d);
+                if (d.Socket && d.A.Id == "gen" && !d.R.IsWet && !Kitchen(d.R) && y1 > Norm.SocketTop + 0.005) P($"{d.Title} на висоті {Ink.M(y1)} м. У житловій кімнаті не вище 1 м{N("4.66")}.", d);
+            }
+            // Кількість розеток перевіряємо, лише коли їх уже почали ставити.
+            foreach (var r in Rooms.Where(r => !r.IsWet && r.Area > 1))
+            {
+                int have = Dots.Where(d => d.R == r && d.Socket).Sum(d => d.M.Places), need = Kitchen(r) ? (int)Norm.KitchenSockets : (int)Math.Ceiling(r.Area / Norm.PerSocket);
+                if (have > 0 && have < need) P($"{r.Title}: розеток {have}, а треба щонайменше {need} ({Norm.Dbn}, п. 4.58).");
             }
         }
+        public static bool Kitchen(Room r) => (r.Name ?? "").ToLower().Contains("кухн");
 
         // MARK: документи
 
@@ -257,7 +285,14 @@ namespace Skan3D
             var o = new List<(string, string, string)>(); void N(string n, int c, string u = "шт.") { if (c > 0) o.Add((n, c.ToString(), u)); }
             foreach (var g in Lines.GroupBy(l => l.Section).OrderBy(g => g.Key)) N("Кабель мідний 3×" + Mm(g.Key), (int)Math.Ceiling(g.Sum(l => l.Length)), "м");
             foreach (var g in Low.GroupBy(l => l.D.K.Cable).OrderBy(g => g.Key)) N("Кабель " + g.Key, (int)Math.Ceiling(g.Sum(l => l.Length)), "м");
-            foreach (var k in Kind.All.Where(k => k.Power || k.Low || k.Name == "Вимикач" || k.Name == "Слабкострумова шафа")) N(k.Name, Dots.Count(d => d.K == k));
+            string Ip(Dot d) => d.M.Ip > 20 ? ", IP" + d.M.Ip : "";
+            foreach (var g in Dots.Where(d => d.Socket).GroupBy(d => $"Розетка {(d.W > 3680 ? "силова, " : "")}{Mounts.Of(d.M.Mount).ToLower()}{Ip(d)}")) N(g.Key, g.Sum(d => d.M.Places));
+            foreach (var g in Dots.Where(d => d.M.Kind == "Вимикач").GroupBy(d => $"Вимикач {Mounts.Switch(d.M.Switch).ToLower()}, {Mounts.Of(d.M.Mount).ToLower().Replace("прихована", "прихований").Replace("накладна", "накладний")}{Ip(d)}")) N(g.Key, g.Sum(d => d.M.Places));
+            foreach (var g in Dots.Where(d => (d.Socket || d.M.Kind == "Вимикач") && d.M.Places > 1).GroupBy(d => d.M.Places).OrderBy(g => g.Key)) N($"Рамка на {g.Key} місця".Replace("5 місця", "5 місць"), g.Count());
+            foreach (var g in Dots.Where(d => (d.Socket || d.M.Kind == "Вимикач") && (d.M.Mount == "con" || d.M.Mount == "gyp")).GroupBy(d => d.M.Mount)) N("Підрозетник для " + (g.Key == "con" ? "бетону" : "гіпсокартону"), g.Sum(d => d.M.Places));
+            foreach (var g in Dots.Where(d => d.Light).GroupBy(d => d.L)) N(g.Key.Name, g.Sum(d => d.M.Count), g.Key.Id == "strip" ? "м" : "шт.");
+            double strip = Dots.Where(d => d.Light && d.L.Id == "strip").Sum(d => d.W); if (strip > 0) N($"Блок живлення 24 В, від {Math.Ceiling(strip * 1.25 / 10) * 10:0} Вт", 1);
+            foreach (var k in Kind.All.Where(k => k.Low || k.Name == "Слабкострумова шафа")) N(k.Name, Dots.Count(d => d.K == k));
             N("Розподільча коробка", Lines.Sum(l => l.Boxes)); N("Модуль розумного дому", Dots.Count(d => d.M.Smart));
             foreach (var g in Board.GroupBy(m => m.What == "ПЗВ" ? "ПЗВ " + m.Rating : m.Rating.StartsWith("Диф") ? "Дифавтомат " + m.Rating.Substring(4) : m.Line != null ? "Автомат " + m.Rating : m.What == "Ввід" ? "Ввідний автомат " + m.Rating : m.What + (m.Rating == "УЗІП" ? "" : " " + m.Rating))) N(g.Key, g.Count());
             if (Shell > 0) N($"Щит на {Shell} модулів", 1);

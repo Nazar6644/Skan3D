@@ -29,10 +29,10 @@ namespace Skan3D
             // Щит у лівому верхньому куті, h 1,6; духовка на верхній стіні за 3 м, h 0,3.
             r.Marks.Add(M(W(0), 0, 1.6, "Щит")); r.Marks.Add(M(W(0), 3, 0.3, "Розетка", "oven"));
             var n = new Net(one, new NetSettings()); var l = n.Lines.Single();
-            // Стеля 2,5: спуск у щиті 0,9 + траса 3 + спуск 2,2 = 6,1 м; із запасом 10% 6,71 м. 3500/230 = 15,2 А.
-            Need(Eq(l.Far, 6.1) && Eq(l.Length, 6.71) && l.Topo == "one", $"довжина духовки {l.Length:0.00} м");
+            // Траса 150 мм від стелі, 2,55: спуск у щиті 0,95 + траса 3 + спуск 2,25 = 6,2 м; із запасом 10% 6,82 м. 3500/230 = 15,2 А.
+            Need(Eq(l.Far, 6.2) && Eq(l.Length, 6.82) && l.Topo == "one", $"довжина духовки {l.Length:0.00} м");
             Need(Eq(l.I, 15.217) && l.Breaker == 16 && l.Section == 2.5, $"духовка {l.I:0.0} А, C16, 2,5 мм²");
-            Need(Eq(l.Drop, 2 * 0.0225 * 6.1 * 15.217 / 2.5 / 230 * 100, 0.001), $"втрата напруги {l.Drop:0.00}%");
+            Need(Eq(l.Drop, 2 * 0.0225 * 6.2 * 15.217 / 2.5 / 230 * 100, 0.001), $"втрата напруги {l.Drop:0.00}%");
             // Варильна 7200 Вт = 31,3 А: 6 мм², C32, увід старший – C40.
             r.Marks.Add(M(W(1), 1, 0.3, "Розетка", "hob")); n = new Net(one, new NetSettings());
             l = n.Lines.First(x => x.Name == "Варильна поверхня"); Need(l.Breaker == 32 && l.Section == 6 && n.Main == 40, "варильна 6 мм², C32, увід C40");
@@ -58,7 +58,7 @@ namespace Skan3D
             foreach (var x in new[] { "oven", "boiler", "dish", "ac" }) r.Marks.Add(M(W(1), 1, 0.3, "Розетка", x));
             var n1 = new Net(one, new NetSettings()); n = new Net(one, new NetSettings { Phases = 3 }); Need(n.Phases.All(p => p > 0) && n.Phases.Max() < n1.Phases.Max() && n.Main <= n1.Main && Eq(n.Installed, n1.Installed), $"3 фази: {string.Join(" / ", n.Phases.Select(Net.Kw))}");
             // Резерв, слабкий струм, специфікація, збереження.
-            lamp.Backup = true; lamp.Smart = true; r.Marks.Add(M(W(2), 1, 0.3, "Інтернет")); n = new Net(one, new NetSettings()); Need(n.Backup == 40 && n.Low.Count == 1 && n.Low[0].Length > 5, "резерв і слабкий струм");
+            lamp.Backup = true; lamp.Smart = true; r.Marks.Add(M(W(2), 1, 0.3, "Інтернет")); n = new Net(one, new NetSettings()); Need(n.Backup == 24 && n.Low.Count == 1 && n.Low[0].Length > 5, "резерв і слабкий струм");
             var bill = n.Bill(); Need(bill.Any(b => b.name == "Кабель Cat 6" && b.unit == "м") && bill.Any(b => b.name == "Модуль розумного дому") && bill.Count(b => b.name.StartsWith("Кабель мідний")) == 2 && n.Csv().Contains("Світло"), $"специфікація, {bill.Count} рядків");
             r.Edit(() => { r.Marks[2].Watts = 77; r.Feed = 9; r.Wet = true; }); var back = Room.Load(r.Folder); Need(back.Marks.Count == r.Marks.Count && back.Marks[1].Wall == -1 && back.Marks[1].Backup && back.Marks[2].Watts == 77 && back.Marks[3].Load == "wash" && back.Feed == 9 && back.IsWet, "усе зберігається");
             Net.Save(dir, r, new NetSettings { Phases = 3, Limit = 15 }); Need(Net.Load(dir, r).Limit == 15 && Net.Load(dir, r).Phases == 3, "умови мережі зберігаються");
@@ -67,6 +67,15 @@ namespace Skan3D
             // Меблі рухаються за виправленою стіною.
             r2.Things.Add(new Thing { Name = "Ванна", Corners = new[] { new P2(4, 1), new P2(5, 1), new P2(5, 2), new P2(4, 2) } }); r2.Edit(() => r2.Walls[W(0)].Tape = 5.2); var t = r2.Placed(r2.Things[0]);
             Need(Eq(t.Corners.Max(c => c.X), r2.Walls[W(1)].A.X, 0.02) && Eq(t.Near(new P2(4.5, 1.5)), 0) && t.Near(new P2(1, 1.5)) > 2, "меблі лишаються біля стіни");
+            // Розмір від вибраної точки: двері 0,9 м посередині стіни 5 м, краї 2,05 і 2,95.
+            var r3 = Box(dir, "Зал"); int bottom = W(2); var m3 = M(bottom, 1, 0.3, "Розетка"); var m4 = M(bottom, 4, 1.2, "Розетка", "tvs"); r3.Edit(() => { r3.Marks.Add(m3); r3.Marks.Add(m4); });
+            Need(m3.Id > 0 && m4.Id > 0 && m3.Id != m4.Id && Eq(r3.Ref(m3, true).v, 0), "позначки мають номери");
+            r3.Edit(() => { m3.Rx = "a0"; r3.Away(m3, true, 0.25); }); Need(Eq(m3.X, 1.8), $"25 см від краю дверей: {m3.X:0.00} м"); r3.Edit(() => r3.Away(m3, true, 3)); Need(Eq(m3.X, 5) || m3.X <= 5, "за стіну не виходить");
+            r3.Edit(() => { m3.X = 1; m3.Rx = "R"; r3.Away(m3, true, 0.5); m3.Ry = "m" + m4.Id; r3.Away(m3, false, 0.2); }); Need(Eq(m3.X, 4.5) && Eq(m3.Y, 1.0), "від правого кута й від іншої розетки");
+            r3.Edit(() => { m3.Mount = "gyp"; m3.Places = 3; m3.Ip = 44; m3.Load = "gen"; }); var l3 = new Mark { Kind = "Світильник", Lamp = "strip", Count = 4 }; r3.Put(l3, new P2(2, 2)); r3.Edit(() => r3.Marks.Add(l3)); var s3 = new Mark { Wall = bottom, X = 0.5, Y = 2, Kind = "Вимикач", Switch = "2" }; r3.Edit(() => r3.Marks.Add(s3));
+            var again = Room.Load(r3.Folder); Need(again.Marks[0].Mount == "gyp" && again.Marks[0].Places == 3 && again.Marks[0].Ry == "m" + m4.Id && again.Marks[2].Lamp == "strip" && again.Marks[2].Count == 4 && again.Marks[3].Switch == "2", "монтаж, лампи й розміри зберігаються");
+            n = new Net(new List<Room> { again }, new NetSettings()); bill = n.Bill(); Need(n.Dots.First(d => d.Light).W == 40 && bill.Any(b => b.name.Contains("гіпсокартон, IP44") && b.count == "3") && bill.Any(b => b.name == "Рамка на 3 місця") && bill.Any(b => b.name == "LED-стрічка 24 В" && b.count == "4" && b.unit == "м") && bill.Any(b => b.name.StartsWith("Блок живлення 24 В, від 50")), "монтаж і лампи у специфікації");
+            Need(n.Problems.Any(p => p.text.Contains("4.68")), "вимикач на 2 м – зауваження за ДБН"); again.Edit(() => again.Marks.RemoveAt(1)); Need(again.Ref(again.Marks[0], false).id == "F", "зникла точка – міряємо від підлоги");
             File.WriteAllText(Path.Combine(dir, "el.dxf"), r.Dxf());
         }
     }
