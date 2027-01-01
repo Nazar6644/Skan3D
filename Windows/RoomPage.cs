@@ -17,7 +17,7 @@ namespace Skan3D
         public readonly PlanView Plan = new PlanView { Dock = DockStyle.Fill };
         public readonly WallView Wall = new WallView { Dock = DockStyle.Fill, Visible = false };
         public readonly NetView Chart = new NetView { Dock = DockStyle.Fill, Visible = false };
-        readonly ComboBox rooms = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, FlatStyle = FlatStyle.Flat, BackColor = Ink.Field, ForeColor = Ink.Text };
+        readonly ComboBox rooms = new Pick { Width = 300 };
         readonly FlowLayoutPanel tools = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(6, 4, 6, 4), BackColor = Ink.Paper };
         readonly TableLayoutPanel side = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12, 10, 12, 8), AutoScroll = true };
         readonly Dictionary<string, WallPhoto> photos = new Dictionary<string, WallPhoto>(); readonly HashSet<string> busy = new HashSet<string>();
@@ -156,7 +156,7 @@ namespace Skan3D
 
         static Button Btn(string t, Action a, bool on = false, bool enabled = true)
         {
-            var b = new Button { Text = t, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = on ? Ink.Petrol : Ink.Field, ForeColor = on ? Ink.OnPetrol : Ink.Text, Enabled = enabled, Padding = new Padding(6, 3, 6, 3), Margin = new Padding(2), UseVisualStyleBackColor = false };
+            var b = new FlatBtn { Text = t, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = on ? Ink.Petrol : Ink.Field, ForeColor = on ? Ink.OnPetrol : Ink.Text, Enabled = enabled, Padding = new Padding(6, 3, 6, 3), Margin = new Padding(2), UseVisualStyleBackColor = false };
             b.FlatAppearance.BorderColor = on ? Ink.Petrol : Ink.Edge; b.Click += (s, e) => a(); return b;
         }
         static Button Menu(string t, Action<ContextMenuStrip> fill)
@@ -252,7 +252,7 @@ namespace Skan3D
             void Pair(string label, Control c) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 3) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.46f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.54f)); p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(0, 5, 0, 0) }); c.Width = (int)(wide * 0.52f); c.Margin = new Padding(0); p.Controls.Add(c); side.Controls.Add(p); }
             void Field(string label, string value, Func<string, bool> set) { var t = new TextBox { Text = value, BorderStyle = BorderStyle.FixedSingle, BackColor = Ink.Field, ForeColor = Ink.Text }; string last = value; void Go() { if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, t); }
             void Num(string label, double now, double min, double max, Action<double> set, string f = "0.#") => Field(label, now.ToString(f).Replace('.', ','), s => { var v = Ink.Number(s); if (v == null || v < min || v > max) { Say?.Invoke($"{label}: введи число від {min:0.#} до {max:0.#}"); return false; } set(v.Value); return true; });
-            void Pick(string label, (string id, string name)[] list, string now, Action<string> set) { var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Ink.Field, ForeColor = Ink.Text }; c.Items.AddRange(list.Select(x => (object)x.name).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.id == now); c.DropDownWidth = Math.Max(1, (int)(wide * 0.75f)); c.MaxDropDownItems = 14; c.SelectionChangeCommitted += (s, e) => { if (c.SelectedIndex >= 0) set(list[c.SelectedIndex].id); }; Pair(label, c); }
+            void Pick(string label, (string id, string name)[] list, string now, Action<string> set) { var c = new Pick(); c.Items.AddRange(list.Select(x => (object)x.name).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.id == now); c.DropDownWidth = Math.Max(1, (int)(wide * 0.75f)); c.MaxDropDownItems = 14; c.SelectionChangeCommitted += (s, e) => { if (c.SelectedIndex >= 0) set(list[c.SelectedIndex].id); }; Pair(label, c); }
             void Tick(string label, bool on, Action<bool> set) { var c = new CheckBox { Text = label, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(0, 2, 0, 2) }; c.CheckedChanged += (s, e) => set(c.Checked); side.Controls.Add(c); }
             void LineInfo(Line l) { Text($"Лінія {l.No}: {l.Name}", true); Row("Потужність", Net.Kw(l.P)); Row("Струм", Net.Am(l.I)); Row("Автомат", l.Curve); Row("Кабель", l.Cable); Row("Довжина", Ink.One(l.Length) + " м"); Row("Втрата напруги", Ink.One(l.Drop) + "%"); }
             if (room != null && checks) Problems(wide);
@@ -333,6 +333,7 @@ namespace Skan3D
             Clear(heads); heads.Visible = room != null && (plan || walls); if (!heads.Visible) return; int n = net.Problems.Count;
             heads.Controls.Add(Btn("Властивості", () => { checks = false; Side(); }, !checks)); heads.Controls.Add(Btn(n > 0 ? $"Перевірка: {n}" : "Перевірка", () => { checks = true; Side(); }, checks));
         }
+        public void ShowChecks() { checks = true; Fresh(); Side(); }
         void Problems(int wide)
         {
             if (net.Problems.Count == 0) side.Controls.Add(new Label { Text = "Зауважень немає.", AutoSize = true, ForeColor = Ink.Soft });

@@ -152,7 +152,10 @@ namespace Skan3D
                     {
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
                         Ink.Mark(g, m.Kind, c.X, c.Y, 8 * U, m == SelMark, l != null ? Color.FromArgb(pale ? 110 : 255, Ink.Of(l)) : (Color?)null);
-                        if (l != null && Kind.Of(m.Kind).Name == "Розетка") using (var b = new SolidBrush(Ink.Of(l))) g.DrawString(l.No.ToString(), no, b, c.X + 7 * U, c.Y - 19 * U);
+                        if (l != null && Kind.Of(m.Kind).Name == "Розетка") using (var b = new SolidBrush(Ink.Of(l))) {
+                                // Номер – збоку від розетки вздовж стіни, щоб його не ховала стіна.
+                                var t = m.Wall < 0 ? new P2(1, 0) : (Room.Walls[m.Wall].B - Room.Walls[m.Wall].A).Unit; Label(g, l.No.ToString(), no, Ink.Of(l), new PointF(c.X + (float)t.X * 16 * U, c.Y + (float)t.Y * 17 * U), 0, false);
+                            }
                     }
             }
         }
@@ -160,10 +163,16 @@ namespace Skan3D
         /// Траси кабелю: колір і пунктир групи, вибрана група яскрава, решта бліда.
         void Cables(Graphics g, Line hot)
         {
+            // Кабель біля стіни малюємо з її внутрішнього боку, там, де й позначки.
+            P2 In(P2 q)
+            {
+                var o = q; foreach (var w in Room.Walls.Where(w => w.Real)) { var u = (w.B - w.A).Unit; double t = (q - w.A).Dot(u); if (Math.Abs(u.Cross(q - w.A)) < 0.02 && t > -0.02 && t < w.Length + 0.02) o = o + new P2(-u.Y, u.X) * (0.08 + 8 * U / S); }
+                return o;
+            }
             void Run(P2[] path, Color c, float[] dash, float off, float w)
             {
                 if (path.Length < 2) return;
-                using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, path.Select(q => { var x = Px(q.X, q.Y); return new PointF(x.X + off, x.Y + off); }).ToArray()); }
+                using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, path.Select(q => { var k = In(q); var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray()); }
             }
             int n = Net.Lines.Count;
             foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower).OrderBy(l => l == hot)) foreach (var s in l.Path.Where(s => s.r == Room)) Run(s.path, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), (l.No - (n + 1) / 2f) * 2.6f * U, (l == hot ? 2.6f : 1.6f) * U);

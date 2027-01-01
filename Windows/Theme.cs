@@ -111,10 +111,45 @@ namespace Skan3D
             var fore = on ? Color.FromArgb(34, 48, 47) : Ink.RailText;
             if (on || hot) using (var b = new SolidBrush(on ? Ink.RailText : Color.FromArgb(34, 255, 255, 255))) using (var p = Round(new RectangleF(0, 0, Width - 1, Height - 1), 6 * u)) g.FillPath(b, p);
             Ink.Icon(g, Icon, Width / 2f - 11 * u, 7 * u, 22 * u, fore);
-            using (var f = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 9f)) using (var b = new SolidBrush(fore)) using (var s = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) g.DrawString(Text, f, b, Width / 2f, 32 * u, s);
+            using (var f = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 9f * Ink.Scale)) using (var b = new SolidBrush(fore)) using (var s = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) g.DrawString(Text, f, b, Width / 2f, 32 * u, s);
             if (Focused && ShowFocusCues) using (var p = new Pen(Ink.Tape, 2 * u)) g.DrawRectangle(p, u, u, Width - 3 * u, Height - 3 * u);
         }
         public static GraphicsPath Round(RectangleF r, float k) { var p = new GraphicsPath(); k *= 2; p.AddArc(r.X, r.Y, k, k, 180, 90); p.AddArc(r.Right - k, r.Y, k, k, 270, 90); p.AddArc(r.Right - k, r.Bottom - k, k, k, 0, 90); p.AddArc(r.X, r.Bottom - k, k, k, 90, 90); p.CloseFigure(); return p; }
+    }
+
+    /// Вимкнена кнопка: Windows пише на ній майже чорним, у темній темі це не читається.
+    class FlatBtn : Button
+    {
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e); if (Enabled) return; var r = Rectangle.Inflate(ClientRectangle, -2, -2);
+            using (var b = new SolidBrush(BackColor)) e.Graphics.FillRectangle(b, r);
+            TextRenderer.DrawText(e.Graphics, Text, Font, r, Color.FromArgb((BackColor.R + Ink.Soft.R) / 2, (BackColor.G + Ink.Soft.G) / 2, (BackColor.B + Ink.Soft.B) / 2), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+    }
+
+    /// Список із рамкою як у полів: стандартний не вміє темної теми.
+    class Pick : ComboBox
+    {
+        public Pick() { DropDownStyle = ComboBoxStyle.DropDownList; DrawMode = DrawMode.OwnerDrawFixed; SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); BackColor = Ink.Field; ForeColor = Ink.Text; }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); ItemHeight = Font.Height + 3; Invalidate(); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); ItemHeight = Font.Height + 3; }
+        protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return; bool on = (e.State & DrawItemState.Selected) != 0;
+            using (var b = new SolidBrush(on ? Ink.Petrol : Ink.Field)) e.Graphics.FillRectangle(b, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font, e.Bounds, on ? Ink.OnPetrol : Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(Ink.Field); int a = Font.Height; float x = Width - a * 0.75f, y = Height / 2f, k = a * 0.2f;
+            TextRenderer.DrawText(g, SelectedItem?.ToString() ?? "", Font, new Rectangle(2, 0, Width - a - 6, Height), Ink.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            g.SmoothingMode = SmoothingMode.AntiAlias; using (var p = new Pen(Ink.Soft, a / 11f)) g.DrawLines(p, new[] { new PointF(x - k, y - k / 2), new PointF(x, y + k / 2), new PointF(x + k, y - k / 2) });
+            g.SmoothingMode = SmoothingMode.None; using (var p = new Pen(Focused ? Ink.Petrol : Ink.Edge)) g.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        }
     }
 
     class MenuColors : ProfessionalColorTable

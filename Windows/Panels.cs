@@ -10,7 +10,7 @@ namespace Skan3D
     /// Малювання таблиць: однаково на екрані й на друк.
     static class Table
     {
-        public class Col { public string Head; public bool Right; public Col(string h, bool r = false) { Head = h; Right = r; } }
+        public class Col { public string Head; public bool Right; public int Drop; public Col(string h, bool r = false, int drop = 0) { Head = h; Right = r; Drop = drop; } }
         public class Row { public string[] Cells; public Line Line; }
 
         /// Повертає низ намальованого й прямокутники рядків.
@@ -18,6 +18,9 @@ namespace Skan3D
         {
             float pad = f.Height * 0.5f, h = f.Height * 1.75f, badge = f.Height * 1.5f; bool lines = rows.Any(r => r.Line != null); var w = new float[cols.Length];
             for (int c = 0; c < cols.Length; c++) w[c] = Math.Max(g.MeasureString(cols[c].Head, bold).Width, rows.Count == 0 ? 0 : rows.Max(r => g.MeasureString(r.Cells[c], f).Width)) + 2 * pad + (c == 0 && lines ? badge : 0);
+            // У вузькому вікні зайві стовпці ховаються: усе про лінію є праворуч після клацання.
+            var drop = cols.Select((c, i) => new { c.Drop, i }).Where(c => c.Drop > 0).OrderBy(c => c.Drop).FirstOrDefault();
+            if (w.Sum() > box.Width && drop != null) return Draw(g, box, f, bold, cols.Where((c, i) => i != drop.i).ToArray(), rows.Select(r => new Row { Line = r.Line, Cells = r.Cells.Where((c, i) => i != drop.i).ToArray() }).ToList(), skip, sel, hits);
             float extra = box.Width - w.Sum(); if (extra > 0) for (int c = 0; c < w.Length; c++) w[c] += extra * (c == 0 ? 0.4f : 0.6f / (w.Length - 1)); else w[0] = Math.Max(badge * 3, w[0] + extra);
             int n = Math.Min(rows.Count - skip, Math.Max(0, (int)((box.Height - h) / h))); var all = new RectangleF(box.X, box.Y, box.Width, h * (n + 1));
             using (var field = new SolidBrush(Ink.Field)) using (var head = new SolidBrush(Ink.Panel)) using (var text = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var rule = new Pen(Ink.Line)) using (var sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
@@ -45,7 +48,7 @@ namespace Skan3D
             using (var f = new Font("Segoe UI Semibold", s * 0.6f, GraphicsUnit.Pixel)) using (var b = new SolidBrush(Ink.Dark ? Color.FromArgb(19, 32, 34) : Color.White)) using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(l.No.ToString(), f, b, new RectangleF(x - s, y, 3 * s, s), sf);
         }
 
-        public static readonly Col[] LineCols = { new Col("Група"), new Col("Потужність", true), new Col("Струм", true), new Col("Автомат", true), new Col("Кабель"), new Col("Довжина", true), new Col("Втрата", true), new Col("З'єднання") };
+        public static readonly Col[] LineCols = { new Col("Група"), new Col("Потужність", true, 4), new Col("Струм", true), new Col("Автомат", true), new Col("Кабель"), new Col("Довжина", true, 3), new Col("Втрата", true, 2), new Col("З'єднання", false, 1) };
         public static List<Row> Lines(Net n) => n.Lines.Select(l => new Row { Line = l, Cells = new[] { l.Name + (n.Set.Phases == 3 ? $"  L{l.Phase + 1}" : ""), Net.Kw(l.P), Net.Am(l.I), l.Curve, l.Cable, Ink.One(l.Length) + " м", Ink.One(l.Drop) + "%", Net.Topos[l.Topo] } }).ToList();
         public static readonly Col[] BillCols = { new Col("Назва"), new Col("Кількість", true), new Col("Од.") };
         public static List<Row> Bill(Net n) => n.Bill().Select(b => new Row { Cells = new[] { b.name, b.count, b.unit } }).ToList();
@@ -74,7 +77,7 @@ namespace Skan3D
         {
             using (var big = new Font("Segoe UI Semibold", size * 1.9f)) using (var f = new Font("Segoe UI", size)) using (var t = new SolidBrush(Ink.Text)) using (var s = new SolidBrush(Ink.Soft))
             {
-                float x = box.X; void One(string a, string b) { g.DrawString(a, big, t, x - 4, box.Y); g.DrawString(b, f, s, x, box.Y + big.Height); x += Math.Max(g.MeasureString(a, big).Width, g.MeasureString(b, f).Width) + size * 3; }
+                float x = box.X; void One(string a, string b) { if (x + Math.Max(g.MeasureString(a, big).Width, g.MeasureString(b, f).Width) > box.Right) return; g.DrawString(a, big, t, x - 4, box.Y); g.DrawString(b, f, s, x, box.Y + big.Height); x += Math.Max(g.MeasureString(a, big).Width, g.MeasureString(b, f).Width) + size * 3; }
                 One(Net.Kw(n.Demand), "розрахункова з " + Net.Kw(n.Installed)); One("C" + n.Main, "ввідний автомат, " + Net.Am(n.Current));
                 if (n.Set.Phases == 3) One(string.Join(" / ", n.Phases.Select(p => Ink.One(p / 1000))), "кВт на L1, L2, L3"); else One(Math.Ceiling(n.Lines.Sum(l => l.Length)) + " м", "силового кабелю");
                 return box.Y + big.Height + f.Height * 1.8f;

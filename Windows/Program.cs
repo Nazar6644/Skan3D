@@ -77,6 +77,7 @@ namespace Skan3D
         readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
         readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
         static readonly (string id, string name)[] Pages = { ("plan", "План"), ("wall", "Стіни"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
+        FlowLayoutPanel rail;
         readonly RailButton[] tabs = new RailButton[Pages.Length];
         readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
         readonly TextBox address = new TextBox { Width = 170 };
@@ -147,6 +148,8 @@ namespace Skan3D
             list.Columns.Add("Що всередині", 260);
             list.Columns.Add("Розмір", 100, HorizontalAlignment.Right);
             list.Columns.Add("Коли", 120);
+            // Останній стовпець – до краю, щоб поруч із заголовком не лишалося білої смуги.
+            list.ClientSizeChanged += (s, e) => { int rest = list.ClientSize.Width - list.Columns.Cast<ColumnHeader>().Take(3).Sum(c => c.Width); if (rest > 60 && list.Columns[3].Width != rest) list.Columns[3].Width = rest; };
             list.BackColor = Ink.Field;
             list.ForeColor = Ink.Text;
             // Заголовок таблиці Windows не перефарбовує, тому малюємо його самі.
@@ -202,7 +205,7 @@ namespace Skan3D
             var body = new Panel { Dock = DockStyle.Fill };
             body.Controls.Add(rooms);
             body.Controls.Add(filesPage);
-            var rail = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 116, BackColor = Ink.Rail, FlowDirection = FlowDirection.TopDown, Padding = new Padding(6), WrapContents = false };
+            rail = new FlowLayoutPanel { Dock = DockStyle.Left, Width = 116, BackColor = Ink.Rail, FlowDirection = FlowDirection.TopDown, Padding = new Padding(6), WrapContents = false };
             for (int i = 0; i < Pages.Length; i++)
             {
                 int n = i;
@@ -213,6 +216,7 @@ namespace Skan3D
             var look = new RailButton { Text = "Вигляд", Icon = "look", Width = 104, Height = 54 };
             look.Click += (s, e) => LookMenu(look);
             rail.Controls.Add(look);
+            RailSize();
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
             foot.Controls.Add(bar);
             foot.Controls.Add(phone);
@@ -230,6 +234,7 @@ namespace Skan3D
             DragDrop += async (s, e) => { var f = (string[])e.Data.GetData(DataFormats.FileDrop); if (f.All(Library.IsScan)) Import(f); else await Send(f); };
 
             rooms.Restyle();
+            ForeColor = Ink.Text;
             foreach (var t in new[] { code, address }) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; t.BorderStyle = BorderStyle.FixedSingle; }
             HandleCreated += (s, e) => Ink.Title(this);
             Show(0);
@@ -302,8 +307,15 @@ namespace Skan3D
             rooms.Visible = !phoneTab;
             filesPage.Visible = phoneTab;
             if (!phoneTab) rooms.ShowTab(Pages[n].id);
+            bar.Text = n < 2 ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (n == 0 ? ". R розетка, B вимикач, C світло" : "") : n == 2 || n == 3 ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
         }
 
+        void RailSize()
+        {
+            float k = Ink.Scale * (IsHandleCreated ? DeviceDpi / 96f : 1);
+            rail.Width = (int)(104 * k) + rail.Padding.Horizontal;
+            foreach (Control c in rail.Controls) c.Size = new Size((int)(104 * k), (int)(54 * (1 + (k - 1) * 0.6f)));
+        }
         static bool WantDark()
         {
             var t = Get("theme");
@@ -316,6 +328,7 @@ namespace Skan3D
             SuspendLayout();
             Font = new Font("Segoe UI", 10f * Ink.Scale);
             Ink.Repaint(this, map);
+            RailSize();
             rooms.Restyle();
             ResumeLayout(true);
             if (IsHandleCreated) Ink.Title(this);
@@ -355,6 +368,7 @@ namespace Skan3D
                 f.Show(0);
                 Save("");
                 f.rooms.Plan.SelMark = null;
+                f.rooms.Plan.Sel = w;
                 f.Show(1);
                 for (int i = 0; i < 100 && f.rooms.Wall.Photo == null; i++) Wait(200);
                 f.rooms.Wall.Sel = r.Marks.First(m => m.Wall == w.Id && m.Kind == "Розетка");
@@ -365,6 +379,7 @@ namespace Skan3D
                 Save("3");
                 f.Show(3);
                 Save("4");
+                f.rooms.Plan.Sel = null;
                 f.Restyle(true);
                 f.Show(0);
                 Save("5");
@@ -375,6 +390,7 @@ namespace Skan3D
                 f.Show(5);
                 Save("7");
                 Ink.Scale = 1.3f; f.Restyle(false); f.Show(2); Save("8");
+                Ink.Scale = 1; f.Restyle(false); r.Marks.First(m => m.Load == "tvs").Load = "hob"; r.Marks.RemoveAll(m => m.Kind == "Щит"); f.Show(0); f.rooms.ShowChecks(); Save("9");
                 File.WriteAllBytes(Path.ChangeExtension(path, null) + ".pdf", f.rooms.ProjectPdf());
             }
         }
