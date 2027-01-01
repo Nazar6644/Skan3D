@@ -60,6 +60,8 @@ namespace Skan3D
         public string Title = "", Type = "flat", Client = "", Address = "";
         /// Щити, крім головного, і лінії, які людина сама віддала певному щиту.
         public List<PanelDef> Panels = new List<PanelDef>(); public Dictionary<string, int> Where = new Dictionary<string, int>(); public string Main = "Головний щит";
+        /// Ручні траси: «тека кімнати|номер точки». Heights – висота траси на стіні в метрах: «тека|номер стіни».
+        public Dictionary<string, Way> Ways = new Dictionary<string, Way>(); public Dictionary<string, double> Heights = new Dictionary<string, double>();
         /// Ключі ліній уже нового зразка (з версії 2.4).
         public bool Keyed;
         internal IEnumerable<BoardSpec> Boards => new[] { Board }.Concat(Panels.Select(p => p.Board));
@@ -76,6 +78,9 @@ namespace Skan3D
             foreach (var k in Names.Keys.ToList()) if (f(k) is string v && v != k) { var t = Names[k]; Names.Remove(k); Names[v] = t; any = true; } foreach (var k in Where.Keys.ToList()) if (f(k) is string v && v != k) { var t = Where[k]; Where.Remove(k); Where[v] = t; any = true; } return any;
         }
     }
+    /// Траса кабелю, прокладена рукою. From – звідки йде: 0 – від щита чи дверей, інакше номер попередньої точки. Via – повороти на плані, пари x, y у метрах.
+    /// Jog – на скільки метрів уздовж стіни прямовисний спуск відходить від приладу.
+    class Way { public int From; public List<double> Via; public double? Jog; }
     /// Щит, що живиться від іншого. Far – довжина кабелю живлення, поки щит не поставлено на план.
     class PanelDef { public int Id, Parent; /// З'явився сам, коли щит поставили на план.
         public bool Plan; public string Name = ""; public double Far = 10; public BoardSpec Board = new BoardSpec(); }
@@ -116,11 +121,12 @@ namespace Skan3D
         public PanelNode Home, Feeds; public string Auto; public bool Feeder => Feeds != null;
         /// Справжня фаза: лінії другого щита сидять на фазі його живлення. Fall – втрата напруги від вводу.
         public int Ph => Home?.Feeder != null ? Home.Feeder.Ph : Phase; public double Fall => Math.Max(Drop, DropThin) + (Home?.Up ?? 0);
-        public List<(Room r, P2[] path, bool thin)> Path = new List<(Room, P2[], bool)>();
+        /// to – куди веде відрізок, from – звідки: номер точки або 0.
+        public List<(Room r, P2[] path, bool thin, Dot to, int from)> Path = new List<(Room, P2[], bool, Dot, int)>();
         public string Cable => "3×" + (Mix && Thin < Section ? Net.Mm(Section).Replace(" мм²", "") + " + 3×" + Net.Mm(Thin) : Net.Mm(Section));
         public string Curve => (Lit ? "B" : "C") + Breaker;
     }
-    class LowLine { public Dot D; public double Length; public P2[] Path = new P2[0]; }
+    class LowLine { public bool Hand; public Dot D; public double Length; public P2[] Path = new P2[0]; }
 
     /// Розрахунок електрики об'єкта: групи, переріз, автомати, траси, фази, щит.
     /// Спрощено: мідь, типовий опір, без поправок на нагрів і прокладання в пучку, без струмів короткого замикання.
@@ -252,10 +258,26 @@ namespace Skan3D
 
         public double Level(Room r) => Set.Way == "floor" ? 0.05 : Math.Max(1, r.Height - Norm.FromCeiling);
         /// Стіна буває нижча за найвищу точку кімнати, тож траса йде під її верхом.
-        public double Level(Room r, Wall w) => Set.Way == "floor" ? 0.05 : Math.Max(0.5, Math.Min(r.Height, w.Height * r.Hk) - Norm.FromCeiling);
+        public double Level(Room r, Wall w) => Set.Heights.Count > 0 && Set.Heights.TryGetValue(DirOf(r) + "|" + w.Id, out var hand) ? Math.Max(0.02, Math.Min(Math.Min(r.Height, w.Height * r.Hk) - 0.02, hand)) : Set.Way == "floor" ? 0.05 : Math.Max(0.5, Math.Min(r.Height, w.Height * r.Hk) - Norm.FromCeiling);
         /// Прямовисна ділянка не може йти крізь отвір: шукаємо найближче місце поруч із ним.
+        public static string DirOf(Room r) => System.IO.Path.GetFileName(r.Folder ?? ""); public static string WayKey(Dot d) => DirOf(d.R) + "|" + d.M.Id;
+        Way Hand(Dot d) => Set.Ways.Count > 0 && Set.Ways.TryGetValue(WayKey(d), out var w) ? w : null;
+        /// Ламана під прямими кутами через задані повороти.
+        public static P2[] Square(P2 a, List<double> via, P2 b)
+        {
+            var o = new List<P2> { a }; void To(P2 q) { var c = o[o.Count - 1]; if (Math.Abs(c.X - q.X) > 0.005 && Math.Abs(c.Y - q.Y) > 0.005) { bool flat = o.Count > 1 && Math.Abs(o[o.Count - 2].X - c.X) < 0.005; o.Add(flat ? new P2(q.X, c.Y) : o.Count > 1 ? new P2(c.X, q.Y) : new P2(q.X, c.Y)); } if ((o[o.Count - 1] - q).Length > 0.005) o.Add(q); }
+            for (int i = 0; i + 1 < via.Count; i += 2) To(new P2(via[i], via[i + 1])); To(b); return Plain(o);
+        }
+        /// Без зайвих точок на прямій і без ходу туди й назад.
+        public static P2[] Plain(List<P2> p)
+        {
+            for (int i = 1; i + 1 < p.Count; ) { bool v = Math.Abs(p[i - 1].X - p[i].X) < 0.006 && Math.Abs(p[i].X - p[i + 1].X) < 0.006, h = Math.Abs(p[i - 1].Y - p[i].Y) < 0.006 && Math.Abs(p[i].Y - p[i + 1].Y) < 0.006; if (v || h) { p.RemoveAt(i); i = Math.Max(1, i - 1); } else i++; } return p.ToArray();
+        }
+        static double Long(P2[] p) { double d = 0; for (int i = 1; i < p.Length; i++) d += (p[i] - p[i - 1]).Length; return d; }
+        (double d, P2[] path) Go(Dot d, P2 a) { var w = Hand(d); if (w?.Via == null) return Go(d.R, a, d.At); var p = Square(a, w.Via, d.At); return (Long(p), p); }
         void Riser(Dot d)
         {
+            if (Hand(d)?.Jog is double jog && d.M.Wall >= 0) { var w0 = d.R.Walls[d.M.Wall]; double t = Math.Max(0, Math.Min(w0.Length, d.M.X * w0.K + jog)); d.Jog = Math.Abs(t - d.M.X * w0.K); d.At = w0.A + (w0.B - w0.A).Unit * t; return; }
             if (d.M.Wall < 0) return; var w = d.R.Walls[d.M.Wall]; double x = d.M.X * w.K, level = Level(d.R, w), lo = Math.Min(level, d.H), hi = Math.Max(level, d.H), edge = 0.1;
             var holes = w.Holes.Select(h => (a: h.X * w.K, b: (h.X + h.W) * w.K, y0: h.Bottom * d.R.Hk, y1: (h.Bottom + h.H) * d.R.Hk)).ToList(); if (holes.Any(h => x > h.a && x < h.b && d.H > h.y0 && d.H < h.y1)) return;
             bool Clear(double t) => t > 0.04 && t < w.Length - 0.04 && !holes.Any(h => t > h.a - edge + 0.001 && t < h.b + edge - 0.001 && h.y1 > lo && h.y0 < hi) && !holes.Any(h => Math.Max(t, x) > h.a && Math.Min(t, x) < h.b && d.H > h.y0 && d.H < h.y1);
@@ -295,22 +317,24 @@ namespace Skan3D
                 var (o, start) = Origin(g.Key, l.Home);
                 if (l.Topo == "star" && !l.Mix)
                 {
-                    foreach (var d in g) { var s = Go(g.Key, o, d.At); double len = start + s.d + Down(d); sum += len; l.Far = Math.Max(l.Far, len); l.Path.Add((g.Key, s.path, false)); }
+                    foreach (var d in g) { var s = Go(d, o); double len = start + s.d + Down(d); sum += len; l.Far = Math.Max(l.Far, len); l.Path.Add((g.Key, s.path, false, d, 0)); }
                     continue;
                 }
-                sum += start; var nodes = new List<(P2 at, double far, double down, double knot)> { (o, start, 0, start) };
+                sum += start; var nodes = new List<(P2 at, double far, double down, double knot, int id)> { (o, start, 0, start, 0) };
                 // Кожну наступну точку приєднуємо до найближчої вже підключеної.
                 double Tree(List<Dot> rest, bool loop, bool slim)
                 {
-                    double all = 0;
+                    double all = 0; var ids = new HashSet<int>(rest.Select(d => d.M.Id).Concat(nodes.Select(n => n.id))); bool free = false;
                     while (rest.Count > 0)
                     {
                         double best = 1e9; Dot pick = null; int from = 0; P2[] path = null;
-                        foreach (var d in rest) for (int i = 0; i < nodes.Count; i++) { var s = Go(g.Key, nodes[i].at, d.At); if (s.d < best) { best = s.d; pick = d; from = i; path = s.path; } }
-                        rest.Remove(pick); l.Path.Add((g.Key, path, slim)); var n = nodes[from];
+                        foreach (var d in rest) for (int i = 0; i < nodes.Count; i++) { var hw = Hand(d); bool tied = !free && hw?.Via != null && ids.Contains(hw.From); if (tied && hw.From != nodes[i].id) continue; var s = tied ? Go(d, nodes[i].at) : Go(g.Key, nodes[i].at, d.At); if (s.d < best) { best = s.d; pick = d; from = i; path = s.path; } }
+                        // Ручні траси замкнулися по колу: далі веде програма.
+                        if (pick == null) { free = true; continue; }
+                        rest.Remove(pick); var n = nodes[from]; l.Path.Add((g.Key, path, slim, pick, n.id));
                         // Шлейф піднімається від попередньої точки назад до траси; з коробки – ні.
                         double back = loop ? n.down : 0, root = n.far - (loop ? 0 : n.down), far = root + back + best + Down(pick), knot = slim && !(n.knot < 0) ? root : slim ? -n.knot : far;
-                        all += back + best + Down(pick); l.Far = Math.Max(l.Far, far); nodes.Add((pick.At, far, Down(pick), slim ? -knot : far));
+                        all += back + best + Down(pick); l.Far = Math.Max(l.Far, far); nodes.Add((pick.At, far, Down(pick), slim ? -knot : far, pick.M.Id));
                         if (slim) l.DropThin = Math.Max(l.DropThin, 2 * Rho / U * 100 * (l.I * knot / 2.5 + light * (far - knot) / 1.5));
                     }
                     return all;
@@ -318,7 +342,7 @@ namespace Skan3D
                 if (!l.Mix) { sum += Tree(g.ToList(), l.Topo == "loop", false); if (l.Topo == "box") l.Boxes++; continue; }
                 // Спільний автомат: спершу розетки, далі світло – з коробки або окремим кабелем від автомата.
                 sum += Tree(g.Where(d => d.Socket).ToList(), l.Topo == "loop", false); var lamps = g.Where(d => !d.Socket).ToList(); if (lamps.Count == 0) continue;
-                if (l.Join == "term") { nodes.Clear(); nodes.Add((o, start, 0, start)); thin += start; } l.Boxes++; thin += Tree(lamps, false, true);
+                if (l.Join == "term") { nodes.Clear(); nodes.Add((o, start, 0, start, 0)); thin += start; } l.Boxes++; thin += Tree(lamps, false, true);
             }
             l.Length = (sum + thin) * Spare; l.LenThin = thin * Spare;
         }
@@ -366,7 +390,7 @@ namespace Skan3D
             {
                 P2 o; double start;
                 if (Rack != null && Rack.R == d.R) { o = Rack.At; start = Down(Rack); } else { o = d.R.Door(); start = d.R.Feed + Climb(d.R, Root) + 1.2; }
-                var s = Go(d.R, o, d.At); Low.Add(new LowLine { D = d, Path = s.path, Length = (start + s.d + Down(d)) * Spare });
+                var s = Go(d, o); Low.Add(new LowLine { D = d, Hand = Hand(d)?.Via != null, Path = s.path, Length = (start + s.d + Down(d)) * Spare });
             }
         }
 
@@ -468,7 +492,7 @@ namespace Skan3D
         public static string FileOf(string root, Room r) => string.IsNullOrEmpty(r.Object) ? Path.Combine(r.Folder, "elektryka.json") : FileOf(root, r.Object);
         public static string FileOf(string root, string project) => Path.Combine(root, "elektryka " + Client.Safe(project) + ".json");
         public static string Text(NetSettings s) => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(s);
-        public static NetSettings Parse(string t) { var s = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<NetSettings>(t) ?? new NetSettings(); s.Groups = s.Groups ?? new List<GroupDef>(); s.Names = s.Names ?? new Dictionary<string, string>(); s.Board = s.Board ?? new BoardSpec(); s.Panels = s.Panels ?? new List<PanelDef>(); s.Where = s.Where ?? new Dictionary<string, int>(); foreach (var p in s.Panels) p.Board = p.Board ?? new BoardSpec(); return s; }
+        public static NetSettings Parse(string t) { var s = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<NetSettings>(t) ?? new NetSettings(); s.Groups = s.Groups ?? new List<GroupDef>(); s.Names = s.Names ?? new Dictionary<string, string>(); s.Board = s.Board ?? new BoardSpec(); s.Panels = s.Panels ?? new List<PanelDef>(); s.Where = s.Where ?? new Dictionary<string, int>(); s.Ways = s.Ways ?? new Dictionary<string, Way>(); s.Heights = s.Heights ?? new Dictionary<string, double>(); foreach (var p in s.Panels) p.Board = p.Board ?? new BoardSpec(); return s; }
         public static NetSettings Load(string root, Room r)
         {
             return Read(FileOf(root, r)) ?? new NetSettings();

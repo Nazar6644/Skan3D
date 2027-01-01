@@ -486,7 +486,7 @@ namespace Skan3D
             return o.Append("0\nENDSEC\n0\nEOF\n").ToString();
         }
 
-        (P2 lo, P2 size) Box()
+        public (P2 lo, P2 size) Box()
         {
             var p = Walls.Where(w => w.Real).SelectMany(w => new[] { w.A, w.B }).ToArray(); if (p.Length == 0) return (new P2(0, 0), new P2(1, 1));
             var lo = new P2(p.Min(q => q.X), p.Min(q => q.Y)); return (lo, new P2(p.Max(q => q.X), p.Max(q => q.Y)) - lo);

@@ -13,7 +13,7 @@ namespace Skan3D
     /// Полотно в метрах: коліщатко – масштаб, тягнути – рухати, F – вмістити все.
     abstract class Sheet : Control
     {
-        protected float Zoom = 1, Dx, Dy; protected bool Moved; Point last; bool pan, framing, space; PointF corner, edge;
+        protected float Zoom = 1, Dx, Dy; protected bool Moved; Point last; bool pan, framing, space; protected bool spaceOn => space; PointF corner, edge;
         /// Рамка й Shift або Ctrl: вибір кількох предметів.
         protected static bool Plus => (ModifierKeys & (Keys.Control | Keys.Shift)) != 0; protected virtual bool Framed => false; protected virtual void Frame(RectangleF box, bool add) { }
         /// Де зараз миша, в координатах креслення; null – не над ним.
@@ -167,17 +167,19 @@ namespace Skan3D
         {
             var p = Px(m.X, m.Y); return Room.Marks.Where(Shown).Select(x => { var c = Icon(x); return new { x, d = Math.Sqrt(Math.Pow(c.X - p.X, 2) + Math.Pow(c.Y - p.Y, 2)) }; }).Where(x => x.d < R * 1.3).OrderBy(x => x.d).FirstOrDefault()?.x;
         }
-        protected override bool Grab(PointF m) { if (Tool != null || Ctrl) return false; drag = Near(m); if (drag == null) return false; held.Clear(); start = m; foreach (var x in Many.Contains(drag) ? Many.ToList() : new List<Mark> { drag }) held[x] = x.Copy(); if (held.Count == 1) { Many.Clear(); SelMark = drag; } return true; }
-        protected override void Drag(PointF m) { if (drag == null) return; if (held.Count == 1) Room.Put(drag, new P2(m.X, m.Y)); else foreach (var h in held) Room.Put(h.Key, Room.Spot(h.Value) + new P2(m.X - start.X, m.Y - start.Y)); Invalidate(); }
+        protected override bool Grab(PointF m) { if (Tool != null || Ctrl) return false; bend = null; if (Wire != null) return true; drag = Near(m); if (drag == null) return Hold(m); held.Clear(); start = m; foreach (var x in Many.Contains(drag) ? Many.ToList() : new List<Mark> { drag }) held[x] = x.Copy(); if (held.Count == 1) { Many.Clear(); SelMark = drag; } return true; }
+        protected override void Drag(PointF m) { if (bend != null) { Pull(m); if (bend.L != null) { SelLine = bend.L; SelMark = null; } Invalidate(); return; } if (drag == null) return; if (held.Count == 1) Room.Put(drag, new P2(m.X, m.Y)); else foreach (var h in held) Room.Put(h.Key, Room.Spot(h.Value) + new P2(m.X - start.X, m.Y - start.Y)); Invalidate(); }
         protected override void Drop(PointF m)
         {
+            if (bend != null) { var b = bend; bend = null; var p = Net.Plain(shape); Lay?.Invoke(b.To.M, b.From, p.Skip(1).Take(Math.Max(0, p.Length - 2)).ToList()); Invalidate(); return; }
             if (drag == null) return; var now = held.Keys.Select(x => (i: Room.Marks.IndexOf(x), m: x.Copy())).Where(x => x.i >= 0).ToList(); bool one = held.Count == 1; Back(); drag = null; if (now.Count == 0) return;
             Room.Edit(() => { foreach (var n in now) { var x = Room.Marks[n.i]; x.Wall = n.m.Wall; x.X = n.m.X; x.Y = n.m.Y; } }); if (one) Sel = now[0].m.Wall < 0 ? null : Room.Walls[now[0].m.Wall]; Invalidate(); Changed?.Invoke();
         }
         protected override void Menu(PointF m, Point at) { var k = Near(m); if (k == null || Many.Contains(k)) { WantMenu?.Invoke(k, at); return; } Many.Clear(); SelMark = k; Sel = k.Wall < 0 ? null : Room.Walls[k.Wall]; Invalidate(); Changed?.Invoke(); WantMenu?.Invoke(k, at); }
         protected override void Pick(PointF m)
         {
-            drag = null; var q = new P2(m.X, m.Y);
+            drag = null; var q = new P2(m.X, m.Y); var lane = bend; bend = null;
+            if (Wire != null) { if (Near(m) == Wire) { EndWire(); return; } if (Room.Loop > 2 && !Room.Inside(q)) return; var was = draft.Count > 0 ? draft[draft.Count - 1] : wireFrom; if (Math.Abs(was.X - q.X) < 10 * U / S) q = new P2(was.X, q.Y); else if (Math.Abs(was.Y - q.Y) < 10 * U / S) q = new P2(q.X, was.Y); draft.Add(new P2(Math.Round(q.X, 2), Math.Round(q.Y, 2))); Invalidate(); return; }
             if (Tool != null)
             {
                 if (!Room.Walls.Any(w => w.Real) || Tool == "Світильник" && Room.Loop > 2 && !Room.Inside(q)) return;
@@ -188,6 +190,7 @@ namespace Skan3D
             Many.Clear(); SelMark = null; Sel = null; SelLine = null; float r = 14 * U / S;
             var k = Near(m);
             if (k != null) { SelMark = k; Sel = k.Wall < 0 ? null : Room.Walls[k.Wall]; }
+            else if (lane?.L != null) SelLine = lane.L;
             else
             {
                 var w = Room.Walls.Where(x => x.Real).Select(x => { var u = (x.B - x.A).Unit; double t = Math.Max(0, Math.Min(x.Length, (q - x.A).Dot(u))); return new { x, d = (x.A + u * t - q).Length }; }).OrderBy(x => x.d).FirstOrDefault();
@@ -195,7 +198,7 @@ namespace Skan3D
             }
             Invalidate(); Changed?.Invoke();
         }
-        protected override void OnDoubleClick(EventArgs e) { base.OnDoubleClick(e); if (Sel != null) OpenWall?.Invoke(); }
+        protected override void OnDoubleClick(EventArgs e) { base.OnDoubleClick(e); if (Wire != null) { if (draft.Count > 1) draft.RemoveAt(draft.Count - 1); EndWire(); return; } if (Sel != null) OpenWall?.Invoke(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -278,27 +281,69 @@ namespace Skan3D
         }
 
         /// Траси кабелю: колір і пунктир групи, вибрана група яскрава, решта бліда.
+        // MARK: траси кабелів
+
+        /// Ділянка кабелю: куди веде, звідки й точки на екрані та в метрах.
+        class Lane { public Line L; public Dot To; public int From; public P2[] P; public PointF[] Q; }
+        readonly List<Lane> lanes = new List<Lane>(); Lane bend; int part; bool upright; List<P2> shape;
+        /// Точка, до якої ведуть кабель рукою; draft – уже поставлені повороти.
+        public Mark Wire; readonly List<P2> draft = new List<P2>();
+        /// Нова траса до точки: звідки, повороти (null – автоматично).
+        public Action<Mark, int, List<P2>> Lay;
+        /// Від стіни малюємо з її внутрішнього боку, там, де й позначки.
+        P2 In(P2 q)
+        {
+            var o = q; foreach (var w in Room.Walls.Where(w => w.Real)) { var u = (w.B - w.A).Unit; double t = (q - w.A).Dot(u); if (Math.Abs(u.Cross(q - w.A)) < 0.02 && t > -0.02 && t < w.Length + 0.02) o = o + new P2(-u.Y, u.X) * (0.08 + (R + 2 * U) / S); }
+            return o;
+        }
+        PointF[] Shape(P2[] path, float off)
+        {
+            var at = path.Select(In).ToArray();
+            // Кінці відсунуто від стін, тож сусідні повороти ставимо заново, щоб траса лишалася прямою.
+            for (int k = 1; k + 1 < at.Length; k++) { bool v = Math.Abs(path[k - 1].X - path[k].X) < 0.005; at[k] = v ? new P2(at[k - 1].X, at[k].Y) : new P2(at[k].X, at[k - 1].Y); }
+            if (at.Length > 2) { int k = at.Length - 2; bool v = Math.Abs(path[k].X - path[k + 1].X) < 0.005, h = Math.Abs(path[k].Y - path[k + 1].Y) < 0.005; if (v) at[k] = new P2(at[k + 1].X, at[k].Y); else if (h) at[k] = new P2(at[k].X, at[k + 1].Y); }
+            return at.Select(k => { var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray();
+        }
+        void Plot()
+        {
+            lanes.Clear(); if (Net == null || !ShowCables) return; int n = Net.Lines.Count; foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower)) foreach (var s in l.Path.Where(s => s.r == Room && s.path.Length > 1)) lanes.Add(new Lane { L = l, To = s.to, From = s.from, P = s.path, Q = Shape(s.path, (l.No - (n + 1) / 2f) * 3f * U) });
+            if (ShowLow) foreach (var s in Net.Low.Where(s => s.D.R == Room && s.Path.Length > 1)) lanes.Add(new Lane { To = s.D, P = s.Path, Q = Shape(s.Path, -(n + 2) * 1.5f * U) });
+        }
+        (Lane l, int i) LaneAt(PointF m)
+        {
+            Plot(); var p = Px(m.X, m.Y); float best = 6 * U; (Lane, int) o = (null, 0);
+            foreach (var l in lanes.OrderBy(l => l.L != null && l.L == SelLine ? 0 : 1)) for (int i = 1; i < l.Q.Length; i++) { PointF a = l.Q[i - 1], b = l.Q[i]; float dx = b.X - a.X, dy = b.Y - a.Y, t = Math.Max(0, Math.Min(1, ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / Math.Max(0.01f, dx * dx + dy * dy))), d = (float)Math.Sqrt(Math.Pow(a.X + dx * t - p.X, 2) + Math.Pow(a.Y + dy * t - p.Y, 2)); if (d < best) { best = d; o = (l, i - 1); } }
+            return o;
+        }
+        /// Береться за відрізок траси. Кінці прив'язані до приладів, тож біля них лишається короткий хвіст.
+        bool Hold(PointF m)
+        {
+            var (l, i) = LaneAt(m); if (l == null || l.To == null) return false; var p = l.P.ToList(); upright = Math.Abs(p[i].X - p[i + 1].X) < Math.Abs(p[i].Y - p[i + 1].Y); P2 Near0(P2 a, P2 b) { double d = (b - a).Length, k = Math.Min(0.12, d / 3); return a + (b - a).Unit * k; }
+            if (i == p.Count - 2) { var q = Near0(p[i + 1], p[i]); p.Insert(i + 1, q); p.Insert(i + 1, q); } if (i == 0) { var q = Near0(p[0], p[1]); p.Insert(1, q); p.Insert(1, q); i = 2; } bend = l; part = i; shape = p; return true;
+        }
+        void Pull(PointF m) { double c = upright ? m.X : m.Y; var b = Room.Box(); c = Math.Round(upright ? Math.Max(b.lo.X + 0.03, Math.Min(b.lo.X + b.size.X - 0.03, c)) : Math.Max(b.lo.Y + 0.03, Math.Min(b.lo.Y + b.size.Y - 0.03, c)), 2); foreach (var w in Room.Walls.Where(w => w.Real)) { double u = upright ? w.A.X : w.A.Y, v = upright ? w.B.X : w.B.Y; if (Math.Abs(u - v) < 0.05 && Math.Abs(u - c) < 0.14) c = u; } foreach (int k in new[] { part, part + 1 }) shape[k] = upright ? new P2(c, shape[k].Y) : new P2(shape[k].X, c); }
+        /// Початок траси для точки, яку ведуть рукою: звідти ж, звідки вона живиться зараз.
+        public bool StartWire(Mark m) { Plot(); var l = lanes.FirstOrDefault(x => x.To?.M == m); if (l == null) return false; Wire = m; draft.Clear(); wireFrom = l.P[0]; wireId = l.From; SelLine = null; SelMark = m; Invalidate(); return true; }
+        P2 wireFrom; int wireId; public bool StepBack() { if (Wire == null) return false; if (draft.Count > 0) draft.RemoveAt(draft.Count - 1); else Wire = null; Invalidate(); return true; }
+        void EndWire() { var m = Wire; Wire = null; var v = draft.ToList(); draft.Clear(); Lay?.Invoke(m, wireId, v); }
+
         void Cables(Graphics g, Line hot)
         {
-            // Кабель біля стіни малюємо з її внутрішнього боку, там, де й позначки.
-            P2 In(P2 q)
+            Plot(); void Run(PointF[] q, Color c, float[] dash, float w, bool edge = false) { if (q.Length < 2) return; if (edge && dash == null) using (var p = new Pen(Ink.Field, w + 3 * U) { LineJoin = LineJoin.Round }) g.DrawLines(p, q); using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, q); } }
+            foreach (var s in lanes.Where(s => s.L != null && s != bend).OrderBy(s => s.L == hot)) { var l = s.L; Run(s.Q, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), (l == hot ? 4f : 1.8f + (float)Math.Min(1.7, l.Pc / 2500)) * U, l == hot); }
+            foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower)) foreach (var d in l.Dots.Where(d => d.R == Room && d.Jog > 0)) Run(new[] { d.At, Room.Spot(d.M) }.Select(In).Select(k => Px(k.X, k.Y)).ToArray(), Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), 1.8f * U);
+            foreach (var s in lanes.Where(s => s.L == null && s != bend)) Run(s.Q, Color.FromArgb(hot != null ? 60 : 200, Ink.Low), new[] { 1.5f, 3f }, 1.4f * U);
+            if (bend != null) Run(Shape(shape.ToArray(), 0), bend.L == null ? Ink.Low : Ink.Of(bend.L), null, 3.5f * U, true);
+            if (Wire != null && Boost <= 1 && Room.Marks.Contains(Wire))
             {
-                var o = q; foreach (var w in Room.Walls.Where(w => w.Real)) { var u = (w.B - w.A).Unit; double t = (q - w.A).Dot(u); if (Math.Abs(u.Cross(q - w.A)) < 0.02 && t > -0.02 && t < w.Length + 0.02) o = o + new P2(-u.Y, u.X) * (0.08 + (R + 2 * U) / S); }
-                return o;
+                var at = Mouse0; var v = draft.SelectMany(q => new[] { q.X, q.Y }).ToList(); var end = at == null ? Room.Spot(Wire) : new P2(at.Value.X, at.Value.Y); var q0 = Net.Square(wireFrom, v, end).Select(k => Px(k.X, k.Y)).ToArray(); if (q0.Length > 1) using (var pen = new Pen(Ink.Tape, 3 * U) { DashStyle = DashStyle.Dash, LineJoin = LineJoin.Round }) g.DrawLines(pen, q0);
+                using (var b = new SolidBrush(Ink.Tape)) foreach (var d in draft) { var z = Px(d.X, d.Y); g.FillEllipse(b, z.X - 4 * U, z.Y - 4 * U, 8 * U, 8 * U); } var c = Icon(Wire); using (var pen = new Pen(Ink.Tape, 2.5f * U)) g.DrawEllipse(pen, c.X - R * 1.5f, c.Y - R * 1.5f, 3 * R, 3 * R);
             }
-            void Run(P2[] path, Color c, float[] dash, float off, float w, bool edge = false)
-            {
-                if (path.Length < 2) return;
-                var at = path.Select(In).ToArray();
-                // Кінці відсунуто від стін, тож кут ставимо заново, щоб траса лишалася прямою.
-                if (path.Length == 3) { if (path[1].X == path[0].X && path[1].Y == path[2].Y) at[1] = new P2(at[0].X, at[2].Y); else if (path[1].X == path[2].X && path[1].Y == path[0].Y) at[1] = new P2(at[2].X, at[0].Y); }
-                var q = at.Select(k => { var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray(); if (edge && dash == null) using (var p = new Pen(Ink.Field, w + 3 * U) { LineJoin = LineJoin.Round }) g.DrawLines(p, q);
-                using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, q); }
-            }
-            int n = Net.Lines.Count;
-            foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower).OrderBy(l => l == hot)) foreach (var s in l.Path.Where(s => s.r == Room)) Run(s.path, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), (l.No - (n + 1) / 2f) * 3f * U, (l == hot ? 4f : 1.8f + (float)Math.Min(1.7, l.Pc / 2500)) * U, l == hot);
-            foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower)) foreach (var d in l.Dots.Where(d => d.R == Room && d.Jog > 0)) Run(new[] { d.At, Room.Spot(d.M) }, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), 0, 1.8f * U);
-            if (ShowLow) foreach (var s in Net.Low.Where(s => s.D.R == Room)) Run(s.Path, Color.FromArgb(hot != null ? 60 : 200, Ink.Low), new[] { 1.5f, 3f }, -(n + 2) * 1.5f * U, 1.4f * U);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e); if (Room == null || Small) return; if (Wire != null) { Invalidate(); return; } if (e.Button != MouseButtons.None || Tool != null || Cursor == Cursors.Hand && spaceOn) return; var m = At(e.Location); var (l, i) = Near(m) == null ? LaneAt(m) : (null, 0);
+            Cursor = l == null ? Cursors.Default : Math.Abs(l.P[i].X - l.P[i + 1].X) < Math.Abs(l.P[i].Y - l.P[i + 1].Y) ? Cursors.SizeWE : Cursors.SizeNS; Ink.Tip(this, l == null ? null : (l.L == null ? l.To.Title : l.L.No + ". " + l.L.Name) + ". Потягни, щоб прокласти по-своєму");
         }
     }
 
@@ -320,7 +365,12 @@ namespace Skan3D
         protected override RectangleF World => new RectangleF(-0.35f, -0.3f, (float)L + 0.7f, (float)Hh + 0.55f);
         string pill; (double?, double?) pillWas; public event Action OpenPanel;
         protected override void OnDoubleClick(EventArgs e) { base.OnDoubleClick(e); if (Sel?.Kind == "Щит") OpenPanel?.Invoke(); }
-        string refs; (string id, double v, string name)? aim;
+        string refs; (string id, double v, string name)? aim; Mark slide; bool lift; float tug;
+        /// Спуск кабелю відсунуто вбік (метри від приладу) або змінено висоту траси на стіні.
+        public Action<Mark, double> Jogged; public Action<double> Lifted;
+        /// Прямовисний кабель під мишею.
+        Mark RiserAt(PointF p) { if (Net == null || Wall == null) return null; var q = Px(p.X, p.Y); float top = Px(0, Hh - Net.Level(Room, Wall)).Y; return Room.Marks.Where(m => m.Wall == Wall.Id && Net.Dots.Any(d => d.M == m) && (Net.Lines.Any(l => l.Dots.Any(d => d.M == m)) || Net.Low.Any(l => l.D.M == m))).FirstOrDefault(m => { var b = Body(m); float mid = b.Y + b.Height / 2; return Math.Abs(Riser(m) - q.X) < 6 * U && q.Y > Math.Min(top, mid) && q.Y < Math.Max(top, mid); }); }
+        bool LevelAt(PointF p) { if (Net == null || Wall == null || Net.Lines.Count == 0) return false; var q = Px(p.X, p.Y); return Math.Abs(Px(0, Hh - Net.Level(Room, Wall)).Y - q.Y) < 8 * U && p.X > 0 && p.X < L; }
         protected override RectangleF? Chosen { get { if (Sel == null || Wall == null || Sel.Wall != Wall.Id) return null; var q = Body(Sel); var d = Place(Sel); foreach (var p in new[] { d.PillX, d.PillY }) if (p.Right > q.Left - 90 * U && p.Left < q.Right + 90 * U) q = RectangleF.Union(q, p); return q; } }
 
         /// Прямокутник предмета на екрані.
@@ -359,13 +409,14 @@ namespace Skan3D
             if (Wall == null) return false;
             if (Tool == "measure") { From = To = Clamp(p); return true; }
             if (Sel != null && Sel.Wall == Wall.Id) { var d = Place(Sel); var q = Px(p.X, p.Y); bool On(PointF a) => Math.Abs(a.X - q.X) + Math.Abs(a.Y - q.Y) < 16 * U; refs = On(d.KnobX) ? "x" : On(d.KnobY) ? "y" : null; if (refs != null) { aim = null; return true; } pill = d.PillX.Contains(q) ? "x" : d.PillY.Contains(q) ? "y" : null; if (pill != null) { pillWas = (Sel.Ox, Sel.Oy); return true; } }
-            if (Plus) return false; drag = Near(p); if (drag == null) return false; held.Clear(); start = p; bool many = Many.Contains(drag); foreach (var m in many ? Many.Where(m => m.Wall == Wall.Id).ToList() : new List<Mark> { drag }) held[m] = new PointF((float)m.X, (float)m.Y); if (many) return true;
+            if (Plus) return false; slide = null; lift = false; drag = Near(p); if (drag == null && Tool == null) { slide = RiserAt(p); if (slide == null) lift = LevelAt(p); tug = slide != null ? p.X : p.Y; return slide != null || lift; } if (drag == null) return false; held.Clear(); start = p; bool many = Many.Contains(drag); foreach (var m in many ? Many.Where(m => m.Wall == Wall.Id).ToList() : new List<Mark> { drag }) held[m] = new PointF((float)m.X, (float)m.Y); if (many) return true;
             Many.Clear(); Sel = drag; Changed?.Invoke(); Invalidate(); return true;
         }
         void Put(Mark m, PointF p) { p = Clamp(p); m.X = Math.Round(p.X / Wall.K, 3); m.Y = Math.Round((Hh - p.Y) / Room.Hk, 3); }
-        protected override void Drag(PointF p) { if (Tool == "measure") To = Clamp(p); else if (pill != null) { if (pill == "x") Sel.Ox = Math.Round(p.Y - Pos(Sel).Y, 3); else Sel.Oy = Math.Round(p.X - Pos(Sel).X, 3); } else if (refs != null) { double v = refs == "x" ? p.X : Hh - p.Y; aim = Room.Refs(Sel, refs == "x").OrderBy(r => Math.Abs(r.v - v)).First(); } else if (drag != null) { if (held.Count == 1) Put(drag, p); else foreach (var h in held) Put(h.Key, new PointF((float)(h.Value.X * Wall.K) + p.X - start.X, (float)(Hh - h.Value.Y * Room.Hk) + p.Y - start.Y)); } Invalidate(); }
+        protected override void Drag(PointF p) { if (slide != null || lift) { tug = slide != null ? Clamp(p).X : Clamp(p).Y; Invalidate(); return; } if (Tool == "measure") To = Clamp(p); else if (pill != null) { if (pill == "x") Sel.Ox = Math.Round(p.Y - Pos(Sel).Y, 3); else Sel.Oy = Math.Round(p.X - Pos(Sel).X, 3); } else if (refs != null) { double v = refs == "x" ? p.X : Hh - p.Y; aim = Room.Refs(Sel, refs == "x").OrderBy(r => Math.Abs(r.v - v)).First(); } else if (drag != null) { if (held.Count == 1) Put(drag, p); else foreach (var h in held) Put(h.Key, new PointF((float)(h.Value.X * Wall.K) + p.X - start.X, (float)(Hh - h.Value.Y * Room.Hk) + p.Y - start.Y)); } Invalidate(); }
         protected override void Drop(PointF p)
         {
+            if (slide != null) { var m0 = slide; slide = null; Jogged?.Invoke(m0, Math.Round(tug - Pos(m0).X, 3)); Invalidate(); return; } if (lift) { lift = false; Lifted?.Invoke(Math.Round(Hh - tug, 3)); Invalidate(); return; }
             if (Tool == "measure") { Changed?.Invoke(); return; }
             if (pill != null) { pill = null; double? nx = Sel.Ox, nyy = Sel.Oy; Sel.Ox = pillWas.Item1; Sel.Oy = pillWas.Item2; int k = Room.Marks.IndexOf(Sel); Room.Edit(() => { Room.Marks[k].Ox = nx; Room.Marks[k].Oy = nyy; }); Changed?.Invoke(); Invalidate(); return; }
             if (refs != null) { bool x1 = refs == "x"; refs = null; if (aim is var a && a.HasValue) { int k = Room.Marks.IndexOf(Sel); Room.Edit(() => { if (x1) { Room.Marks[k].Rx = a.Value.id; Room.Marks[k].Ox = null; } else { Room.Marks[k].Ry = a.Value.id; Room.Marks[k].Oy = null; } }); } aim = null; Changed?.Invoke(); Invalidate(); return; }
@@ -376,7 +427,7 @@ namespace Skan3D
         protected override void Pick(PointF p)
         {
             if (Wall == null || Tool == "measure" || refs != null || pill != null) { refs = null; pill = null; return; }
-            drag = null; if (Plus && Tool == null) { var one = Near(p); if (one == null) return; if (Many.Count == 0 && Sel != null) Many.Add(Sel); if (!Many.Remove(one)) Many.Add(one); Settle(); return; } Many.Clear();
+            drag = null; slide = null; lift = false; if (Plus && Tool == null) { var one = Near(p); if (one == null) return; if (Many.Count == 0 && Sel != null) Many.Add(Sel); if (!Many.Remove(one)) Many.Add(one); Settle(); return; } Many.Clear();
             if (p.X < 0 || p.Y < 0 || p.X > L || p.Y > Hh) { Sel = null; Spot = null; }
             else if (Tool != null && Near(p) == null)
             {
@@ -401,6 +452,7 @@ namespace Skan3D
             {
                 Label(g, Ink.M(L) + " м" + (Photo == null && !Busy && Boost <= 1 ? ", без фото" : ""), fb, Ink.Text, new PointF((a.X + b.X) / 2, a.Y - 15 * U), 0, false);
                 var here = Room.Marks.Where(m => m.Wall == Wall.Id).ToList(); if (Net != null) Cables(g, here);
+                if ((slide != null || lift) && Moved) using (var pen = new Pen(Ink.Tape, 3 * U) { DashStyle = DashStyle.Dash }) { var z = Px(tug, tug); if (slide != null) { g.DrawLine(pen, z.X, a.Y, z.X, b.Y); Label(g, Ink.M(Math.Abs(tug - Pos(slide).X)) + " м від приладу", f, Ink.Text, new PointF(z.X, a.Y + 16 * U), 0, true); } else { g.DrawLine(pen, a.X, z.Y, b.X, z.Y); Label(g, "висота " + Ink.M(Hh - tug) + " м", f, Ink.Text, new PointF((a.X + b.X) / 2, z.Y - 14 * U), 0, true); } }
                 foreach (var m in here) Plate(g, m, Px(Pos(m).X, Pos(m).Y), m == Sel || Many.Contains(m));
                 if (Sel != null && here.Contains(Sel)) Dims(g, Sel, f);
                 if (Spot.HasValue && Sel == null) { var c = Px(Spot.Value.X, Spot.Value.Y); using (var p = new Pen(Ink.Tape, 2 * U)) g.DrawEllipse(p, c.X - 8 * U, c.Y - 8 * U, 16 * U, 16 * U); }

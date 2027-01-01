@@ -75,6 +75,7 @@ namespace Skan3D
                 if (panels.TryGetValue(0, out var m0)) { if (m0 == 0) { dst.Board = src.Board; dst.Main = src.Main; } else dst.Panels.Add(new PanelDef { Id = m0, Name = "Щит, " + r.Title, Board = src.Board, Plan = r.Marks.Any(m => m.Kind == "Щит") }); }
                 foreach (var x in src.Panels) { x.Id = panels[x.Id]; x.Parent = panels.TryGetValue(x.Parent, out var up) ? up : 0; dst.Panels.Add(x); }
             }
+            foreach (var w in src.Ways.Where(w => w.Key.StartsWith(dir + "|"))) dst.Ways[w.Key] = w.Value; foreach (var w in src.Heights.Where(w => w.Key.StartsWith(dir + "|"))) dst.Heights[w.Key] = w.Value;
             r.Edit(() => { r.Object = to?.Name ?? ""; foreach (var m in r.Marks) { m.Group = groups.TryGetValue(m.Group, out var g) ? g : 0; if (m.Kind == "Щит") m.Panel = panels.TryGetValue(Math.Max(0, m.Panel), out var p) ? p : -1; } }); Finish(dst);
             void Finish(NetSettings s) { if (to != null) { to.Set = s; to.Set.Title = to.Name; to.Rooms.Add(r); to.Save(root); } else Put(Path.Combine(r.Folder, "elektryka.json"), s); from.Rooms.RemoveAll(x => x.Folder == r.Folder); if (from.Name != "") { from.Set.Title = from.Name; from.Save(root); } }
         }
