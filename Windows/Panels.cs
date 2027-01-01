@@ -95,7 +95,7 @@ namespace Skan3D
                     float s = Font.Height * 1.5f, x = r.X + 12 * u; Table.Badge(g, l, x, r.Y + (h - s) / 2, s); x += s + 11 * u; float top = r.Y + (h - 2 * Font.Height) / 2;
                     g.DrawString(l.Name + (Net.Set.Phases == 3 ? $", L{l.Phase + 1}" : ""), bold, t, new RectangleF(x, top, name, Font.Height + 2), cut); g.DrawString($"{Net.Kw(l.P)}, точок: {l.Dots.Count}", Font, soft, new RectangleF(x, top + Font.Height, name, Font.Height + 2), cut);
                     float bx = x + name + 10 * u, bw = r.Right - right - 14 * u - bx; if (bw > 50 * u) Bar(g, new RectangleF(bx, r.Y + h / 2 - 5.5f * u, bw, 11 * u), (float)(l.I / l.Breaker), Ink.Of(l));
-                    g.DrawString($"{l.I.ToString("0.0").Replace('.', ',')} з {l.Breaker} А", bold, t, new RectangleF(r.Right - right - 10 * u, top, right, Font.Height + 2), end); g.DrawString($"{l.Cable}, {Ink.One(l.Length)} м", Font, soft, new RectangleF(r.Right - right - 10 * u, top + Font.Height, right, Font.Height + 2), end); hits.Add((r, l));
+                    g.DrawString($"{l.I.ToString("0.0").Replace('.', ',')} з {l.Breaker} А", bold, t, new RectangleF(r.Right - right - 10 * u, top, right, Font.Height + 2), end); string cable = $"{l.Cable}, {Ink.One(l.Length)} м"; float cw = Math.Max(right, g.MeasureString(cable, Font).Width + 4); g.DrawString(cable, Font, soft, new RectangleF(r.Right - cw - 10 * u, top + Font.Height, cw, Font.Height + 2), end); hits.Add((r, l));
                 }
             }
         }
