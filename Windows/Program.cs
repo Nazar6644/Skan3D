@@ -357,6 +357,11 @@ namespace Skan3D
                 f.rooms.Plan.Many.Clear(); f.rooms.Plan.Many.Add(f.rooms.Room.Marks.First(m => m.Kind == "Розетка")); f.rooms.Plan.Settle(); f.rooms.Plan.Type('1'); f.rooms.Plan.Type('2'); f.rooms.Plan.Type('0'); Save("24");
                 using (var t = new System.Windows.Forms.Timer { Interval = 700 }) { t.Tick += (s, e) => { t.Stop(); var d = Application.OpenForms.Cast<Form>().FirstOrDefault(x => x.Modal); if (d == null) return; using (var b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, d.Size)); b.Save(Path.ChangeExtension(path, null) + "25.png"); } d.Close(); }; t.Start(); f.rooms.Keys0(); }
                 File.WriteAllBytes(Path.ChangeExtension(path, null) + "2.pdf", f.rooms.ProjectPdf());
+                // Резерв, слабкострумовий щит, документи.
+                f.rooms.Plan.Typed = ""; f.rooms.Plan.Many.Clear(); BoardView.Shelf.Clear(); BoardView.Shelf.Add("res"); f.rooms.Try0(s => { s.Reserve = "both"; s.LowBoard = "on"; }); f.Show("load"); Save("26"); f.Show("board"); f.rooms.ShowKind("res"); Save("27"); f.rooms.ShowKind("low"); Save("28"); f.Show("docs"); f.rooms.Docs.Go("loads"); Save("29"); f.rooms.Docs.Go("contract"); Save("30");
+                File.WriteAllBytes(Path.ChangeExtension(path, null) + "3.pdf", f.rooms.PackPdf(f.rooms.Docs.All.Select(d => d.Id)));
+                // Креслення з нуля: так, як це робить людина.
+                Project.New(root, "Новий дім", "house", "", ""); f.rooms.Reload(); f.rooms.GoProject("o:новий дім"); f.Show("draw"); Save("31"); f.rooms.Sketch(); Save("32"); f.Show("plan"); Save("33");
             }
         }
 

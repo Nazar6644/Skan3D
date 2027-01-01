@@ -223,6 +223,18 @@ namespace Skan3D
             long x0 = o.Position; S($"xref\n0 {at.Count + 1}\n0000000000 65535 f \n"); foreach (var p in at) S($"{p:0000000000} 00000 n \n"); S($"trailer\n<</Size {at.Count + 1}/Root 1 0 R>>\nstartxref\n{x0}\n%%EOF\n"); return o.ToArray();
         }
 
+        // MARK: для знімків і перевірки
+
+        public void Try0(Action<NetSettings> a) => Settings(() => a(set));
+        public void ShowKind(string kind) { var n = net.Nodes.FirstOrDefault(x => x.Def?.Kind == kind); if (n != null) ShowPanel(n.Id); }
+        /// Три кімнати й двір для знімка.
+        public void Sketch()
+        {
+            Draw.Edit(d => { DraftRoom R(string n, double x0, double y0, double x1, double y1, bool yard = false) { var r = new DraftRoom { Id = d.Next(), Name = n, Yard = yard, H = yard ? 2 : 2.7, Pts = { x0, y0, x1, y0, x1, y1, x0, y1 }, At = "2027-01-02T10:00:00" }; r.Dir = "Креслення 2027-01-02 10-00-0" + r.Id; d.Rooms.Add(r); return r; } void H(DraftRoom r, int e, double x, double w, string kind) => r.Holes.Add(new DraftHole { Id = d.Next(), Edge = e, X = x, W = w, H = kind == "windows" ? 1.4 : 2.05, Bottom = kind == "windows" ? 0.9 : 0, Kind = kind });
+                var a = R("Вітальня", 0, 0, 5.2, 3.9); var b = R("Кухня", 5.32, 0, 8.6, 3.9); var c = R("Коридор", 0, 4.02, 8.6, 5.6); var y = R("Двір", 8.84, 0, 14, 5.6, true); H(a, 0, 1.6, 2, "windows"); H(b, 0, 0.9, 1.4, "windows"); H(a, 2, 2, 0.9, "doors"); H(b, 2, 1, 0.9, "doors"); H(c, 1, 0.3, 1, "doors"); });
+            Draw.Whole(); Draw.SelRoom = Draw.D.Rooms[0].Id; Draw.SelEdge = 1; Side();
+        }
+
         // MARK: реквізити й ціни
 
         Form Dialog(string title) { var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font, BackColor = Ink.Paper, ForeColor = Ink.Text }; Ink.Title(f); return f; }
