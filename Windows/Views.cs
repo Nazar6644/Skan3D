@@ -79,8 +79,8 @@ namespace Skan3D
             tips = new List<Tip>(); if (Room == null || Kit == null || Boost > 1) return; float u = U * Ink.Scale;
             using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var mid = new StringFormat { Alignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap })
             {
-                var all = Kit(); float[] w = all.Select(t => Math.Max(64 * u, g.MeasureString(t.Text, f).Width + 14 * u)).ToArray(); float gap = all.Count(t => t.Gap) * 9 * u, sum = w.Sum() + gap + 12 * u, k = Math.Min(1, (Width - PadL - 16 * u) / sum), h = 62 * u, x = PadL + (Width - PadL - sum * k) / 2, y = Height - h - 8 * u;
-                Ink.Card(g, new RectangleF(x, y, sum * k, h), 13 * u, Ink.Field, U); x += 6 * u;
+                var all = Kit(); bool none = all.Count == 0; float[] w = all.Select(t => Math.Max(64 * u, g.MeasureString(t.Text, f).Width + 14 * u)).ToArray(); float gap = all.Count(t => t.Gap) * 9 * u, sum = w.Sum() + gap + 12 * u, k = Math.Min(1, (Width - PadL - 16 * u) / sum), h = 62 * u, x = PadL + (Width - PadL - sum * k) / 2, y = Height - h - 8 * u;
+                if (!none) Ink.Card(g, new RectangleF(x, y, sum * k, h), 13 * u, Ink.Field, U); x += 6 * u;
                 for (int i = 0; i < all.Count; i++)
                 {
                     var t = all[i]; if (t.Gap) { using (var p = new Pen(Ink.Line, U)) g.DrawLine(p, x + 4 * u, y + 12 * u, x + 4 * u, y + h - 12 * u); x += 9 * u * k; }
@@ -97,9 +97,9 @@ namespace Skan3D
                 if (framing && Moved) { var a = Px(corner.X, corner.Y); var b = Px(edge.X, edge.Y); var q = RectangleF.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)); using (var s = new SolidBrush(Color.FromArgb(36, Ink.Petrol))) g.FillRectangle(s, q); using (var p = new Pen(Ink.Petrol, 1.4f * U) { DashStyle = DashStyle.Dash }) g.DrawRectangle(p, q.X, q.Y, q.Width, q.Height); }
                 if (Typed != "" && Ask != null)
                 {
-                    using (var fb = new Font("Segoe UI Semibold", 13f * Ink.Scale)) { string t = $"{Ask}: {Typed} см", n = "Enter – поставити, Tab – інший розмір, Esc – ні"; float tw = Math.Max(g.MeasureString(t, fb).Width, g.MeasureString(n, f).Width) + 28 * u; var q = new RectangleF(PadL + (Width - PadL - tw) / 2, 8 * u, tw, fb.Height + f.Height + 18 * u); Ink.Card(g, q, 10 * u, Ink.Field, U); using (var b = new SolidBrush(Ink.Text)) g.DrawString(t, fb, b, q.X + tw / 2, q.Y + 7 * u, mid); using (var b = new SolidBrush(Ink.Soft)) g.DrawString(n, f, b, q.X + tw / 2, q.Y + 9 * u + fb.Height, mid); }
+                    using (var fb = new Font("Segoe UI Semibold", 13f * Ink.Scale)) { string t = $"{Ask}, {Typed} см", n = "Enter – поставити, Tab – інший розмір, Esc – ні"; float tw = Math.Max(g.MeasureString(t, fb).Width, g.MeasureString(n, f).Width) + 28 * u; var q = new RectangleF(PadL + (Width - PadL - tw) / 2, 8 * u, tw, fb.Height + f.Height + 18 * u); Ink.Card(g, q, 10 * u, Ink.Field, U); using (var b = new SolidBrush(Ink.Text)) g.DrawString(t, fb, b, q.X + tw / 2, q.Y + 7 * u, mid); using (var b = new SolidBrush(Ink.Soft)) g.DrawString(n, f, b, q.X + tw / 2, q.Y + 9 * u + fb.Height, mid); }
                 }
-                if (Chosen is RectangleF at && !Moved && Near1?.Invoke() is List<Tip> near && near.Count > 0)
+                if (Typed == "" && Chosen is RectangleF at && !Moved && Near1?.Invoke() is List<Tip> near && near.Count > 0)
                 {
                     w = near.Select(t => g.MeasureString(t.Text, f).Width + 42 * u).ToArray(); sum = w.Sum(); h = 36 * u; x = Math.Max(6 * u, Math.Min(Width - sum - 6 * u, at.X + at.Width / 2 - sum / 2)); float y1 = at.Y - h - 8 * u; if (y1 < 4 * u) y1 = at.Bottom + 8 * u; if (y1 + h > y - 4 * u) y1 = Math.Max(4 * u, at.Y - h - 8 * u);
                     var back = Ink.Text; var fore = Ink.Dark ? Color.FromArgb(21, 41, 43) : Color.White; Ink.Card(g, new RectangleF(x, y1, sum, h), 9 * u, back, U);
@@ -139,7 +139,7 @@ namespace Skan3D
         }
         /// Один вибраний – це звичайний вибір, кілька – група.
         public void Settle() { SelLine = null; SelMark = Many.Count == 1 ? Many.First() : null; Sel = SelMark?.Wall >= 0 ? Room.Walls[SelMark.Wall] : null; if (Many.Count < 2) Many.Clear(); Invalidate(); Changed?.Invoke(); }
-        public override string Ask => SelMark == null || SelMark.Wall < 0 ? null : (Second ? "Висота, від: " : "Від: ") + Room.Ref(SelMark, !Second).name;
+        public override string Ask => SelMark == null || SelMark.Wall < 0 ? null : "Від: " + Room.Ref(SelMark, !Second).name;
         protected override void Exact(double cm)
         {
             var m = SelMark; if (m == null) return; var now = m.Copy(); if (drag == m) Back(); drag = null; int i = Room.Marks.IndexOf(m); if (i < 0) return; Room.Edit(() => { var x = Room.Marks[i]; x.Wall = now.Wall; x.X = now.X; x.Y = now.Y; Room.Away(x, !Second, cm / 100); }); Changed?.Invoke();
@@ -312,7 +312,7 @@ namespace Skan3D
         protected override void Frame(RectangleF box, bool add) { if (!add) Many.Clear(); else if (Many.Count == 0 && Sel != null) Many.Add(Sel); var a = Px(box.X, box.Y); var b = Px(box.Right, box.Bottom); var q = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y); foreach (var m in Room.Marks.Where(m => m.Wall == Wall.Id && Body(m).IntersectsWith(q))) Many.Add(m); Settle(); }
         public void Settle() { Sel = Many.Count == 1 ? Many.First() : null; if (Many.Count < 2) Many.Clear(); Spot = null; Invalidate(); Changed?.Invoke(); }
         protected override void Menu(PointF p, Point at) { if (Wall == null) return; var k = Near(p); if (k != null && !Many.Contains(k)) { Many.Clear(); Sel = k; Spot = Pos(k); Invalidate(); Changed?.Invoke(); } WantMenu?.Invoke(k, at); }
-        public override string Ask => Sel == null || Wall == null || Sel.Wall != Wall.Id ? null : (Second ? "Висота, від: " : "Від: ") + Room.Ref(Sel, !Second).name;
+        public override string Ask => Sel == null || Wall == null || Sel.Wall != Wall.Id ? null : "Від: " + Room.Ref(Sel, !Second).name;
         protected override void Exact(double cm) { var m = Sel; if (m == null) return; double x = m.X, y = m.Y; if (drag == m) Back(); drag = null; int i = Room.Marks.IndexOf(m); if (i < 0) return; Room.Edit(() => { var q = Room.Marks[i]; q.X = x; q.Y = y; Room.Away(q, !Second, cm / 100); }); Spot = Pos(m); Changed?.Invoke(); }
         void Back() { foreach (var h in held) { h.Key.X = h.Value.X; h.Key.Y = h.Value.Y; } }
         double L => Wall == null ? 4 : Wall.Length;

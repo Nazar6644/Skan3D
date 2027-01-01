@@ -210,7 +210,7 @@ namespace Skan3D
         {
             var power = Dots.Where(d => d.Socket || d.Light || d.M.Kind == "Вимикач").ToList();
             var free = power.Where(d => Def(d.M) == null).ToList(); var sockets = free.Where(d => d.Socket).ToList();
-            foreach (var n in Nodes) { var lamps = free.Where(d => !d.Socket && HomeOf(d) == n).ToList(); if (lamps.Count > 0) Lines.Add(new Line { Key = "light|" + n.Id, Name = n == Root ? "Світло" : "Світло, " + n.Name, Lit = true, Dots = lamps }); }
+            foreach (var n in Nodes) { var lamps = free.Where(d => !d.Socket && HomeOf(d) == n).ToList(); if (lamps.Count > 0) Lines.Add(new Line { Key = "light|" + n.Id, Name = n == Root ? "Світло" : "Світло, " + (lamps.Select(d => d.R).Distinct().Count() == 1 ? lamps[0].R.Title : n.Name), Lit = true, Dots = lamps }); }
             bool Alone(Dot d) => d.A.Own || d.W > 3600;
             string Dir(Room r) => System.IO.Path.GetFileName(r.Folder ?? ""); foreach (var d in sockets.Where(Alone)) Lines.Add(new Line { Key = $"own|{Dir(d.R)}|{d.M.Id}", Name = d.Title + (Rooms.Count > 1 && sockets.Count(q => q.M.Load == d.M.Load) > 1 ? ", " + d.R.Title : ""), Own = true, Wet = d.A.Wet || d.R.IsWet, Dots = { d } });
             foreach (var g in sockets.Where(d => !Alone(d)).GroupBy(d => d.R))

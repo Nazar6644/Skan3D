@@ -179,7 +179,7 @@ namespace Skan3D
             if (Whole || !Any || Scheme) return false; Lay(); grab = m; drag = null; fresh = null; comb = null; tabbed = false; var px = Px(m.X, m.Y);
             if (PadL > 0) for (int i = 0; i < 2; i++) if (Tab(i).Contains(px)) { Bars = i == 1; tabbed = true; Invalidate(); return true; }
             if (PadL > 0) for (int i = 0; i < Kinds.Length; i++) if (Chip(i).Contains(px)) { fresh = Kinds[i]; mouse = m; return true; }
-            bend = null; if (from != null || NodeAt(m) != null) return true; comb = CombAt(m); if (comb != null) { var q = Bar(comb).Value; combLeft = m.X < q.X + q.Width / 2; return true; } if (Plus) return false; drag = ModAt(m); if (drag != null) return true; var (hit, at) = SegAt(m); if (hit != null) { bend = hit; part = -1 - at; return true; } return false;
+            bend = null; if (from != null) return true; comb = CombAt(m); if (comb != null) { var q = Bar(comb).Value; combLeft = m.X < q.X + q.Width / 2; return true; } if (NodeAt(m) != null) return true; if (Plus) return false; drag = ModAt(m); if (drag != null) return true; var (hit, at) = SegAt(m); if (hit != null) { bend = hit; part = -1 - at; return true; } return false;
         }
         protected override void Drag(PointF m)
         {
@@ -201,12 +201,12 @@ namespace Skan3D
             if (d != null && Many.Contains(d.Id) && Many.Count > 1) { int dr = 0; for (int r = 0; r < B.Rails; r++) if (m.Y > RailY(r) - 0.6f && m.Y < RailY(r) + MH + 0.6f) dr = r - d.Rail; int dx = (int)Math.Round(m.X - grab.X); var ids = Many.ToList(); Invalidate(); if (dx == 0 && dr == 0) return; if (Shift(ids, dx, dr) == null) Say?.Invoke("Туди вибрані модулі не вміщаються"); else Put(ids, dx, dr); return; }
             int w = d != null ? d.K.W : ModKind.Of(k).W, rail = -1; for (int r = 0; r < B.Rails; r++) if (m.Y > RailY(r) - 0.6f && m.Y < RailY(r) + MH + 0.6f) rail = r;
             float left = d != null ? ModX(d) + m.X - grab.X : m.X - w / 2f; if (rail < 0 || m.X < 0 || m.X > W) { Say?.Invoke("Постав модуль на рейку"); Invalidate(); return; }
-            var at = B.Free(w, rail, Math.Max(0, Math.Min(B.Per - w, (int)Math.Round(left - Duct))), d?.Id ?? 0); if (at == null) { Say?.Invoke("На цій рейці немає місця"); Invalidate(); return; }
+            var at = B.Free(w, rail, Math.Max(0, Math.Min(B.Per - w, (int)Math.Round(left - Duct))), d?.Id ?? 0); if (at == null && k != null && ModKind.Of(k).Bar && B.Free(2, rail, Math.Max(0, (int)Math.Round(left - Duct))) is (int, int) two) { Add(k.Substring(0, 2) + "2", two); return; } if (at == null) { Say?.Invoke("На цій рейці немає місця"); Invalidate(); return; }
             if (d != null) { if (at.Value == (d.Rail, d.Pos)) { Invalidate(); return; } int id = d.Id; Edit(s => { var x = s.Mods.First(q => q.Id == id); x.Rail = at.Value.rail; x.Pos = at.Value.pos; }); } else Add(k, at.Value);
         }
         public void Add(string kind, (int rail, int pos)? at = null)
         {
-            var k = ModKind.Of(kind); at = at ?? B.Free(k.W); if (at == null) { Say?.Invoke("Немає місця: додай рейку в корпусі"); return; } int id = B.NextId; Edit(s => s.Mods.Add(new Mod { Id = id, Kind = kind, A = k.A, Rail = at.Value.rail, Pos = at.Value.pos }));
+            var k = ModKind.Of(kind); at = at ?? B.Free(k.W); if (at == null && k.Bar && k.W > 2) { Add(kind.Substring(0, 2) + "2"); return; } if (at == null) { Say?.Invoke("Немає місця: додай рейку в корпусі"); return; } int id = B.NextId; Edit(s => s.Mods.Add(new Mod { Id = id, Kind = kind, A = k.A, Rail = at.Value.rail, Pos = at.Value.pos }));
             SelMod = B.Mods.FirstOrDefault(m => m.Id == id); SelWire = null; SelLine = null; Changed?.Invoke();
         }
         protected override void Pick(PointF m)
@@ -214,7 +214,7 @@ namespace Skan3D
             if (Whole) { var t = forest.FirstOrDefault(q => q.r.Contains(m)); if (t.n != null) OpenPanel?.Invoke(t.n.Id); return; } var chip = fresh; drag = null; fresh = null; bend = null; comb = null; if (tabbed) { tabbed = false; return; } if (!Any) return;
             if (chip != null) { if (chip.StartsWith("comb")) Say?.Invoke("Потягни гребінку на ряд автоматів"); else Add(chip); return; }
             if (Plus && !Scheme && from == null && NodeAt(m) == null && ModAt(m) is Mod pm) { if (Many.Count == 0 && SelMod != null) Many.Add(SelMod.Id); if (!Many.Remove(pm.Id)) Many.Add(pm.Id); Settle(); return; } Many.Clear(); if (Scheme) { var s = tree.FirstOrDefault(t => Math.Abs(m.X - t.x) < 0.9f && Math.Abs(m.Y - t.y) < 0.9f); Choose(s.m, null, null); return; }
-            var n = NodeAt(m); if (n != null) { if (from == null) { from = n; draft.Clear(); mouse = m; Choose(null, null, null); Say?.Invoke($"Від: {Title(n)}. Клацни другу клему або веди провід: кожне клацання – поворот. Esc скасовує"); } else Join(from, n); return; }
+            var n = from == null && CombAt(m) != null ? null : NodeAt(m); if (n != null) { if (from == null) { from = n; draft.Clear(); mouse = m; Choose(null, null, null); Say?.Invoke($"Від: {Title(n)}. Клацни другу клему або веди провід: кожне клацання – поворот. Esc скасовує"); } else Join(from, n); return; }
             if (from != null) { if (ModAt(m) != null || m.X < 0 || m.X > W || m.Y < 0 || m.Y > body) { Say?.Invoke("Веди провід повз модулі, у межах щита"); return; } var a = draft.Count > 0 ? draft[draft.Count - 1] : nodes.First(q => q.id == from).p; if (Math.Abs(a.X - m.X) < 0.12f) m.X = a.X; if (draft.Count > 0 && Math.Abs(a.Y - m.Y) < 0.12f) m.Y = a.Y; draft.Add(m); Invalidate(); return; }
             var cb = CombAt(m); if (cb != null) { Choose(null, cb, null); return; }
             var mod = ModAt(m); if (mod != null) { Choose(mod, null, null); return; } var w = WireAt(m); if (w != null) { Choose(null, w, null); return; }
@@ -262,7 +262,7 @@ namespace Skan3D
             var at = Teeth(w).Select(n => nodes.FirstOrDefault(q => q.id == n)).Where(q => q.id != null).ToList(); if (at.Count < 2) return null;
             float a = at.Min(q => q.p.X), b = at.Max(q => q.p.X), y = at[0].p.Y - 0.3f - (w.Pole == "N" ? 0.42f : 0.2f); return new RectangleF(a - 0.25f, y, b - a + 0.5f, 0.17f);
         }
-        Wire CombAt(PointF p) { foreach (var g in B.Combs()) foreach (var w in g.GroupBy(w => w.Pole).Select(x => x.First())) if (Seen(w) && Bar(w) is RectangleF r && RectangleF.Inflate(r, 0.02f, 0.04f).Contains(p)) return w; return null; }
+        Wire CombAt(PointF p) { foreach (var g in B.Combs()) foreach (var w in g.GroupBy(w => w.Pole).Select(x => x.First())) if (Seen(w) && Bar(w) is RectangleF r && RectangleF.Inflate(r, 0.02f, Math.Max(0.04f, 2 * U / S)).Contains(p)) return w; return null; }
         void Combs(Graphics g)
         {
             foreach (var set in B.Combs()) foreach (var half in set.GroupBy(w => w.Pole).OrderBy(x => x.Key == "N" ? 0 : 1))
@@ -448,7 +448,7 @@ namespace Skan3D
         /// Розкладка дерева: головний угорі, під ним ті, що від нього живляться.
         void Forest()
         {
-            if (grown == (object)Net) return; grown = Net; forest.Clear(); const float w = 5.2f, h = 2.5f, gx = 0.7f, gy = 2.1f; float next = 0; int deep = 0;
+            if (grown == (object)Net) return; grown = Net; forest.Clear(); const float w = 6f, h = 2.5f, gx = 0.7f, gy = 2.1f; float next = 0; int deep = 0;
             float Walk(PanelNode n) { deep = Math.Max(deep, n.Depth); var at = forest.Count; forest.Add((n, RectangleF.Empty)); float x; if (n.Kids.Count == 0) { x = next; next += w + gx; } else { var xs = n.Kids.Select(Walk).ToList(); x = (xs.First() + xs.Last()) / 2; } forest[at] = (n, new RectangleF(x, n.Depth * (h + gy), w, h)); return x; }
             Walk(Net.Root); if (Net.Rack != null && Net.Rack.M.Kind != "Щит") { forest.Add((null, new RectangleF(next, 0, w, h))); next += w + gx; } wideW = Math.Max(w, next - gx); wideH = deep * (h + gy) + h;
         }
