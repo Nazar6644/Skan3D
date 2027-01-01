@@ -73,7 +73,7 @@ namespace Skan3D
             {
                 foreach (var b in src.Boards) NetSettings.Rekey(b, Key); foreach (var w in src.Where) if (panels.TryGetValue(w.Value, out var at)) dst.Where[Key(w.Key)] = at;
                 if (panels.TryGetValue(0, out var m0)) { if (m0 == 0) { dst.Board = src.Board; dst.Main = src.Main; } else dst.Panels.Add(new PanelDef { Id = m0, Name = "Щит, " + r.Title, Board = src.Board, Plan = r.Marks.Any(m => m.Kind == "Щит") }); }
-                foreach (var x in src.Panels) { x.Id = panels[x.Id]; x.Parent = panels.TryGetValue(x.Parent, out var up) ? up : 0; dst.Panels.Add(x); }
+                foreach (var x in src.Panels.Where(x => x.Kind == "" || !dst.Panels.Any(q => q.Kind == x.Kind)).ToList()) { x.Id = panels[x.Id]; x.Parent = panels.TryGetValue(x.Parent, out var up) ? up : 0; dst.Panels.Add(x); }
             }
             // Накреслена кімната забирає з собою і своє місце на кресленні.
             var drawn = from.Set.Plan?.Rooms.FirstOrDefault(x => x.Dir == dir); if (drawn != null) { from.Set.Plan.Rooms.Remove(drawn); if (dst.Plan == null) dst.Plan = new Draft { Thick = from.Set.Plan.Thick, H = from.Set.Plan.H }; drawn.Id = dst.Plan.Next(); foreach (var h in drawn.Holes) h.Id = dst.Plan.Next(); dst.Plan.Rooms.Add(drawn); }

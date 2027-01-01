@@ -184,7 +184,7 @@ namespace Skan3D
         {
             var marks = Dots.Where(d => d.M.Kind == "Щит").OrderBy(d => d.M.Panel < 0 ? int.MaxValue : d.M.Panel).ThenBy(d => Math.Abs(d.R.Storey)).ThenBy(d => d.R.Folder).ThenBy(d => d.M.Id).ToList(); var used = new HashSet<int>();
             // Щит резерву й слабкострумовий з'являються самі, коли в них є потреба.
-            bool rack = Dots.Any(d => d.M.Kind == "Слабкострумова шафа"); void Ensure(string kind, string name) { if (Set.Panels.Any(p => p.Kind == kind)) return; Set.Panels.Add(new PanelDef { Id = Set.Panels.Select(p => p.Id).Concat(marks.Select(m => m.M.Panel)).DefaultIfEmpty(0).Max() + 1, Kind = kind, Name = name, Far = kind == "res" ? 3 : 10, Board = new BoardSpec { Per = kind == "low" ? 24 : 12 } }); Renewed = true; }
+            bool rack = Dots.Any(d => d.M.Kind == "Слабкострумова шафа"); void Ensure(string kind, string name) { if (Set.Panels.Any(p => p.Kind == kind)) return; Set.Panels.Add(new PanelDef { Id = Math.Max(0, Set.Panels.Select(p => p.Id).Concat(marks.Select(m => m.M.Panel)).DefaultIfEmpty(0).Max()) + 1, Kind = kind, Name = name, Far = kind == "res" ? 3 : 10, Board = new BoardSpec { Per = kind == "low" ? 24 : 12 } }); Renewed = true; }
             bool res = Set.Reserve != "none", low = Set.LowBoard == "on" || Set.LowBoard == "auto" && rack && (!Set.Board.Manual || Set.Panels.Any(p => p.Kind == "low")); if (res) Ensure("res", "Щит резерву"); if (low) Ensure("low", "Слабкострумовий щит"); bool Live(PanelDef p) => p.Kind == "" || Set.Panels.First(q => q.Kind == p.Kind) == p && (p.Kind == "res" ? res : low);
             foreach (var d in marks)
             {

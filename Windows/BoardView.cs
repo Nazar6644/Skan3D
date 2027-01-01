@@ -22,7 +22,8 @@ namespace Skan3D
         const float MH = 3.3f, Lane = 0.18f, Cap = 0.8f, Top = 0.62f; float Duct = 1.5f, DuctR = 1.5f; 
 
         /// Ширина списку модулів; Shut – згорнуто до вузької смужки.
-        public static float PalW = 200; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Width < 520 * U);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string t);
+        public static float PalW = 226; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Width < 520 * U);
         protected override float PadL => !palette ? 0 : (Shut ? 30 : Math.Min(PalW, Width * 0.45f / (U * Ink.Scale))) * U * Ink.Scale;
         protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(-0.35f, -0.35f, W + 0.7f, total + 0.5f); } }
 
@@ -218,7 +219,7 @@ namespace Skan3D
         /// Поле пошуку живе поверх полотна, коли список розгорнуто.
         void Finder()
         {
-            bool show = palette && !Shut && Any && Boost <= 1; if (find == null) { if (!show) return; find = new Entry("", new Font("Segoe UI", 9f * Ink.Scale)); find.Box.AccessibleName = "Пошук модуля"; find.Box.TextChanged += (s, e) => { palScroll = 0; Invalidate(); }; Controls.Add(find); }
+            bool show = palette && !Shut && Any && Boost <= 1; if (find == null) { if (!show) return; find = new Entry("", new Font("Segoe UI", 9f * Ink.Scale)); find.Box.AccessibleName = "Пошук модуля"; find.Box.HandleCreated += (s, e) => { try { SendMessage(((Control)s).Handle, 0x1501, (IntPtr)1, "Пошук модуля"); } catch (EntryPointNotFoundException) { } catch (DllNotFoundException) { } }; find.Box.TextChanged += (s, e) => { palScroll = 0; Invalidate(); }; Controls.Add(find); }
             float u = U * Ink.Scale; var b = new Rectangle((int)(12 * u), (int)(40 * u), (int)(PadL - 24 * u), find.Height); if (find.Bounds != b) find.Bounds = b; if (find.Visible != show) find.Visible = show;
         }
         protected override bool Framed => Any && !Scheme && !Whole && from == null;

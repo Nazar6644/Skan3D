@@ -282,7 +282,7 @@ void EditBoard(Action<BoardSpec> a)
         public void GoProject(string key)
         {
             shown = key; stay = true; var p = projects.FirstOrDefault(x => x.Key == key);
-            if (p != null) { if (p.Rooms.Count == 0) { empty = p; room = null; Bind(); } else { empty = null; if (room == null || Project.KeyOf(room) != p.Key) Open(p.Rooms[0].Folder); } } home.Top0(); WantHome?.Invoke(); stay = false;
+            if (p != null) { if (p.Rooms.Count == 0) { empty = p; room = null; List(); Bind(); } else { empty = null; if (room == null || Project.KeyOf(room) != p.Key) Open(p.Rooms[0].Folder); } } home.Top0(); WantHome?.Invoke(); stay = false;
         }
         void OpenTile(string key)
         {
@@ -793,7 +793,7 @@ void EditBoard(Action<BoardSpec> a)
                         Change(() => room.TapeHeight = v);
                     });
                     if (set.Type == "house" || net.Rooms.Any(q => q.Floor != 1)) Pick("Поверх", Enumerable.Range(-2, 12).Where(q => q != 0).Select(q => (q.ToString(), Room.FloorName(q))).ToArray(), room.Floor.ToString(), v => { Change(() => room.Floor = int.Parse(v)); List(); });
-                    Num("Від щита сюди, м", room.Feed, 0, 200, v => Change(() => room.Feed = v)); Tick("Вологе приміщення", room.IsWet, v => Change(() => room.Wet = v));
+                    if (room.Drawn && net?.Panel?.R.Drawn == true) Text("Відстань від щита рахується з креслення."); else Num("Від щита сюди, м", room.Feed, 0, 200, v => Change(() => room.Feed = v)); Tick("Вологе приміщення", room.IsWet, v => Change(() => room.Wet = v));
                     if (Plan.SelLine != null) LineInfo(Plan.SelLine); else if (net.Lines.Count > 0) { Row("Груп", net.Lines.Count.ToString()); Row("Потужність", Net.Kw(net.Demand)); }
                     side.Controls.Add(Btn("Розетки й світло на один автомат", OneLine)); Text("Клацни стіну, щоб виправити її розмір. Подвійне клацання відкриває її фото. Ctrl і клацання вибирає кілька розеток.");
                     if (room.Simple) Text("Це вимір без фото, висоту вікон від підлоги в ньому не записано. Щоб мати фото стін, скануй режимом «Приміщення».");
