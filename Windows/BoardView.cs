@@ -10,7 +10,7 @@ namespace Skan3D
     /// Щит спереду: модулі перетягуються по рейках, проводи – клацанням клеми на клему. Одиниця – ширина модуля, 17,5 мм.
     class BoardView : Sheet
     {
-        public Net Net; public Mod SelMod; public Wire SelWire; public string SelLine; public bool Scheme, Whole, Bars, ShowL = true, ShowN = true, ShowPe = true;
+        public Net Net; public Mod SelMod; public Wire SelWire; public string SelLine; public bool Scheme, Whole, ShowL = true, ShowN = true, ShowPe = true;
         public event Action Changed; public event Action<string> Say; public event Action<int> OpenPanel; public event Action<Point> WantMenu;
         /// Кілька вибраних модулів.
         public readonly HashSet<int> Many = new HashSet<int>(); Wire comb; bool combLeft, tabbed;
@@ -19,14 +19,16 @@ namespace Skan3D
         /// Переніс кінець проводу на клему: сторінка питає про обмін і зберігає.
         public Action<int, bool, string> Rewire; Mod drag; string fresh; PointF grab; string over;
         BoardSpec B => Net?.Board.Spec; bool Any => Net != null && (Net.Cur.Lines.Count > 0 || B.Mods.Count > 0);
-        const float MH = 3.3f, Lane = 0.18f, Cap = 0.8f, Top = 0.62f; float Duct = 1.5f, DuctR = 1.5f; static readonly string[] Shins = { "comb1", "comb2", "blk", "bn4", "bp4" }, Shins3 = { "comb1", "comb2", "comb3", "blk", "bn4", "bp4" }; static readonly string[] Palette = { "main", "volt", "spd", "rcd", "cb", "rcbo", "meter", "cont", "sock" }; static readonly string[] Palette3 = { "main4", "volt4", "spd4", "rcd", "cb", "rcbo", "meter", "cont", "sock" };
+        const float MH = 3.3f, Lane = 0.18f, Cap = 0.8f, Top = 0.62f; float Duct = 1.5f, DuctR = 1.5f; 
 
-        protected override float PadL => Boost > 1 || Scheme || Whole || Width < 620 * U ? 0 : 158 * U * Ink.Scale;
+        /// Ширина списку модулів; Shut – згорнуто до вузької смужки.
+        public static float PalW = 200; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Width < 520 * U);
+        protected override float PadL => !palette ? 0 : (Shut ? 30 : Math.Min(PalW, Width * 0.45f / (U * Ink.Scale))) * U * Ink.Scale;
         protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(-0.35f, -0.35f, W + 0.7f, total + 0.5f); } }
 
         // MARK: розкладка
 
-        class Run { public Wire W; public int Ga, Gb; public bool Ua, Ub; public float Xa, Xb, Duct, La, Lb; public PointF[] P; public bool Left => W.Pole == "L"; }
+        class Run { public Wire W; public int Ga, Gb; public bool Ua, Ub; public float Xa, Xb, Duct, La, Lb; public PointF[] P; public bool Left => W.Pole == "L" || W.Pole == "V+" || W.Pole == "D"; }
         object laid; float W, total, body; float[] gapY, gapH; readonly List<Run> runs = new List<Run>(); readonly List<(string id, PointF p, string pole)> nodes = new List<(string, PointF, string)>(); List<(string bus, float x, int holes)> nbus; int peHoles; float ny, py; List<(string key, Line l, float x, bool top)> glands; float head; string plug; readonly Dictionary<string, float> coreX = new Dictionary<string, float>(); float chip = 1.5f, stepUp = 0.3f, stepLow = 0.3f; float Core0(bool top) => top ? stepUp : stepLow;
         /// Кабелі переставлено: ключі зліва направо, ті, що згори, – з true.
         public Action<List<(string key, bool top)>> Move;
@@ -194,12 +196,31 @@ namespace Skan3D
         RectangleF Tag((string key, Line l, float x, bool top) q) { float w = q.key.StartsWith("e:") ? chip : (Cores(q.key).Length * Core0(q.top) + 0.12f); return new RectangleF(q.x - w / 2, q.top ? head - 1.25f : body + 0.45f, w, 0.8f); }
         string NodeAt(PointF p) { float k = Math.Max(0.17f, 8 * U / S); return nodes.Select(n => (n.id, d: Math.Max(Math.Abs(n.p.X - p.X), Math.Abs(n.p.Y - p.Y)))).Where(n => n.d < k).OrderBy(n => n.d).FirstOrDefault().id; }
         Mod ModAt(PointF p) => B.Mods.FirstOrDefault(m => p.X >= ModX(m) && p.X < ModX(m) + m.K.W && p.Y >= RailY(m.Rail) && p.Y < RailY(m.Rail) + MH);
-        bool Seen(Wire w) => w.Pole == "L" ? ShowL : w.Pole == "N" ? ShowN : ShowPe;
+        bool Seen(Wire w) => w.Pole == "L" ? ShowL : w.Pole == "N" ? ShowN : w.Pole == "PE" ? ShowPe : true;
         Wire WireAt(PointF p) => SegAt(p).r?.W;
-        RectangleF Tab(int i) { float u = U * Ink.Scale; return new RectangleF(11 * u + i * 68 * u, 36 * u, 67 * u, 26 * u); }
-        RectangleF Chip(int i) { float u = U * Ink.Scale, n = Palette.Length, h = Math.Min(48 * u, (Height - 84 * u) / n); return new RectangleF(10 * u, 70 * u + i * h, 138 * u, h - 3 * u); }
-        string[] Kinds => Bars ? Net?.Cur.Phased == 3 ? Shins3 : Shins : Net?.Cur.Phased == 3 ? Palette3 : Palette;
-        static string Label(string k) => k == "comb1" ? "Гребінка, фаза" : k == "comb2" ? "Гребінка, фаза й нуль" : k == "comb3" ? "Гребінка, 3 фази" : ModKind.Of(k).Short;
+        // MARK: список модулів
+
+        /// Відкриті розділи каталогу; пошук показує все, що знайшлося.
+        public static readonly HashSet<string> Shelf = new HashSet<string> { "safe" }; public event Action Sized; float palScroll, palTall; bool sizing; Entry find; string hotChip;
+        List<(string shelf, string kind, RectangleF r)> Rows()
+        {
+            float u = U * Ink.Scale, w = PadL - 20 * u, y = 82 * u - palScroll; var o = new List<(string, string, RectangleF)>(); string q = find?.Box.Text.Trim() ?? ""; bool three = Net?.Cur.Phased == 3, low = Net?.Cur.Low == true;
+            foreach (var s in Catalog.Shelves.OrderBy(s => low ? s.Id == "low" ? 0 : s.Id == "pow" ? 1 : 2 : s.Id == "low" ? 9 : 2))
+            {
+                var kinds = s.Kinds.Where(k => q != "" ? (Label(k) + " " + (k.StartsWith("comb") ? "" : ModKind.Of(k).Name + " " + ModKind.Of(k).What)).IndexOf(q, StringComparison.CurrentCultureIgnoreCase) >= 0 : three || !Catalog.ThreePhase(k)).ToList(); if (kinds.Count == 0) continue;
+                o.Add((s.Id, null, new RectangleF(10 * u, y, w, 30 * u))); y += 33 * u; if (q == "" && !Shelf.Contains(s.Id)) continue; foreach (var k in kinds) { o.Add((null, k, new RectangleF(10 * u, y, w, 42 * u))); y += 44 * u; } y += 4 * u;
+            }
+            palTall = y + palScroll; return o;
+        }
+        RectangleF Knob { get { float u = U * Ink.Scale; return Shut ? new RectangleF(5 * u, 4 * u, 24 * u, 40 * u) : new RectangleF(PadL - 34 * u, 8 * u, 24 * u, 24 * u); } }
+        static string Label(string k) => k == "comb1" ? "Гребінка, фаза" : k == "comb2" ? "Гребінка, фаза й нуль" : k == "comb3" ? "Гребінка, 3 фази" : ModKind.Of(k).Name;
+        protected override void OnMouseWheel(MouseEventArgs e) { if (palette && !Shut && e.X < PadL) { Rows(); palScroll = Math.Max(0, Math.Min(Math.Max(0, palTall - Height + 20 * U), palScroll - e.Delta * 0.7f)); Invalidate(); } else base.OnMouseWheel(e); }
+        /// Поле пошуку живе поверх полотна, коли список розгорнуто.
+        void Finder()
+        {
+            bool show = palette && !Shut && Any && Boost <= 1; if (find == null) { if (!show) return; find = new Entry("", new Font("Segoe UI", 9f * Ink.Scale)); find.Box.AccessibleName = "Пошук модуля"; find.Box.TextChanged += (s, e) => { palScroll = 0; Invalidate(); }; Controls.Add(find); }
+            float u = U * Ink.Scale; var b = new Rectangle((int)(12 * u), (int)(40 * u), (int)(PadL - 24 * u), find.Height); if (find.Bounds != b) find.Bounds = b; if (find.Visible != show) find.Visible = show;
+        }
         protected override bool Framed => Any && !Scheme && !Whole && from == null;
         protected override void Frame(RectangleF box, bool add) { if (!add) Many.Clear(); else if (SelMod != null) Many.Add(SelMod.Id); foreach (var m in B.Mods) if (box.IntersectsWith(new RectangleF(ModX(m), RailY(m.Rail), m.K.W, MH))) Many.Add(m.Id); Settle(); }
         public void Settle() { Many.RemoveWhere(i => !B.Mods.Any(m => m.Id == i)); SelMod = Many.Count == 1 ? B.Mods.First(m => m.Id == Many.First()) : null; if (Many.Count < 2) Many.Clear(); SelWire = null; SelLine = null; Invalidate(); Changed?.Invoke(); }
@@ -230,8 +251,11 @@ namespace Skan3D
         protected override bool Grab(PointF m)
         {
             if (Whole || !Any || Scheme) return false; Lay(); grab = m; drag = null; fresh = null; comb = null; tabbed = false; plug = null; busDrag = 0; var px = Px(m.X, m.Y);
-            if (PadL > 0) for (int i = 0; i < 2; i++) if (Tab(i).Contains(px)) { Bars = i == 1; tabbed = true; Invalidate(); return true; }
-            if (PadL > 0) for (int i = 0; i < Kinds.Length; i++) if (Chip(i).Contains(px)) { fresh = Kinds[i]; mouse = m; return true; }
+            sizing = false; if (palette)
+            {
+                if (Knob.Contains(px)) { tabbed = true; Shut = !Shut; Sized?.Invoke(); Invalidate(); return true; } if (!Shut && Math.Abs(px.X - PadL) < 6 * U) { sizing = true; return true; }
+                if (px.X < PadL) { var hit0 = Rows().FirstOrDefault(q => q.r.Contains(px) && px.Y > 76 * U * Ink.Scale); tabbed = true; if (hit0.shelf != null) { if (!Shelf.Remove(hit0.shelf)) Shelf.Add(hit0.shelf); Invalidate(); } else if (hit0.kind != null) { tabbed = false; fresh = hit0.kind; mouse = m; } return true; }
+            }
             bend = null; if (from != null) return true; comb = CombAt(m); if (comb != null) { var q = Bar(comb).Value; combLeft = m.X < q.X + q.Width / 2; return true; } pull = null; sprout = null; var node = NodeAt(m); if (node != null)
             {
                 // Тягнемо за клему: під'єднаний провід переїжджає, з порожньої клеми виростає новий.
@@ -240,7 +264,7 @@ namespace Skan3D
         }
         protected override void Drag(PointF m)
         {
-            mouse = m; if (bend != null) { if (part < 0) { upright = Flat(bend.P[-1 - part].X, bend.P[-part].X); Bend(bend, -1 - part); SelWire = bend.W; SelMod = null; SelLine = null; } var p = bend.P; Set(p, part, upright, Clear(p, part, upright, upright ? Math.Max(0.12f, Math.Min(W - 0.12f, m.X)) : Math.Max(gapY[0] + 0.05f, Math.Min(body - 0.1f, m.Y)))); } Invalidate();
+            mouse = m; if (sizing) { PalW = Math.Max(150, Math.Min(360, PointToClient(MousePosition).X / (U * Ink.Scale))); Invalidate(); return; } if (bend != null) { if (part < 0) { upright = Flat(bend.P[-1 - part].X, bend.P[-part].X); Bend(bend, -1 - part); SelWire = bend.W; SelMod = null; SelLine = null; } var p = bend.P; Set(p, part, upright, Clear(p, part, upright, upright ? Math.Max(0.12f, Math.Min(W - 0.12f, m.X)) : Math.Max(gapY[0] + 0.05f, Math.Min(body - 0.1f, m.Y)))); } Invalidate();
         }
         /// Край гребінки стає на модуль під мишею.
         void Stretch(Wire w, float x)
@@ -252,7 +276,7 @@ namespace Skan3D
         void Keep(int id, IEnumerable<PointF> turns) { var v = turns.SelectMany(q => In(q)).ToList(); Edit(s => s.Wires.First(w => w.Id == id).Via = v.Count > 0 ? v : null); SelWire = B.Wires.FirstOrDefault(w => w.Id == id); Changed?.Invoke(); }
         protected override void Drop(PointF m)
         {
-            if (tabbed) { tabbed = false; return; } if (comb != null) { var w0 = comb; comb = null; Stretch(w0, m.X); return; }
+            if (sizing) { sizing = false; Sized?.Invoke(); return; } if (tabbed) { tabbed = false; return; } if (comb != null) { var w0 = comb; comb = null; Stretch(w0, m.X); return; }
             if (busDrag != 0) { var to = BusTo(m.Y); int which = busDrag; busDrag = 0; Invalidate(); var t = Net.Parse(Net.Text(new NetSettings { Board = B })).Board; var was = t.Rows(); t.PutBus(which, to.at, to.first); if (!t.Rows().SequenceEqual(was)) { Slide?.Invoke(which, to.at, to.first); Say?.Invoke(which == -1 ? "Нульові шини переставлено" : "Шину заземлення переставлено"); } return; }
             if (plug != null)
             {
@@ -276,7 +300,7 @@ namespace Skan3D
         }
         protected override void Pick(PointF m)
         {
-            if (Whole) { var t = forest.FirstOrDefault(q => q.r.Contains(m)); if (t.n != null) OpenPanel?.Invoke(t.n.Id); return; } pull = null; sprout = null; plug = null; int bus0 = busDrag; busDrag = 0; var chip = fresh; drag = null; fresh = null; bend = null; comb = null; if (tabbed) { tabbed = false; return; } if (!Any) return;
+            if (Whole) { var t = forest.FirstOrDefault(q => q.r.Contains(m)); if (t.n != null) OpenPanel?.Invoke(t.n.Id); return; } pull = null; sprout = null; plug = null; int bus0 = busDrag; busDrag = 0; var chip = fresh; drag = null; fresh = null; bend = null; comb = null; sizing = false; if (tabbed) { tabbed = false; return; } if (!Any) return;
             if (chip != null) { if (chip.StartsWith("comb")) Say?.Invoke("Потягни гребінку на ряд автоматів"); else Add(chip); return; }
             if (Plus && !Scheme && from == null && NodeAt(m) == null && ModAt(m) is Mod pm) { if (Many.Count == 0 && SelMod != null) Many.Add(SelMod.Id); if (!Many.Remove(pm.Id)) Many.Add(pm.Id); Settle(); return; } Many.Clear(); if (Scheme) { var s = tree.FirstOrDefault(t => Math.Abs(m.X - t.x) < 0.9f && Math.Abs(m.Y - t.y) < 0.9f); Choose(s.m, null, null); return; }
             var n = from == null && CombAt(m) != null ? null : NodeAt(m); if (n != null) { if (from == null) { from = n; draft.Clear(); mouse = m; Choose(null, null, null); Say?.Invoke($"Від: {Title(n)}. Клацни другу клему або веди провід: кожне клацання – поворот. Esc скасовує"); } else Join(from, n); return; }
@@ -289,7 +313,12 @@ namespace Skan3D
         public bool Cancel() { draft.Clear(); if (from == null && Many.Count == 0 && SelMod == null && SelWire == null && SelLine == null) return false; from = null; Choose(null, null, null); return true; }
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            base.OnMouseMove(e); if (Whole) { if (Net != null && e.Button == MouseButtons.None) Cursor = forest.Any(q => q.n != null && q.r.Contains(At(e.Location))) ? Cursors.Hand : Cursors.Default; return; } if (!Any || Scheme || Room == null) return; var m = At(e.Location); Lay(); var n = NodeAt(m); if (from != null) { mouse = m; Invalidate(); }
+            base.OnMouseMove(e); if (palette && e.Button == MouseButtons.None && Any)
+            {
+                var c0 = e.X < PadL && !Shut ? Rows().FirstOrDefault(q => q.kind != null && q.r.Contains(e.Location)).kind : null; if (c0 != hotChip) { hotChip = c0; if (c0 != null) { var k0 = c0.StartsWith("comb") ? null : ModKind.Of(c0); Ink.Tip(this, k0 == null ? "Тягни на ряд автоматів" : $"{k0.Name}, {k0.W} мод." + (k0.What != "" ? "\n" + k0.What : "")); } else Ink.Tip(this, null); Invalidate(); }
+                if (!Shut && Math.Abs(e.X - PadL) < 6 * U) { Cursor = Cursors.SizeWE; return; } if (e.X < PadL) { Cursor = c0 != null || Knob.Contains(e.Location) || Rows().Any(q => q.shelf != null && q.r.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; over = "pal"; return; }
+            }
+            if (Whole) { if (Net != null && e.Button == MouseButtons.None) Cursor = forest.Any(q => q.n != null && q.r.Contains(At(e.Location))) ? Cursors.Hand : Cursors.Default; return; } if (!Any || Scheme || Room == null) return; var m = At(e.Location); Lay(); var n = NodeAt(m); if (from != null) { mouse = m; Invalidate(); }
             var hm = n == null ? ModAt(m) : null; var (hr, hi) = n == null && hm == null && from == null ? SegAt(m) : (null, 0); if (hr != null && e.Button == MouseButtons.None) Cursor = Flat(hr.P[hi].X, hr.P[hi + 1].X) ? Cursors.SizeWE : Cursors.SizeNS; var gl = n == null && hm == null && hr == null ? GlandAt(m) : default; int bu = n == null && hm == null && hr == null && gl.key == null ? BusAt(m) : 0; string key = bu != 0 ? "+" + bu : gl.key != null ? "=" + gl.key : n ?? (hm != null ? "@" + hm.Id : hr != null ? "~" + hr.W.Id : null);
             if (key != over) { over = key; if (n != null) Cursor = Cursors.Hand; else if (e.Button == MouseButtons.None && hr == null) Cursor = Cursors.Default; var hl = Net.Cur.Lines.FirstOrDefault(x => x.Key == hm?.Line); if (n != null) Ink.Tip(this, Title(n)); else if (bu != 0) { Ink.Tip(this, (bu == -1 ? "Нульові шини" : "Шина заземлення") + ". Потягни вгору чи вниз, щоб переставити"); Cursor = Cursors.SizeNS; } else if (gl.key != null) { Ink.Tip(this, (gl.key.StartsWith("e:") ? BoardSpec.Earthing.First(w => "e:" + w.id == gl.key).name : gl.l == null ? "Ввідний кабель" : gl.l.No + ". " + gl.l.Name) + ". Потягни, щоб переставити"); Cursor = Cursors.SizeAll; } else if (hr != null) Ink.Tip(this, Title(hr.W.A) + " → " + Title(hr.W.B)); else if (hm == null) Ink.Tip(this, null); else Ink.Tip(this, hl != null ? $"{hl.No}. {hl.Name}: {hl.Curve}, {hl.Cable}" : hm.K.Name); Invalidate(); }
         }
@@ -306,7 +335,7 @@ namespace Skan3D
         void Join(string a, string b)
         {
             from = null; string pa = BoardNet.PoleOf(B, a), pb = BoardNet.PoleOf(B, b); Invalidate(); if (a == b) return;
-            if (pa != pb) { string N(string p) => p == "L" ? "фазу" : p == "N" ? "нуль" : "землю"; Say?.Invoke($"Так не можна: це з'єднає {N(pa)} і {N(pb)}"); return; }
+            if (pa != pb) { string N(string p) => p == "L" ? "фазу" : p == "N" ? "нуль" : p == "PE" ? "землю" : p == "V+" ? "плюс" : p == "V-" ? "мінус" : p == "D" ? "кабель мережі" : p == "C" ? "телевізійний кабель" : p == "F" ? "оптику" : "сигнальну жилу"; Say?.Invoke($"Так не можна: це з'єднає {N(pa)} і {N(pb)}"); return; }
             if (BoardNet.ModOf(a) != 0 && BoardNet.ModOf(a) == BoardNet.ModOf(b)) { Say?.Invoke("Це клеми одного модуля"); return; } if (B.Wires.Any(w => w.Has(a) && w.Has(b))) { Say?.Invoke("Ці клеми вже з'єднано"); return; }
             foreach (var n in new[] { a, b }) if (B.Load(n) >= B.Limit(n)) { Say?.Invoke(B.Limit(n) > 1 ? $"{Title(n)}: тут уже два проводи, більше не можна" : $"{Title(n)}: уже зайнято"); return; }
             var line = Net.Cur.Lines.FirstOrDefault(l => new[] { a, b }.Any(n => n.StartsWith("c:" + l.Key + ":") || n.StartsWith("d:" + l.Key + ":"))); bool cable = line != null || a.StartsWith("in:") || b.StartsWith("in:");
@@ -346,28 +375,31 @@ namespace Skan3D
 
         // MARK: малювання
 
-        static Color Core(string pole) => pole == "L" ? (Ink.Dark ? Color.FromArgb(206, 128, 78) : Color.FromArgb(140, 76, 36)) : pole == "N" ? Color.FromArgb(47, 121, 184) : Color.FromArgb(77, 154, 60);
+        static Color Core(string pole) => pole == "L" ? (Ink.Dark ? Color.FromArgb(206, 128, 78) : Color.FromArgb(140, 76, 36)) : pole == "N" ? Color.FromArgb(47, 121, 184) : pole == "V+" ? Color.FromArgb(200, 54, 48) : pole == "V-" ? (Ink.Dark ? Color.FromArgb(150, 160, 166) : Color.FromArgb(44, 50, 54)) : pole == "D" ? Color.FromArgb(22, 142, 140) : pole == "C" ? Color.FromArgb(120, 112, 104) : pole == "S" ? Color.FromArgb(214, 128, 32) : pole == "F" ? Color.FromArgb(222, 184, 40) : Color.FromArgb(77, 154, 60);
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Whole && Net != null) { DrawForest(g); Over(g); return; } if (Room == null || !Any) { Empty(g, "Постав на плані розетки, світло й щит –\nтут з'явиться зібраний щит."); return; }
-            Draw(g); if (PadL > 0) Chips(g); Over(g);
+            Draw(g); Finder(); if (palette) Chips(g); Over(g);
         }
         void Chips(Graphics g)
         {
-            float u = U * Ink.Scale; var box = new RectangleF(5 * u, 4 * u, 148 * u, Height - 12 * u); Ink.Card(g, box, 11 * u, Ink.Field, U);
-            using (var b = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var h = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var f = new Font("Segoe UI", 8.5f * Ink.Scale)) using (var v = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+            float u = U * Ink.Scale; var box = new RectangleF(5 * u, 4 * u, PadL - 10 * u, Height - 12 * u); Ink.Card(g, box, 11 * u, Ink.Field, U); var knob = Knob;
+            using (var pen = new Pen(Ink.Soft, 2 * U) { StartCap = LineCap.Round, EndCap = LineCap.Round }) { float cx = knob.X + knob.Width / 2, cy = knob.Y + (Shut ? 20 * u : knob.Height / 2), d = 4 * u * (Shut ? -1 : 1); g.DrawLines(pen, new[] { new PointF(cx + d / 2, cy - 5 * u), new PointF(cx - d / 2, cy), new PointF(cx + d / 2, cy + 5 * u) }); }
+            if (Shut) { using (var b = new SolidBrush(Ink.Soft)) using (var f = new Font("Segoe UI", 9f * Ink.Scale)) { var st = g.Save(); g.TranslateTransform(PadL / 2, 60 * u); g.RotateTransform(90); g.DrawString("Модулі", f, b, 0, -f.Height / 2f); g.Restore(st); } return; }
+            using (var b = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var h = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var hs = new Font("Segoe UI Semibold", 9.5f * Ink.Scale)) using (var f = new Font("Segoe UI", 8.5f * Ink.Scale)) using (var v = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
             {
-                g.DrawString("Тягни на рейку", h, b, 14 * u, 11 * u); using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) for (int i = 0; i < 2; i++) { bool on = Bars == (i == 1); var r = Tab(i); using (var p = Ink.Round(r, 7 * u)) using (var s = new SolidBrush(on ? Ink.Petrol : Ink.Panel)) g.FillPath(s, p); using (var s = new SolidBrush(on ? Ink.OnPetrol : Ink.Text)) g.DrawString(i == 0 ? "Модулі" : "Шини", f, s, r, c); }
-                for (int i = 0; i < Kinds.Length; i++)
+                g.DrawString("Тягни на рейку", h, b, 14 * u, 11 * u); var all = Rows(); if (all.Count == 0) g.DrawString("Нічого не знайдено", f, soft, 14 * u, 88 * u); var st = g.Save(); g.SetClip(new RectangleF(box.X, 76 * u, box.Width, box.Bottom - 82 * u));
+                foreach (var (shelf, kind, r) in all)
                 {
-                    var r = Chip(i); if (fresh == Kinds[i]) using (var p = Ink.Round(r, 6 * u)) using (var s = new SolidBrush(Ink.Panel)) g.FillPath(s, p); g.DrawString(Label(Kinds[i]), f, b, new RectangleF(r.X + 50 * u, r.Y, r.Width - 50 * u, r.Height), v);
-                    if (Kinds[i].StartsWith("comb")) { Comb0(g, Kinds[i], new RectangleF(r.X + 6 * u, r.Y + r.Height / 2 - 9 * u, 38 * u, 18 * u)); continue; }
-                    var k = ModKind.Of(Kinds[i]); float mh = r.Height - 6 * u, mw = Math.Min(40 * u, mh * k.W / MH); Face(g, new Mod { Kind = k.Id, A = k.A }, new RectangleF(r.X + 4 * u + (40 * u - mw) / 2, r.Y + 3 * u, mw, mh), false, false);
+                    if (r.Bottom < 70 * u || r.Y > Height) continue; if (kind == fresh && kind != null || kind != null && kind == hotChip) using (var p = Ink.Round(r, 6 * u)) using (var s = new SolidBrush(Ink.Panel)) g.FillPath(s, p);
+                    if (shelf != null) { bool open = Shelf.Contains(shelf) || find?.Box.Text.Trim() != ""; using (var p = Ink.Round(r, 7 * u)) using (var s = new SolidBrush(open ? Ink.Petrol : Ink.Panel)) g.FillPath(s, p); using (var s = new SolidBrush(open ? Ink.OnPetrol : Ink.Text)) using (var pen = new Pen(s, 1.8f * U)) { g.DrawString(Catalog.Shelves.First(q => q.Id == shelf).Name, hs, s, new RectangleF(r.X + 8 * u, r.Y, r.Width - 28 * u, r.Height), v); float cx = r.Right - 14 * u, cy = r.Y + r.Height / 2, d = open ? -2.5f * u : 2.5f * u; g.DrawLines(pen, new[] { new PointF(cx - 5 * u, cy - d), new PointF(cx, cy + d), new PointF(cx + 5 * u, cy - d) }); } continue; }
+                    g.DrawString(Label(kind), f, b, new RectangleF(r.X + 50 * u, r.Y, r.Width - 52 * u, r.Height), v); if (kind.StartsWith("comb")) { Comb0(g, kind, new RectangleF(r.X + 6 * u, r.Y + r.Height / 2 - 9 * u, 38 * u, 18 * u)); continue; }
+                    var k = ModKind.Of(kind); float mh = r.Height - 6 * u, mw = Math.Min(40 * u, mh * k.W / MH); Face(g, new Mod { Kind = k.Id, A = k.A }, new RectangleF(r.X + 4 * u + (40 * u - mw) / 2, r.Y + 3 * u, mw, mh), false, false);
                 }
+                g.Restore(st); if (palTall > Height) { float lane = Height - 96 * u; using (var s = new SolidBrush(Ink.Edge)) using (var p = Ink.Round(new RectangleF(box.Right - 6 * u, 78 * u + palScroll / palTall * lane, 3 * u, Math.Max(20 * u, lane * Height / palTall)), 1.5f * u)) g.FillPath(s, p); }
             }
         }
-
         /// Гребінка сама по собі: шина й мідні зубці.
         static void Comb0(Graphics g, string kind, RectangleF r)
         {
@@ -445,13 +477,13 @@ namespace Skan3D
                 var tone = Core(k.Terms[0].Pole); using (var d = new SolidBrush(tone)) using (var p = Ink.Round(P(0.12f * s, 1.25f, r.Width - 0.24f * s, 0.8f), 0.08f * s)) g.FillPath(d, p); if (!full) return;
                 using (var f = new Font("Segoe UI Semibold", 0.32f * s, GraphicsUnit.Pixel)) using (var tf = new Font("Segoe UI Semibold", 0.24f * s, GraphicsUnit.Pixel)) using (var w = new SolidBrush(Color.White)) using (var t = new SolidBrush(Color.FromArgb(34, 48, 47))) using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) { g.DrawString(k.Bar ? k.Terms[0].Pole : "L", f, w, P(0, 1.25f, r.Width, 0.8f), c); foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (q.Top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); } return;
             }
-            bool lever = k.Breaks || k.Rcd; float lw = (k.W > 1 ? 0.8f : 0.46f) * s, lx = (r.Width - lw) / 2;
+            bool lever = (k.Breaks || k.Rcd) && k.Face != "fuse" || k.Face == "lever"; float lw = (k.W > 1 ? 0.8f : 0.46f) * s, lx = (r.Width - lw) / 2;
             if (lever) { using (var d = new SolidBrush(Color.FromArgb(65, 76, 73))) using (var p = Ink.Round(P(lx, 1.45f, lw, 0.6f), 0.06f * s)) g.FillPath(d, p); using (var d = new SolidBrush(col)) using (var p = Ink.Round(P(lx + lw * 0.09f, 1.5f, lw * 0.82f, 0.25f), 0.04f * s)) g.FillPath(d, p); }
-            else if (m.Kind.StartsWith("volt") || m.Kind == "meter")
+            else if (m.Kind.StartsWith("volt") || m.Kind == "meter" || m.Kind == "meter3")
             {
-                using (var d = new SolidBrush(Color.FromArgb(27, 43, 38))) using (var p = Ink.Round(P(r.Width * 0.14f, 1.42f, r.Width * (m.Kind == "meter" ? 0.72f : 0.56f), 0.66f), 0.06f * s)) g.FillPath(d, p);
-                if (m.Kind != "meter") using (var d = new SolidBrush(Color.FromArgb(150, 162, 158))) foreach (float y in new[] { 1.46f, 1.8f }) using (var p = Ink.Round(P(r.Width * 0.77f, y, 0.3f * s, 0.24f), 0.05f * s)) g.FillPath(d, p);
-                using (var d = new SolidBrush(m.Kind == "meter" ? Color.FromArgb(214, 62, 48) : Color.FromArgb(80, 200, 130))) { var q = P(r.Width * (m.Kind == "meter" ? 0.91f : 0.2f), m.Kind == "meter" ? 1.68f : 1.14f, 0.13f * s, 0.13f); g.FillEllipse(d, q); }
+                using (var d = new SolidBrush(Color.FromArgb(27, 43, 38))) using (var p = Ink.Round(P(r.Width * 0.14f, 1.42f, r.Width * (m.Kind.StartsWith("meter") ? 0.72f : 0.56f), 0.66f), 0.06f * s)) g.FillPath(d, p);
+                if (!m.Kind.StartsWith("meter")) using (var d = new SolidBrush(Color.FromArgb(150, 162, 158))) foreach (float y in new[] { 1.46f, 1.8f }) using (var p = Ink.Round(P(r.Width * 0.77f, y, 0.3f * s, 0.24f), 0.05f * s)) g.FillPath(d, p);
+                using (var d = new SolidBrush(m.Kind.StartsWith("meter") ? Color.FromArgb(214, 62, 48) : Color.FromArgb(80, 200, 130))) { var q = P(r.Width * (m.Kind.StartsWith("meter") ? 0.91f : 0.2f), m.Kind.StartsWith("meter") ? 1.68f : 1.14f, 0.13f * s, 0.13f); g.FillEllipse(d, q); }
             }
             else if (m.Kind == "sock")
             {
@@ -467,23 +499,38 @@ namespace Skan3D
                 // Змінні картриджі з віконцем стану.
                 int n = k.W; for (int i = 0; i < n; i++) { var q = P(r.Width * (i + 0.5f) / n - 0.34f * s, 1.44f, 0.68f * s, 0.64f); using (var p = Ink.Round(q, 0.07f * s)) using (var d = new SolidBrush(Color.FromArgb(196, 74, 52))) g.FillPath(d, p); using (var d = new SolidBrush(Color.FromArgb(70, 190, 118))) g.FillRectangle(d, q.X + q.Width * 0.3f, q.Y + q.Height * 0.55f, q.Width * 0.4f, q.Height * 0.22f); }
             }
-            else
-            {
-                using (var d = new SolidBrush(Color.FromArgb(65, 76, 73))) using (var p = Ink.Round(P(r.Width / 2 - 0.42f * s, 1.45f, 0.84f * s, 0.6f), 0.06f * s)) g.FillPath(d, p);
-                using (var d = new SolidBrush(Color.FromArgb(240, 176, 52))) using (var p = Ink.Round(P(r.Width / 2 - 0.14f * s, 1.52f, 0.28f * s, 0.46f), 0.04f * s)) g.FillPath(d, p);
-            }
+            else Front(g, k, m, r, s, P);
             // У ПЗВ і дифавтомата є кнопка «Тест».
             if (k.Rcd) using (var d = new SolidBrush(Color.FromArgb(240, 196, 60))) using (var e = new Pen(Color.FromArgb(120, 104, 50), Math.Max(0.7f, 0.02f * s))) using (var p = Ink.Round(P(r.Width - 0.36f * s, 1.62f, 0.24f * s, 0.28f), 0.05f * s)) { g.FillPath(d, p); g.DrawPath(e, p); }
             if (!full) return; using (var big = new Font("Segoe UI Semibold", 0.34f * s, GraphicsUnit.Pixel)) using (var f = new Font("Segoe UI", 0.24f * s, GraphicsUnit.Pixel)) using (var tf = new Font("Segoe UI Semibold", 0.25f * s, GraphicsUnit.Pixel)) using (var t = new SolidBrush(Color.FromArgb(34, 48, 47))) using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
             {
-                string a = m.Kind.StartsWith("spd") ? "УЗІП" : k.Breaks ? (l?.Lit == true ? "B" : "C") + m.A : m.A + " А"; if (k.Rcd) a += k.W > 1 ? ", 30 мА" : ""; if (m.Kind == "sock") { g.DrawString($"Розетка {m.A} А", tf, t, P(0, 0.42f, r.Width, 0.4f), c); foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); return; }
-                g.DrawString(a, k.Rcd ? tf : big, t, P(-3, 1.0f, r.Width + 6, 0.42f), c);
-                if (m.Kind.StartsWith("volt")) using (var d = new SolidBrush(Color.FromArgb(127, 224, 165))) g.DrawString("230 В", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.56f, 0.66f), c); if (m.Kind == "meter") using (var d = new SolidBrush(Color.FromArgb(170, 226, 190))) g.DrawString("000000 кВт·год", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.72f, 0.66f), c);
-                string name = l != null ? k.W == 1 ? "№ " + l.No : l.No + ". " + l.Name : m.Kind == "cb" || m.Kind == "rcbo" ? "Резерв" : m.Kind == "rcd" ? "ПЗВ " + (B.Mods.Where(x => x.Kind == "rcd").OrderBy(x => x.Id).ToList().IndexOf(m) + 1) : k.Short; g.DrawString(name + (Net.Cur.Phased == 3 && l != null ? $" L{l.Ph + 1}" : ""), f, t, P(1, 2.08f, r.Width - 2, 0.55f), c);
-                // Позначення клем – одразу біля гвинта.
-                foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (q.Top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c);
+                string a = Mark(m, l); if (k.Rcd) a += k.W > 1 ? ", " + Leak(m) : ""; if (k.Psu && m.Volt > 0) a = m.Volt + " В, " + a; if (m.Kind == "sock") { g.DrawString($"Розетка {m.A} А", tf, t, P(0, 0.42f, r.Width, 0.4f), c); foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); return; }
+                if (a != "") { float need = g.MeasureString(a, k.Rcd ? tf : big).Width, sc = Math.Min(1, (r.Width + 2) / Math.Max(1, need)); using (var af = new Font("Segoe UI Semibold", Math.Max(1, (k.Rcd ? 0.25f : 0.34f) * s * sc), GraphicsUnit.Pixel)) g.DrawString(a, af, t, P(-3, 1.0f, r.Width + 6, 0.42f), c); }
+                if (m.Kind.StartsWith("volt")) using (var d = new SolidBrush(Color.FromArgb(127, 224, 165))) g.DrawString("230 В", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.56f, 0.66f), c); if (m.Kind == "meter" || m.Kind == "meter3") using (var d = new SolidBrush(Color.FromArgb(170, 226, 190))) g.DrawString("000000 кВт·год", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.72f, 0.66f), c);
+                string name = l != null ? k.W == 1 ? "№ " + l.No : l.No + ". " + l.Name : !string.IsNullOrEmpty(m.Note) ? m.Note : k.Serves ? "Резерв" : m.Kind == "rcd" ? "ПЗВ " + (B.Mods.Where(x => x.Kind == "rcd").OrderBy(x => x.Id).ToList().IndexOf(m) + 1) : !string.IsNullOrEmpty(m.Note) ? m.Note : k.W == 1 && k.Short.Length > 8 ? "" : k.Short; g.DrawString(name + (Net.Cur.Phased == 3 && l != null ? $" L{l.Ph + 1}" : ""), f, t, P(1, 2.08f, r.Width - 2, 0.55f), c);
+                // Позначення клем – одразу біля гвинта; де тісно, дрібніше.
+                foreach (bool top in new[] { true, false }) { var side = k.Terms.Where(q => q.Top == top).OrderBy(q => q.X).ToList(); if (side.Count == 0) continue; double gap = side.Count < 2 ? 1 : Enumerable.Range(1, side.Count - 1).Min(i => side[i].X - side[i - 1].X); float cell = (float)gap * r.Width, sz = Math.Min(0.25f * s, cell / Math.Max(1, side.Max(q => q.Label.Length) * 0.62f)); if (sz < 1) continue; using (var sf = new Font("Segoe UI Semibold", sz, GraphicsUnit.Pixel)) foreach (var q in side) g.DrawString(q.Label, sf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); }
             }
         }
+
+        /// Лице модулів із каталогу: впізнаване, але без марок.
+        static void Front(Graphics g, ModKind k, Mod m, RectangleF r, float s, Func<float, float, float, float, RectangleF> P)
+        {
+            var dark = Color.FromArgb(65, 76, 73); void Box(float x, float y, float w, float h, Color c, float q = 0.06f) { using (var d = new SolidBrush(c)) using (var p = Ink.Round(P(x, y, w, h), q * s)) g.FillPath(d, p); } float W = r.Width; var steel = Color.FromArgb(150, 162, 158);
+            if (k.Face == "fuse") { int n = Math.Max(1, k.W); for (int i = 0; i < n; i++) { float x = W * (i + 0.5f) / n; Box(x - 0.24f * s, 1.38f, 0.48f * s, 0.74f, Color.FromArgb(226, 230, 228)); using (var e = new Pen(steel, Math.Max(0.7f, 0.03f * s))) { var q = P(x - 0.24f * s, 1.38f, 0.48f * s, 0.74f); g.DrawRectangle(e, q.X, q.Y, q.Width, q.Height); } Box(x - 0.1f * s, 1.48f, 0.2f * s, 0.54f, steel, 0.04f); } }
+            else if (k.Face == "screen") { Box(W * 0.1f, 1.42f, W * 0.8f, 0.42f, Color.FromArgb(27, 43, 38)); for (int i = 0; i < Math.Min(4, k.W + 1); i++) Box(W * (i + 1) / (Math.Min(4, k.W + 1) + 1f) - 0.08f * s, 1.92f, 0.16f * s, 0.14f, steel, 0.03f); }
+            else if (k.Face == "button") { var q = P(W / 2 - 0.3f * s, 1.44f, 0.6f * s, 0.6f); using (var d = new SolidBrush(Color.FromArgb(64, 148, 92))) g.FillEllipse(d, q); }
+            else if (k.Face == "light") { int n = m.Kind == "lamp3" ? 3 : 1; for (int i = 0; i < n; i++) { float z = 0.22f; using (var d = new SolidBrush(new[] { Color.FromArgb(214, 62, 48), Color.FromArgb(240, 190, 52), Color.FromArgb(64, 168, 98) }[i])) g.FillEllipse(d, P(W / 2 - z / 2 * s, n == 1 ? 1.62f : 1.38f + i * 0.27f, z * s, z)); } }
+            else if (k.Face == "smart") { Box(W * 0.12f, 1.4f, W * 0.76f, 0.7f, Color.FromArgb(32, 96, 104)); using (var e = new Pen(Color.White, Math.Max(1, 0.05f * s))) for (int i = 1; i < 4; i++) { float z = 0.13f * i; var q = P(W / 2 - z * s, 1.95f - z, 2 * z * s, 2 * z); g.DrawArc(e, q, 225, 90); } }
+            else if (k.Face == "psu") { for (int i = 0; i < 4; i++) Box(W * 0.14f, 1.4f + i * 0.14f, W * 0.72f, 0.07f, steel, 0.03f); using (var d = new SolidBrush(Color.FromArgb(64, 188, 108))) g.FillEllipse(d, P(W * 0.14f, 1.98f, 0.12f * s, 0.12f)); }
+            else if (k.Face == "select") { var q = P(W / 2 - 0.36f * s, 1.38f, 0.72f * s, 0.72f); using (var d = new SolidBrush(dark)) g.FillEllipse(d, q); using (var d = new SolidBrush(Color.FromArgb(214, 62, 48))) using (var p = Ink.Round(P(W / 2 - 0.08f * s, 1.42f, 0.16f * s, 0.64f), 0.05f * s)) g.FillPath(d, p); if (r.Width > 30) using (var f = new Font("Segoe UI Semibold", Math.Max(1, 0.26f * s), GraphicsUnit.Pixel)) using (var b = new SolidBrush(dark)) using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) { g.DrawString("I", f, b, P(W / 2 - 0.86f * s, 1.54f, 0.5f * s, 0.4f), c); g.DrawString("II", f, b, P(W / 2 + 0.36f * s, 1.54f, 0.5f * s, 0.4f), c); } }
+            else if (k.Face == "bars") { var poles = k.Terms.Where(t => t.Top).Select(t => t.Pole).ToList(); for (int i = 0; i < poles.Count; i++) { float w = W / poles.Count; Box(w * i + w * 0.14f, 1.34f, w * 0.72f, 0.78f, Core(poles[i])); } }
+            else if (k.Face == "port") { int n = Math.Max(1, Math.Min(8, k.Terms.Count(t => !t.Top))); float w = W * 0.84f / n; for (int i = 0; i < n; i++) { Box(W * 0.08f + w * i + w * 0.1f, 1.5f, w * 0.8f, 0.46f, Color.FromArgb(38, 46, 48), 0.04f); using (var d = new SolidBrush(Color.FromArgb(70, 200, 120))) g.FillRectangle(d, P(W * 0.08f + w * i + w * 0.2f, 1.38f, w * 0.2f, 0.07f)); } }
+            else { Box(W / 2 - 0.42f * Math.Min(1, k.W) * s * (k.W == 1 ? 0.8f : 1), 1.45f, 0.84f * s * (k.W == 1 ? 0.8f : 1), 0.6f, dark); Box(W / 2 - 0.14f * s, 1.52f, 0.28f * s, 0.46f, Color.FromArgb(240, 176, 52), 0.04f); }
+        }
+        /// Характеристика й номінал так, як їх пишуть на корпусі.
+        string Mark(Mod m, Line l) => m.Kind.StartsWith("spd") ? "УЗІП" : m.A == 0 ? "" : m.K.Breaks && m.Kind != "fuse" ? (m.Curve ?? (l?.Lit == true ? "B" : "C")) + m.A : m.A + " " + m.K.Unit;
+        static string Leak(Mod m) => (m.Leak > 0 ? m.Leak : 30) + " мА" + (string.IsNullOrEmpty(m.Type) ? "" : ", " + m.Type);
 
         // MARK: однолінійна схема
 
@@ -517,7 +564,7 @@ namespace Skan3D
                         else { var q = P(n.x - 0.26f, n.y - 0.5f); g.FillRectangle(field, q.X, q.Y, 0.52f * s, 1.1f * s); g.DrawRectangle(k, q.X, q.Y, 0.52f * s, 1.1f * s); }
                         if (l != null) { g.DrawLine(k, P(n.x, n.y + 0.6f), P(n.x, n.y + 0.95f)); var q = P(n.x - 0.98f, n.y + 1.0f); g.DrawString($"{l.No}. {l.Name}", f, b, new RectangleF(q.X, q.Y, 1.96f * s, 0.42f * s), c); g.DrawString($"{l.Cable}\n{Net.Am(l.I)}", t, b, new RectangleF(q.X, q.Y + 0.4f * s, 1.96f * s, 1.0f * s), c); }
                     }
-                    string a = n.m.Kind.StartsWith("spd") ? "УЗІП" : n.m.K.Breaks ? (l?.Lit == true ? "B" : "C") + n.m.A : n.m.A + " А"; g.DrawString(a + (n.m.K.Rcd ? "\n30 мА" : n.m.Kind.StartsWith("volt") ? "\nреле U" : ""), f, b, P(n.x + 0.32f, n.y - 0.3f));
+                    string a = Mark(n.m, l); g.DrawString(a + (n.m.K.Rcd ? "\n" + Leak(n.m) : n.m.Kind.StartsWith("volt") ? "\nреле U" : n.m.K.Breaks || n.m.Kind.StartsWith("main") || n.m.Kind.StartsWith("spd") ? "" : "\n" + n.m.K.Short), f, b, P(n.x + 0.32f, n.y - 0.3f));
                 }
         }
 

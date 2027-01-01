@@ -10,7 +10,7 @@ namespace Skan3D
     /// Що можна поставити на рейку. Розташування клем – типове, у виробників буває інакше.
     class ModKind
     {
-        public string Id, Name, Short; public int W, A; public bool Breaks, Rcd; public Term[] Terms; public (string a, string b)[] Links;
+        public string Id, Name, Short; public int W, A; public bool Breaks, Rcd; public Term[] Terms; public string Face = "", Unit = "А", What = ""; public int[] Rates; public (string a, string b)[] Links;
         static Term T(string id, double x, bool top, string pole, string label) => new Term { Id = id, X = x, Top = top, Pole = pole, Label = label };
         static readonly Term[] Two = { T("1", 0.25, true, "L", "1"), T("N", 0.75, true, "N", "N"), T("2", 0.25, false, "L", "2"), T("N2", 0.75, false, "N", "N") };
         static readonly Term[] Four = { T("1", 0.125, true, "L", "1"), T("3", 0.375, true, "L", "3"), T("5", 0.625, true, "L", "5"), T("N", 0.875, true, "N", "N"), T("2", 0.125, false, "L", "2"), T("4", 0.375, false, "L", "4"), T("6", 0.625, false, "L", "6"), T("N2", 0.875, false, "N", "N") };
@@ -31,11 +31,17 @@ namespace Skan3D
             new ModKind { Id = "sock", Name = "Розетка на рейку", Short = "Розетка", W = 3, A = 16, Terms = new[] { T("1", 0.2, false, "L", "L"), T("PE", 0.5, false, "PE", "PE"), T("N", 0.8, false, "N", "N") }, Links = new (string, string)[0] } };
         /// Шини на рейку: нульова bn і заземлення bp, число – довжина в модулях. Усі отвори з'єднані між собою.
         static readonly ModKind[] Bars = new[] { 2, 4, 6, 8 }.SelectMany(w => new[] { ("bn", "N", "Шина нульова на рейку", "Шина N"), ("bp", "PE", "Шина заземлення на рейку", "Шина PE") }.Select(b => new ModKind { Id = b.Item1 + w, Name = b.Item3, Short = b.Item4, W = w, Terms = Enumerable.Range(0, 2 * w).Select(i => T((i + 1).ToString(), (i % w + 0.5) / w, i < w, b.Item2, (i + 1).ToString())).ToArray(), Links = Enumerable.Range(2, 2 * w - 1).Select(i => ("1", i.ToString())).ToArray() })).ToArray();
+        /// Апарат, на який садять лінію.
+        public bool Serves => Breaks && !Id.StartsWith("main") && Id != "fuse"; public bool Selects => Id.StartsWith("sel") || Id.StartsWith("avr"); public bool Psu => Id.StartsWith("psu") || Id == "trans" || Id == "dcups";
+        /// Чи клема мусить бути під'єднана, щоб модуль працював.
+        public bool Must(Term t) => !Spread && (Face == "bars" || Id == "fusedc" ? false : Face == "port" ? t.Pole == "V+" || t.Pole == "V-" : Face == "smart" || Face == "psu" ? t.Id == "L" || t.Id == "N" || t.Id == "+" || t.Id == "-" : t.Id != "16" && t.Id != "S" && !(Id == "phase" && !t.Top));
         public bool Bar => Id.StartsWith("bn") || Id.StartsWith("bp"); public bool Spread => Bar || Id == "blk";
-        public static ModKind Of(string id) => All.FirstOrDefault(k => k.Id == id) ?? Bars.FirstOrDefault(k => k.Id == id) ?? All.First(k => k.Id == "cb");
+        public static ModKind Of(string id) => All.FirstOrDefault(k => k.Id == id) ?? Bars.FirstOrDefault(k => k.Id == id) ?? Catalog.More.FirstOrDefault(k => k.Id == id) ?? All.First(k => k.Id == "cb");
     }
 
-    class Mod { public int Id, A, Rail, Pos, Phase; public string Kind = "cb", Line = ""; internal ModKind K => ModKind.Of(Kind); }
+    class Mod { /// Curve – характеристика, Leak – струм витоку в мА, Type – тип ПЗВ, Volt – напруга блока живлення, Note – підпис людини.
+        public string Curve, Type, Note; public int Leak, Volt;
+        public int Id, A, Rail, Pos, Phase; public string Kind = "cb", Line = ""; internal ModKind K => ModKind.Of(Kind); }
     /// Провід між двома вузлами. Вузол: m5:1 – клема модуля, b:N0:3 – отвір шини, c:ключ:L – жила кабелю лінії, in:L – ввід.
     /// Comb – ланка гребінки між сусідніми модулями; Bar – номер трифазної гребінки: вона з'єднує кожен третій автомат. Via – прокладено вручну: пари x, y поворотів у координатах щита.
     class Wire { public int Id, Bar; public string A = "", B = "", Pole = "L"; public double S = 6; public bool Flex = true, Comb; public List<double> Via; public bool Has(string n) => A == n || B == n; public string Other(string n) => A == n ? B : A; }
@@ -103,7 +109,7 @@ namespace Skan3D
         /// Сусідні модулі, які можна з'єднати гребінкою: живляться з однієї точки або ще не під'єднані.
         public List<Mod> Row(Mod m)
         {
-            bool One(Mod x) => x.Kind == "cb"; bool Two(Mod x) => x.Kind == "rcd" || x.Kind == "rcbo"; var o = new List<Mod>(); if (!One(m) && !Two(m)) return o; var poles = One(m) ? new[] { ("L", "1") } : new[] { ("L", "1"), ("N", "N") };
+            bool One(Mod x) => x.Kind == "cb" || x.Kind == "fuse"; bool Two(Mod x) => x.K.W <= 2 && (x.K.Rcd || x.Kind == "cb2" || x.Kind == "cbn" || x.Kind == "afdd"); var o = new List<Mod>(); if (!One(m) && !Two(m)) return o; var poles = One(m) ? new[] { ("L", "1") } : new[] { ("L", "1"), ("N", "N") };
             HashSet<string> Same(string n, string pole) { var h = new HashSet<string> { n }; bool more = true; while (more) { more = false; foreach (var w in Wires.Where(w => w.Pole == pole)) { string a = BoardNet.Strip(w.A), b = BoardNet.Strip(w.B); if (h.Contains(a) != h.Contains(b)) { h.Add(a); h.Add(b); more = true; } } } return h; }
             o.Add(m); var nets = poles.Select(p => Same($"m{m.Id}:{p.Item2}", p.Item1)).ToArray();
             foreach (int dir in new[] { -1, 1 })
@@ -138,7 +144,7 @@ namespace Skan3D
         bool Comb(Mod m, List<Mod> row)
         {
             if (row.Count < 2) return false;
-            foreach (var (pole, t) in m.Kind == "cb" ? new[] { ("L", "1") } : new[] { ("L", "1"), ("N", "N") })
+            foreach (var (pole, t) in m.Kind == "cb" || m.Kind == "fuse" ? new[] { ("L", "1") } : new[] { ("L", "1"), ("N", "N") })
             {
                 var tops = new HashSet<string>(row.Select(x => $"m{x.Id}:{t}")); Wires.RemoveAll(w => tops.Contains(w.A) && tops.Contains(w.B)); var seen = new HashSet<string>();
                 foreach (var w in Wires.Where(w => w.Pole == pole && (tops.Contains(w.A) || tops.Contains(w.B))).ToList()) if (!seen.Add(BoardNet.Strip(tops.Contains(w.A) ? w.B : w.A))) Wires.Remove(w);
@@ -298,9 +304,9 @@ namespace Skan3D
                 if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
             }
             var main = Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")); if (main == null) P("У щиті немає ввідного автомата.");
-            else foreach (var m in Spec.Mods.Where(m => m.Kind == "rcd" || m.Kind.StartsWith("volt"))) if (m.A < main.A) P($"{NameOf(m)} на {m.A} А слабше за ввідний автомат {main.A} А.", "m" + m.Id);
+            else foreach (var m in Spec.Mods.Where(m => m.Kind == "rcd" || m.Kind == "rcd4" || m.Kind.StartsWith("volt") || m.K.Selects)) if (m.A < main.A) P($"{NameOf(m)} на {m.A} А слабше за ввідний автомат {main.A} А.", "m" + m.Id);
             var used = new HashSet<string>(Spec.Wires.SelectMany(w => new[] { w.A, w.B }));
-            foreach (var m in Spec.Mods.Where(m => !(m.Kind == "cb" && m.Line == "") && !m.K.Spread)) { var e = m.K.Terms.Where(t => !used.Contains($"m{m.Id}:{t.Id}")).Select(t => t.Label).ToArray(); if (e.Length > 0) P($"{NameOf(m)}: порожні клеми {string.Join(", ", e)}.", "m" + m.Id); }
+            foreach (var m in Spec.Mods.Where(m => !(m.K.Serves && m.Line == "") && !m.K.Spread)) { var e = m.K.Terms.Where(t => m.K.Must(t) && !used.Contains($"m{m.Id}:{t.Id}")).Select(t => t.Label).ToArray(); if (e.Length > 0) P($"{NameOf(m)}: порожні клеми {string.Join(", ", e)}.", "m" + m.Id); }
             foreach (var n in Spec.Wires.SelectMany(w => new[] { w.A, w.B }).Distinct().Where(n => ModOf(n) != 0 && Spec.Load(n) > Spec.Limit(n))) { var m = M(ModOf(n)); if (m != null) P($"{NameOf(m)}: на клемі {m.K.Terms.First(t => t.Id == TermOf(n)).Label} більше проводів, ніж вона вміщує.", "m" + m.Id); }
             var gd = Guards(); foreach (var w in Spec.Wires.Where(w => !w.Comb && w.Pole == "L" && !w.A.StartsWith("in:") && !w.B.StartsWith("in:") && ModOf(w.A) != 0 && ModOf(w.B) != 0)) { int a = Math.Min(gd.TryGetValue(w.A, out var x) ? x : 0, gd.TryGetValue(w.B, out var y) ? y : 0); if (a > Ampacity(w.S)) P($"Провід {Net.Mm(w.S)} у щиті затонкий: перед ним автомат {a} А.", "w" + w.Id); }
             var earth = Graph("PE"); foreach (var e in Spec.EarthKeys) if (Path(earth, $"e:{e}:PE", "in:PE", out _) == null) P($"{BoardSpec.Earthing.First(q => q.id == e).name}: немає проводу до шини PE{(e == "body" && Spec.Mat == "metal" ? ". Металевий корпус має бути заземлений" : "")}."); if (Spec.Mat == "metal" && !Spec.EarthKeys.Contains("body")) P("Металевий корпус щита не заземлено.");

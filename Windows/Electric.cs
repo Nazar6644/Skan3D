@@ -88,7 +88,7 @@ namespace Skan3D
     /// Щит у розрахунку: свої лінії, свій ввід, свій корпус.
     class PanelNode
     {
-        public int Id, Phased = 1, Main, Modules, Shell; public string Name; public PanelDef Def; public BoardSpec Source; public PanelNode Parent; public List<PanelNode> Kids = new List<PanelNode>(); public Dot Dot;
+        public bool Low; public int Id, Phased = 1, Main, Modules, Shell; public string Name; public PanelDef Def; public BoardSpec Source; public PanelNode Parent; public List<PanelNode> Kids = new List<PanelNode>(); public Dot Dot;
         public List<Line> Lines = new List<Line>(); public Line Feeder; public BoardNet Board; public double Installed, Demand, Current; public double[] Phases = new double[3];
         /// Втрата напруги в кабелях до цього щита, %.
         public double Up; public int Depth => Parent == null ? 0 : Parent.Depth + 1;
@@ -456,13 +456,13 @@ namespace Skan3D
             double strip = Dots.Where(d => d.Light && d.L.Id == "strip").Sum(d => d.W); if (strip > 0) N($"Блок живлення 24 В, від {Math.Ceiling(strip * 1.25 / 10) * 10:0} Вт", 1);
             foreach (var k in Kind.All.Where(k => k.Low || k.Name == "Слабкострумова шафа")) N(k.Name, Dots.Count(d => d.K == k));
             N("Розподільча коробка", Lines.Sum(l => l.Boxes)); N("Модуль розумного дому", Dots.Count(d => d.M.Smart));
-            var specs = Nodes.Select(n => n.Board.Spec).ToList(); foreach (var g in specs.SelectMany(b => b.Mods).GroupBy(m => m.K.Name + (m.K.Breaks ? $" {(Lines.FirstOrDefault(l => l.Key == m.Line)?.Lit == true ? "B" : "C")}{m.A}" : m.A > 0 ? $" {m.A} А" : ""))) N(g.Key, g.Count());
+            var specs = Nodes.Select(n => n.Board.Spec).ToList(); foreach (var g in specs.SelectMany(b => b.Mods).GroupBy(m => m.K.Name + (m.K.Breaks && m.Kind != "fuse" ? $" {m.Curve ?? (Lines.FirstOrDefault(l => l.Key == m.Line)?.Lit == true ? "B" : "C")}{m.A}" : m.A > 0 && !m.K.Name.Contains(m.A + " " + m.K.Unit) ? $" {m.A} {m.K.Unit}" : "") + (m.K.Rcd && (m.Leak > 0 && m.Leak != 30 || m.Kind == "rcd4" || m.Kind == "rcbon" || m.Kind == "rcbo4") ? $", {(m.Leak > 0 ? m.Leak : 30)} мА" : "") + (m.K.Rcd && !string.IsNullOrEmpty(m.Type) ? ", тип " + m.Type : "") + (m.K.Psu ? $", {(m.Volt > 0 ? m.Volt : 12)} В" : ""))) N(g.Key, g.Count());
             foreach (var g in Nodes.Where(n => n.Shell > 0).GroupBy(n => { var b = n.Board.Spec; return $"Щит {(b.Mount == "in" ? "вбудований" : "накладний")}, {(b.Mat == "metal" ? "метал" : "пластик")}, {b.Rails} × {b.Per} модулів, глибина {b.Depth} мм"; })) N(g.Key, g.Count());
             if (Nodes.Any(n => n.Shell > 0))
             {
                 var wires = specs.SelectMany(b => b.Wires).ToList(); var live = Nodes.Where(n => n.Shell > 0).ToList(); N("Шина нульова", live.Sum(n => n.Board.Buses)); N("Шина заземлення", live.Count);
                 foreach (var c in specs.SelectMany(b => b.Combs()).Select(c => (two: c.Any(w => w.Pole == "N"), n: c.SelectMany(w => new[] { BoardNet.ModOf(w.A), BoardNet.ModOf(w.B) }).Distinct().Count())).GroupBy(c => c)) N(c.Key.two ? $"Гребінка 1P+N, 63 А, {c.Key.n * 2} модулів" : $"Гребінка 1P, 63 А, {c.Key.n} модулів", c.Count());
-                foreach (var g in wires.Where(w => w.Flex && !w.Comb).GroupBy(w => w.S).OrderBy(g => g.Key)) N("Провід ПВ-3 " + Mm(g.Key) + " у щит", (int)Math.Ceiling(g.Count() * 0.35), "м");
+                foreach (var g in wires.Where(w => w.Flex && !w.Comb && (w.Pole == "L" || w.Pole == "N" || w.Pole == "PE" || w.Pole.StartsWith("V"))).GroupBy(w => w.S).OrderBy(g => g.Key)) N("Провід ПВ-3 " + Mm(g.Key) + " у щит", (int)Math.Ceiling(g.Count() * 0.35), "м");
                 // Гнучкий провід – лише з наконечником; два проводи в одній клемі – зі спільним.
                 var twin = new Dictionary<double, int>(); var single = new Dictionary<double, int>(); void Add(Dictionary<double, int> d, double v) { d.TryGetValue(v, out var q); d[v] = q + 1; }
                 foreach (var b in specs)
