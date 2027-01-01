@@ -162,7 +162,7 @@ namespace Skan3D
         float R => 12 * U * (Boost > 1 ? 0.8f : Small ? 0.58f : 1);
         /// Мініатюра: дрібні значки без слабкого струму.
         public bool Small;
-        bool Shown(Mark m) { var k = Kind.Of(m.Kind); return k.Low || m.Kind == "Слабкострумова шафа" ? ShowLow : m.Kind == "Вимикач" || m.Kind == "Світильник" || m.Kind == "Вивід світла" ? ShowLight : k.Name == "Розетка" ? ShowPower : true; }
+        bool Shown(Mark m) { var k = Kind.Of(m.Kind); return k.Low || m.Kind == "Слабкострумова шафа" ? ShowLow : m.Kind == "Вимикач" || m.Kind == "Світильник" || m.Kind == "Вивід світла" ? ShowLight : k.Name == "Розетка" ? ShowPower : m.Kind == Net.BoxKind ? ShowLight || ShowPower : true; }
         /// Позначки стоять трохи всередині кімнати, щоб не ховатися за стіною.
         PointF Icon(Mark m) { var c = Px(Room.Place(m).X, Room.Place(m).Y); if (m.Wall < 0) return c; var w = Room.Walls[m.Wall]; var u = (w.B - w.A).Unit; return new PointF(c.X - (float)u.Y * (R + 2 * U), c.Y + (float)u.X * (R + 2 * U)); }
         Mark Near(PointF m)
@@ -255,6 +255,7 @@ namespace Skan3D
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
                         var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : m.Kind == "Світильник" || m.Kind == "Вимикач" ? Ink.Light : Kind.Of(m.Kind).Name == "Розетка" ? Ink.Groups[2] : Ink.Petrol;
                         Ink.Badge(g, m, c.X, c.Y, R, m == SelMark || Many.Contains(m), color, pale ? 0.4f : 1);
+                        if (m.Kind == Net.BoxKind && !Small && Net?.Boxes.FirstOrDefault(b => b.Dot.M == m) is JointBox jb) { var t = m.Wall < 0 ? new P2(1, 0) : (Room.Walls[m.Wall].B - Room.Walls[m.Wall].A).Unit; Label(g, "К" + jb.No, no, Ink.Text, new PointF(c.X + (float)t.X * (R + 11 * U), c.Y + (float)t.Y * (R + 10 * U)), 0, false); }
                         if (l != null && Kind.Of(m.Kind).Name == "Розетка")
                         {
                             // Номер групи – збоку від розетки вздовж стіни, щоб його не ховала стіна.
@@ -499,7 +500,7 @@ namespace Skan3D
             foreach (var l in Net.Lines)
             {
                 float shift = Math.Max(-9, Math.Min(9, (l.No - (all + 1) / 2f) * 3)) * U; var c = Ink.Of(l);
-                foreach (var s in l.Path.Where(s => s.r == Room)) { var end = l.Dots.FirstOrDefault(d => d.R == Room && (d.At - s.path[s.path.Length - 1]).Length < 0.001); var hub = l.Home.Dot?.M; if (hub != null && !here.Contains(hub)) hub = null; bool start = hub != null && (Up(hub) - s.path[0]).Length < 0.01; Go(s.path, end?.M, c, shift, hub, start); }
+                foreach (var s in l.Path.Where(s => s.r == Room)) { var end = s.to?.R == Room ? s.to : null; var hub = l.Home.Dot?.M; if (hub != null && !here.Contains(hub)) hub = null; bool start = hub != null && (Up(hub) - s.path[0]).Length < 0.01; Go(s.path, end?.M, c, shift, hub, start); }
             }
             foreach (var s in Net.Low.Where(s => s.D.R == Room)) Go(s.Path, s.D.M, Ink.Low, (12 + low++ % 3 * 3) * U, rack, rack != null && (Up(rack) - s.Path[0]).Length < 0.01);
         }
@@ -541,7 +542,7 @@ namespace Skan3D
         /// Щит, лічильник, батарея та інше – в розмірі стіни.
         void Thing(Graphics g, Mark m, RectangleF q, bool on, Color color)
         {
-            if (new[] { "Стояк", "Труби", "Пошкодження", "Інше" }.Contains(m.Kind)) { Ink.Badge(g, m, q.X + q.Width / 2, q.Y + q.Height / 2, 12 * U, on, color); return; }
+            if (new[] { "Стояк", "Труби", "Пошкодження", "Інше", Net.BoxKind }.Contains(m.Kind)) { Ink.Badge(g, m, q.X + q.Width / 2, q.Y + q.Height / 2, 12 * U, on, color); return; }
             bool round = m.Kind == "Точка Wi-Fi" || m.Kind == "Камера" || m.Kind.StartsWith("Датчик"), door = m.Kind == "Щит" || m.Kind == "Слабкострумова шафа"; float k = round ? q.Width / 2 : Math.Min(6 * U, q.Width * 0.12f); bool inside = door && (m.Kind != "Щит" || Node(m)?.Board.Spec.Mount != "out");
             if (on) using (var p = Ink.Round(RectangleF.Inflate(q, 4 * U, 4 * U), k + 4 * U)) using (var pen = new Pen(Ink.Tape, 4 * U)) g.DrawPath(pen, p);
             // Накладний відкидає тінь, вбудований сидить у рамці ніші.

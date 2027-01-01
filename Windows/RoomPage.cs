@@ -506,7 +506,7 @@ void EditBoard(Action<BoardSpec> a)
             Tip T(string icon, string text, string k, bool gap = false) => new Tip { Icon = icon, Text = text, On = now == k, Gap = gap, Do = () => Take(k) };
             var o = new List<Tip> { T("arrow", "Вибрати", null), T("sock", "Розетка", "Розетка", true), T("sw", "Вимикач", "Вимикач") }; if (plan) o.Add(T("light", "Світло", "Світильник"));
             bool other = now != null && now != "measure" && !o.Any(t => t.On); string name = other ? now : "Інше";
-            o.Add(new Tip { Icon = other ? Kind.Of(now).Icon : "more", Text = name, On = other, Do = () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => Take(k), now == k); var z = on.Spot(name); MenuColors.Open(m, on, z.X, z.Y - m.PreferredSize.Height, z); } });
+            o.Add(new Tip { Icon = other ? Kind.Of(now).Icon : "more", Text = name, On = other, Do = () => { var m = MenuColors.Make(Font); foreach (var (title, names) in Kind.Parts) { MenuColors.Head(m, title); foreach (var k in names) Item(m, k, true, () => Take(k), now == k); } var z = on.Spot(name); MenuColors.Open(m, on, z.X, z.Y - m.PreferredSize.Height, z); } });
             if (walls) o.Add(T("ruler", "Виміряти", "measure", true)); return o;
         }
         /// Дії біля вибраного предмета.
@@ -597,7 +597,7 @@ void EditBoard(Action<BoardSpec> a)
             else
             {
                 void Add(string kind) { if (room == null || spot == null) return; var a = new Mark { Kind = kind, Y = Kind.Of(kind).H }; if (walls) { var w = Wall.Wall; a.Wall = w.Id; a.X = Math.Round(Math.Max(0, Math.Min(w.Length, spot.Value.X)) / w.K, 3); a.Y = Math.Round(Math.Max(0, Math.Min(w.Height * room.Hk, w.Height * room.Hk - spot.Value.Y)) / room.Hk, 3); } else room.Put(a, new P2(spot.Value.X, spot.Value.Y)); if (walls) Wall.Sel = a; else Plan.SelMark = a; Change(() => room.Marks.Add(a)); }
-                bool ok = room.Walls.Any(w => w.Real); foreach (var k in new[] { "Розетка", "Вимикач" }) { var z = k; Item(menu, z + " тут", ok, () => Add(z)); } if (!walls) Item(menu, "Світильник тут", ok && room.Loop > 2, () => Add("Світильник")); Item(menu, "Щит тут", ok, () => Add("Щит")); menu.Items.Add(new ToolStripSeparator());
+                bool ok = room.Walls.Any(w => w.Real); foreach (var k in new[] { "Розетка", "Вимикач" }) { var z = k; Item(menu, z + " тут", ok, () => Add(z)); } if (!walls) Item(menu, "Світильник тут", ok && room.Loop > 2, () => Add("Світильник")); Item(menu, "Розподільча коробка тут", ok, () => Add(Net.BoxKind)); Item(menu, "Щит тут", ok, () => Add("Щит")); menu.Items.Add(new ToolStripSeparator());
                 Key(menu, "Вставити", "Ctrl+V", clip.Count > 0, () => Put(spot)); Key(menu, "Вибрати все", "Ctrl+A", room.Marks.Count > 0, All); Key(menu, "Вмістити все", "F", true, on.Fit);
             }
             menu.Show(on, at);
@@ -678,6 +678,15 @@ void EditBoard(Action<BoardSpec> a)
             void Num(string label, double now, double min, double max, Action<double> set, string f = "0.#") => Field(label, now.ToString(f).Replace('.', ','), s => { var v = Ink.Number(s); if (v == null || v < min || v > max) { Say?.Invoke($"{label}: введи число від {min:0.#} до {max:0.#}"); return false; } set(v.Value); return true; });
             void Pick(string label, (string id, string name)[] list, string now, Action<string> set) { var c = new Pick { Font = Font }; c.Items.AddRange(list.Select(x => (object)x.name).ToArray()); c.SelectedIndex = Array.FindIndex(list, x => x.id == now); c.DropDownWidth = Math.Max(1, (int)(wide * 0.8f)); c.MaxDropDownItems = 14; c.SelectionChangeCommitted += (s, e) => { if (c.SelectedIndex >= 0) set(list[c.SelectedIndex].id); }; Pair(label, c); }
             void Tick(string label, bool on, Action<bool> set) { var c = new CheckBox { Text = label, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(0, 2, 0, 2) }; c.CheckedChanged += (s, e) => set(c.Checked); side.Controls.Add(c); }
+            void BoxInfo(Mark m)
+            {
+                var b = net.Boxes.FirstOrDefault(x => x.Dot.M == m); if (b == null) return; Row("Номер", "К" + b.No); var here = net.Lines.Where(l => Net.Tapped(l) && l.Dots.Any(d => d.R == room)).ToList();
+                Pick("Для лінії", new[] { ("", "Для всіх у кімнаті") }.Concat(here.Select(l => (l.Key, l.No + ". " + l.Name))).ToArray(), here.Any(l => l.Key == m.Tap) ? m.Tap : "", v => Change(() => m.Tap = v));
+                Pick("Розмір", new[] { ("", "Авто: " + JointBox.NameOf(b.Need)) }.Concat(JointBox.Sizes.Select(s => (s.id, s.name))).ToArray(), m.Sort ?? "", v => Change(() => m.Sort = v)); Pick("Захист", new[] { ("20", "IP20"), ("44", "IP44"), ("54", "IP54"), ("65", "IP65") }, m.Ip.ToString(), v => Change(() => m.Ip = int.Parse(v)));
+                if (b.Cables.Count == 0) { Text(here.Count == 0 ? "У кімнаті немає ліній зі з'єднанням у коробках. У властивостях проєкту вибери «З'єднання: через коробки»." : "Кабелі сюди ще не йдуть.", false, Ink.Alert); return; }
+                Text("Кабелі", true); foreach (var g in b.Cables.GroupBy(c => c.line)) { Row($"{g.Key.No}. {g.Key.Name}", g.Count() + " шт."); foreach (var q in g.GroupBy(c => c.what)) Row("  " + q.Key, q.Count() > 1 ? "× " + q.Count() : ""); }
+                Text("З'єднати жили", true); foreach (var j in b.Joints) Row($"{j.Line.No}. {j.Wire}", j.Ways + " разом"); Row("Конекторів", b.Clips.ToString()); if (b.Full) Text("Тісно: візьми " + JointBox.NameOf(b.Need) + ".", false, Ink.Alert);
+            }
             /// Кнопка з меню каталогу кабелів.
             void CordBtn(string label, string now, string id, bool low, Action<string> set0) { Button b = null; b = Btn(now + " ▾", () => { var m = MenuColors.Make(Font); Cords.Menu(m, id, low, set0, () => OwnCord(low, set0)); MenuColors.Open(m, b, 0, b.Height); }); Ink.Tip(b, Cords.Of(id).What); Pair(label, b); }
             void CordOf(string key, Cord now, string lay, double s, bool low, double[] sizes, double need)
@@ -688,7 +697,7 @@ void EditBoard(Action<BoardSpec> a)
             }
             void LineInfo(Line l)
             {
-                Text($"Лінія {l.No}: {l.Name}", true); side.Controls.Add(Btn(l.Def != null ? "Назва й колір" : "Перейменувати", () => RenameLine(l))); Row("Потужність", Net.Kw(l.P)); Row("Струм", Net.Am(l.I)); Row("Автомат", l.Curve); CordOf(l.Key, l.Cord, l.Lay, l.Section, false, l.Cord.Sizes, l.Need); Row("Кабель", l.Cable); if (l.Hose > 0) Row("Гофра або труба", l.Hose + " мм"); if (Cords.Fault(l.Cord, l.Lay, l.Section, l.Feeder) is string bad0) Text(bad0, false, Ink.Alert); Row("Довжина", Ink.One(l.Length) + " м"); Row("Втрата напруги", Ink.One(l.Fall) + "%"); var hand = l.Dots.Where(d => d.R == room && Handmade(d.M)).Select(d => d.M).ToList(); if (hand.Count > 0) side.Controls.Add(Btn("Автоматична траса", () => AutoCable(hand)));
+                Text($"Лінія {l.No}: {l.Name}", true); side.Controls.Add(Btn(l.Def != null ? "Назва й колір" : "Перейменувати", () => RenameLine(l))); Row("Потужність", Net.Kw(l.P)); Row("Струм", Net.Am(l.I)); Row("Автомат", l.Curve); CordOf(l.Key, l.Cord, l.Lay, l.Section, false, l.Cord.Sizes, l.Need); Row("Кабель", l.Cable); if (l.Hose > 0) Row("Гофра або труба", l.Hose + " мм"); if (Cords.Fault(l.Cord, l.Lay, l.Section, l.Feeder) is string bad0) Text(bad0, false, Ink.Alert); Row("Довжина", Ink.One(l.Length) + " м"); Row("Втрата напруги", Ink.One(l.Fall) + "%"); foreach (var jb in net.Boxes.Where(b => b.Cables.Any(c => c.line == l))) Row(jb.Title, jb.Dot.R.Title); var hand = l.Dots.Where(d => d.R == room && Handmade(d.M)).Select(d => d.M).ToList(); if (hand.Count > 0) side.Controls.Add(Btn("Автоматична траса", () => AutoCable(hand)));
                 if (board && !Board.Scheme && !Board.Whole && l.Home == net.Cur) Pick("Вихід зі щита", new[] { ("1", "Зверху"), ("0", "Знизу") }, net.Board.Spec.OnTop("c:" + l.Key) ? "1" : "0", v => Side0(q => q.Length > 2 && q.Substring(2) == l.Key, v == "1"));
                 if (l.Feeder) { int to = l.Feeds.Id; side.Controls.Add(Btn("Відкрити цей щит", () => { ShowPanel(to); WantBoard?.Invoke(); }, true)); return; }
                 if (net.Nodes.Count(n => !n.Low) > 1) Pick("Щит", net.Nodes.Where(n => !n.Low).Select(n => (n.Id.ToString(), n.Name)).ToArray(), l.Home.Id.ToString(), v => Settings(() => set.Where[l.Key] = int.Parse(v)));
@@ -733,7 +742,7 @@ void EditBoard(Action<BoardSpec> a)
                 else
                 {
                     Text("Умови мережі", true); Num("Дозволено, кВт", set.Limit, 1, 100, v => Settings(() => set.Limit = v)); Num("Одночасно, %", set.Together, 20, 100, v => Settings(() => set.Together = v));
-                    Pick("Мережа", new[] { ("1", "1 фаза, 230 В"), ("3", "3 фази, 400 В") }, set.Phases.ToString(), v => Settings(() => set.Phases = int.Parse(v))); Pick("Траса", new[] { ("ceil", "Під стелею"), ("wall", "Уздовж стін"), ("floor", "По підлозі") }, set.Way, v => Settings(() => set.Way = v)); Pick("З'єднання", new[] { ("auto", "За навантаженням"), ("loop", "Шлейфом"), ("box", "Через коробки"), ("star", "Зіркою від щита") }, set.Topo, v => Settings(() => set.Topo = v));
+                    Pick("Мережа", new[] { ("1", "1 фаза, 230 В"), ("3", "3 фази, 400 В") }, set.Phases.ToString(), v => Settings(() => set.Phases = int.Parse(v))); Pick("Траса", new[] { ("ceil", "Під стелею"), ("wall", "Уздовж стін"), ("floor", "По підлозі") }, set.Way, v => Settings(() => set.Way = v)); Pick("З'єднання", new[] { ("auto", "За навантаженням"), ("loop", "Шлейфом"), ("box", "Через коробки"), ("deep", "У глибоких підрозетниках"), ("star", "Зіркою від щита") }, set.Topo, v => Settings(() => set.Topo = v));
                     CordBtn("Кабель", Cords.Of(set.Brand).Name, set.Brand, false, v => Settings(() => set.Brand = v)); Pick("Прокладання", Cords.Lays.Select(q => (q.id, q.name)).ToArray(), set.LayAll ?? "", v => Settings(() => set.LayAll = v)); Pick("Жили в коробках", Catalog.Joints.Select(j => (j.id, j.name)).ToArray(), set.Joint, v => Settings(() => set.Joint = v)); ReserveSide();
                     if (mates.Count > 0) Text("Разом із кімнатами: " + string.Join(", ", mates.Select(m => m.Title)) + ".");
                     Text("Розрахунок попередній. Перед монтажем його має перевірити електрик.", false, Ink.Alert);
@@ -743,7 +752,7 @@ void EditBoard(Action<BoardSpec> a)
             else
             {
                 var mark = walls ? Wall.Sel : Plan.SelMark; var wall = walls ? Wall.Wall : Plan.Sel; var named = room.Walls.Where(w => w.Real).ToList();
-                if (Plan.Tool != null && plan && mark == null) { Text(Plan.Tool, true); Text(Plan.Tool == "Світильник" ? "Клацни в кімнаті, де висітиме світильник." : "Клацни біля стіни, де поставити. Можна кілька підряд. Esc завершує."); }
+                if (Plan.Tool != null && plan && mark == null) { Text(Plan.Tool, true); Text(Plan.Tool == "Світильник" ? "Клацни в кімнаті, де висітиме світильник." : Plan.Tool == Net.BoxKind ? "Клацни біля стіни або на стелі. Кабелі підуть через коробку, довжини перерахуються." : "Клацни біля стіни, де поставити. Можна кілька підряд. Esc завершує."); }
                 else if (Plan.Many.Count > 1) { var many = Plan.Many.ToList(); Text($"Вибрано: {many.Count}", true); GroupPick(many); if (net.Nodes.Count > 1) { var ls = net.Lines.Where(l => !l.Feeder && l.Dots.Any(d => many.Contains(d.M))).ToList(); if (ls.Count > 0) Pick("Щит їхніх ліній", net.Nodes.Where(n => !n.Low).Select(n => (n.Id.ToString(), n.Name)).ToArray(), ls.All(l => l.Home == ls[0].Home) ? ls[0].Home.Id.ToString() : "", v => Settings(() => { foreach (var l in ls) set.Where[l.Key] = int.Parse(v); })); } side.Controls.Add(Btn("Видалити всі", () => Kill(many))); Text("Тягни будь-яку з них: рухаються всі. Shift і клацання додає або прибирає точку."); }
                 else if (mark != null)
                 {
@@ -755,7 +764,7 @@ void EditBoard(Action<BoardSpec> a)
                         bool strip = dot.L.Id == "strip"; Pick("Лампа", Lamp.All.Select(a => (a.Id, a.Name)).ToArray(), dot.L.Id, v => Change(() => { m.Lamp = v; m.Watts = null; })); Num(strip ? "Вт на метр" : "Вт на лампу", m.Watts ?? dot.L.W, 0, 2000, v => Change(() => m.Watts = v)); Num(strip ? "Метрів" : "Скільки ламп", m.Count, 1, 100, v => Change(() => m.Count = (int)Math.Round(v)), "0");
                     }
                     else if (k.Power) Num("Потужність, Вт", dot?.W ?? 0, 0, 20000, v => Change(() => m.Watts = v));
-                    if (k.Power || m.Kind == "Вимикач") GroupPick(new List<Mark> { m });
+                    if (m.Kind == Net.BoxKind) BoxInfo(m); if (k.Power || m.Kind == "Вимикач") GroupPick(new List<Mark> { m });
                     if (m.Wall >= 0)
                     {
                         var w = room.Walls[m.Wall]; var rx = room.Ref(m, true); var ry = room.Ref(m, false);
@@ -764,7 +773,7 @@ void EditBoard(Action<BoardSpec> a)
                         Far(true, room.Gap(m, true), w.Length); Far(false, room.Gap(m, false), w.Height * room.Hk);
                         if (walls) Text("Жовту точку на кінці розміру перетягни туди, звідки міряти."); else if (m.Rx != "L" || m.Ry != "F") Text("Звідки міряти, видно на стіні.");
                     }
-                    if (m.Wall >= 0 && !k.Power && m.Kind != "Вимикач")
+                    if (m.Wall >= 0 && !k.Power && m.Kind != "Вимикач" && m.Kind != Net.BoxKind)
                     {
                         var z = room.SizeOf(m); if (m.Kind == "Щит") { if (net.Nodes.Count > 1) { Row("Це", net.Nodes.FirstOrDefault(n => n.Id == m.Panel)?.Name ?? ""); var free = net.Nodes.Where(n => n.Dot == null || n.Id == m.Panel).ToList(); if (free.Count > 1) Pick("Який щит", free.Select(n => (n.Id.ToString(), n.Name)).ToArray(), m.Panel.ToString(), v => Change(() => m.Panel = int.Parse(v))); } Row("Корпус", $"{z.w * 1000:0} × {z.h * 1000:0} мм"); side.Controls.Add(Btn("Відкрити щит", () => { ShowPanel(m.Panel); WantBoard?.Invoke(); }, true)); }
                         else if (m.Kind == "Слабкострумова шафа") { Row("Корпус", $"{z.w * 1000:0} × {z.h * 1000:0} мм"); side.Controls.Add(Btn("Відкрити щит", () => { if (!net.Nodes.Any(n => n.Low)) Settings(() => set.LowBoard = "on"); ShowPanel(net.Nodes.First(n => n.Low).Id); WantBoard?.Invoke(); }, true)); }
@@ -803,7 +812,7 @@ void EditBoard(Action<BoardSpec> a)
                     if (set.Type == "house" || net.Rooms.Any(q => q.Floor != 1)) Pick("Поверх", Enumerable.Range(-2, 12).Where(q => q != 0).Select(q => (q.ToString(), Room.FloorName(q))).ToArray(), room.Floor.ToString(), v => { Change(() => room.Floor = int.Parse(v)); List(); });
                     if (room.Drawn && net?.Panel?.R.Drawn == true) Text("Відстань від щита рахується з креслення."); else Num("Від щита сюди, м", room.Feed, 0, 200, v => Change(() => room.Feed = v)); Tick("Вологе приміщення", room.IsWet, v => Change(() => room.Wet = v));
                     if (Plan.SelLine != null) LineInfo(Plan.SelLine); else if (net.Lines.Count > 0) { Row("Груп", net.Lines.Count.ToString()); Row("Потужність", Net.Kw(net.Demand)); }
-                    side.Controls.Add(Btn("Розетки й світло на один автомат", OneLine)); Text("Клацни стіну, щоб виправити її розмір. Подвійне клацання відкриває її фото. Ctrl і клацання вибирає кілька розеток.");
+                    side.Controls.Add(Btn("Розетки й світло на один автомат", OneLine)); if (net.Suggest(room).Count is int sug && sug > 0) { side.Controls.Add(Btn($"Розставити коробки: {sug}", PutBoxes)); } Text("Клацни стіну, щоб виправити її розмір. Подвійне клацання відкриває її фото. Ctrl і клацання вибирає кілька розеток.");
                     if (room.Simple) Text("Це вимір без фото, висоту вікон від підлоги в ньому не записано. Щоб мати фото стін, скануй режимом «Приміщення».");
                     if (room.Loop == 0) Text("Стіни не утворили замкнений контур, тому площу не пораховано.", false, Ink.Alert);
                 }

@@ -47,6 +47,13 @@ namespace Skan3D
             n = new Net(one, new NetSettings()); Need(n.Lines.Count == 2 && n.Lines.All(x => x.Dots.Count <= 8 && x.Pc <= 3500 && x.Breaker == 16), "розетки поділено на 2 лінії");
             double loop = new Net(one, new NetSettings { Topo = "loop" }).Lines.Sum(x => x.Length), box = new Net(one, new NetSettings { Topo = "box" }).Lines.Sum(x => x.Length), star = new Net(one, new NetSettings { Topo = "star" }).Lines.Sum(x => x.Length);
             Need(box < loop && loop < star, $"коробки {box:0} м < шлейф {loop:0} м < зірка {star:0} м");
+            {
+                // Коробки: місця пропонує програма, кабелі йдуть через них, жоден прилад не губиться.
+                var copy = one; var keep = one[0].Marks.ToList(); var bs = new NetSettings { Topo = "box" }; var q0 = new Net(copy, bs); var put = q0.Suggest(copy[0]); Need(put.Count > 0 && put.All(m => m.Tap != "" && !copy[0].Walls[m.Wall].Holes.Any(h => m.X > h.X && m.X < h.X + h.W && m.Y < h.Bottom + h.H)), $"коробки: запропоновано {put.Count}, жодна не над отвором");
+                copy[0].Marks.AddRange(put); var q1 = new Net(copy, bs); Need(q1.Boxes.Count == put.Count && q1.Boxes.All(b => b.Cables.Count > 1 && b.Joints.Any(j => j.Wire == "N") && b.Joints.All(j => j.Ways > 1)), "коробки: у кожну заходять кабелі, є що з'єднати"); Need(q1.Suggest(copy[0]).Count == 0, "коробки: вдруге не пропонує");
+                Need(q1.Lines.All(l => l.Topo != "box" || l.Dots.All(d => l.Path.Any(p => p.to?.M == d.M))) && q1.Lines.Sum(l => l.Length) > 0 && q1.Bill().Any(b => b.name.StartsWith("Розподільча коробка ")), $"коробки: усі точки з'єднано, кабелю {q1.Lines.Sum(l => l.Length):0} м проти {q0.Lines.Sum(l => l.Length):0}");
+                put[0].Sort = "r80"; for (int i = 0; i < 9; i++) copy[0].Marks.Add(new Mark { Kind = "Вимикач", Wall = put[0].Wall, X = 0.1 + i * 0.05, Y = 0.9 }); var far = new Net(copy, new NetSettings { Topo = "deep" }); Need(far.Boxes.All(b => b.Cables.Count == 0) && far.Bill().Any(b => b.name.StartsWith("Підрозетник глибокий")) && far.Lines.All(l => l.Topo == "deep") && far.Problems.Any(p => p.text.Contains("не йде жодна лінія")), "коробки: без них – глибокі підрозетники й попередження"); copy[0].Marks.Clear(); copy[0].Marks.AddRange(keep);
+            }
             // Уздовж стін: з кута (0;0) у кут (5;4) – 9 м, повз два кути.
             var al = r.Along(new P2(1, 0), new P2(5, 3)); Need(Eq(al.d, 7) && al.path.Length == 5, "траса вздовж стін 4 + 3 м"); al = r.Along(new P2(0, 1), new P2(0.5, 0)); Need(Eq(al.d, 1.5), "траса через кут назад");
             {
