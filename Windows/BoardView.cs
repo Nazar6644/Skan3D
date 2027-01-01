@@ -334,7 +334,7 @@ namespace Skan3D
         {
             if (n.StartsWith("m")) { var m = B.Mods.First(q => q.Id == BoardNet.ModOf(n)); return $"{Net.Board.NameOf(m)}, клема {BoardNet.TermName(m, BoardNet.TermOf(n))}"; }
             if (n.StartsWith("b:")) return "шина " + Net.Board.Code(n);
-            if (Net.Cur.Ports.FirstOrDefault(p => n.StartsWith(p.Key + ":")) is Port pt) return pt.Name + (pt.Cores.Length == 1 ? "" : n.EndsWith(":N") ? ", нуль" : n.EndsWith(":PE") ? ", земля" : ", фаза"); string e = n.Substring(n.LastIndexOf(':') + 1), core = e.StartsWith("L") ? "фаза" : e == "N" ? "нуль" : "земля"; if (n.StartsWith("e:")) return Net.Board.Code(n).ToLower(); if (n.StartsWith("in:")) return "ввід, " + core; var l = Net.Cur.Lines.FirstOrDefault(q => n.StartsWith("c:" + q.Key + ":") || n.StartsWith("d:" + q.Key + ":")); return $"кабель «{l?.Name}»{(n[0] == 'd' ? " до світла" : "")}, {core}";
+            if (Net.Cur.Ports.FirstOrDefault(p => n.StartsWith(p.Key + ":")) is Port pt) return pt.Name + (pt.Cores.Length == 1 ? "" : n.EndsWith(":N") ? ", нуль" : n.EndsWith(":PE") ? ", земля" : ", фаза"); string e = n.Substring(n.LastIndexOf(':') + 1), core = e.StartsWith("L") ? "фаза" : e == "N" ? "нуль" : "земля"; if (n.StartsWith("e:")) return Net.Board.Code(n).ToLower(); if (n.StartsWith("in:")) return "ввід, " + core; var l = Net.Cur.Lines.FirstOrDefault(q => n.StartsWith("c:" + q.Key + ":") || n.StartsWith("d:" + q.Key + ":")); return $"кабель «{l?.Name}»{(n[0] == 'd' ? " до світла" : "")}, {core}{(l != null ? ", " + l.Full : "")}";
         }
         void Join(string a, string b)
         {

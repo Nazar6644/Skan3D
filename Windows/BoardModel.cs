@@ -187,8 +187,8 @@ namespace Skan3D
             if (n.StartsWith("m")) return s.Mods.FirstOrDefault(m => m.Id == ModOf(n))?.K.Terms.FirstOrDefault(t => t.Id == TermOf(n))?.Pole ?? "L";
             if (n.StartsWith("b:")) return n.StartsWith("b:PE") ? "PE" : "N"; var e = n.Substring(n.LastIndexOf(':') + 1); return e.StartsWith("L") ? "L" : e;
         }
-        public static double Ampacity(double s) => Norm.Copper.Where(c => c.s <= s + 0.01).Select(c => c.iz).DefaultIfEmpty(0).Max() + (s >= 16 ? 30 : 0);
-        public static double Section(int a) { var c = Norm.Copper.FirstOrDefault(x => x.iz >= a && x.s >= 4); return c.s > 0 ? c.s : 16; }
+        public static double Ampacity(double s) => Norm.Copper.Where(c => c.s <= s + 0.01).Select(c => c.iz).DefaultIfEmpty(0).Max(); public static double Ampacity(Line l) => Cords.Table(l.Cord).Where(c => c.s <= l.Section + 0.01).Select(c => c.iz).DefaultIfEmpty(0).Max();
+        public static double Section(int a) { var c = Norm.Copper.FirstOrDefault(x => x.iz >= a && x.s >= 4); return c.s > 0 ? c.s : 95; }
         public static int Limit(string node) => node.StartsWith("m") ? 2 : 1;
         public int Buses => node.Low ? 0 : Math.Max(1, Spec.Mods.Count(m => m.Kind == "rcd")) + 1;
 
@@ -315,7 +315,7 @@ namespace Skan3D
                 var f = Feeds[l.Key]; string k = "k:" + l.Key; var miss = new[] { f.L ? null : "фаза", f.N ? null : "нуль", f.PE ? null : "земля" }.Where(x => x != null).ToArray();
                 if (miss.Length > 0) P($"{l.Name}: не під'єднано: {string.Join(", ", miss)}.", k);
                 if (f.L && f.Breaker == null) P($"{l.Name}: лінія йде без свого автомата.", k);
-                if (f.Breaker != null) { if (l.I > f.Breaker.A + 0.01) P($"{l.Name}: струм {Net.Am(l.I)} більший за автомат {f.Breaker.A} А.", "m" + f.Breaker.Id); if (Ampacity(l.Section) < f.Breaker.A) P($"{l.Name}: кабель {Net.Mm(l.Section)} затонкий для автомата {f.Breaker.A} А.", "m" + f.Breaker.Id); }
+                if (f.Breaker != null) { if (l.I > f.Breaker.A + 0.01) P($"{l.Name}: струм {Net.Am(l.I)} більший за автомат {f.Breaker.A} А.", "m" + f.Breaker.Id); if (Ampacity(l) < f.Breaker.A) P($"{l.Name}: кабель {Net.Mm(l.Section)} затонкий для автомата {f.Breaker.A} А.", "m" + f.Breaker.Id); }
                 if (f.L && f.Rcd == 0 && !l.Lit && !l.Feeder) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
                 if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
             }

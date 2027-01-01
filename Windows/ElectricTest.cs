@@ -64,7 +64,7 @@ namespace Skan3D
             var n1 = new Net(one, new NetSettings()); n = new Net(one, new NetSettings { Phases = 3 }); Need(n.Phases.All(p => p > 0) && n.Phases.Max() < n1.Phases.Max() && n.Main <= n1.Main && Eq(n.Installed, n1.Installed), $"3 фази: {string.Join(" / ", n.Phases.Select(Net.Kw))}");
             // Резерв, слабкий струм, специфікація, збереження.
             lamp.Backup = true; lamp.Smart = true; r.Marks.Add(M(W(2), 1, 0.3, "Інтернет")); n = new Net(one, new NetSettings()); Need(n.Backup == 24 && n.Low.Count == 1 && n.Low[0].Length > 5, "резерв і слабкий струм");
-            var bill = n.Bill(); Need(bill.Any(b => b.name == "Кабель Cat 6" && b.unit == "м") && bill.Any(b => b.name == "Модуль розумного дому") && bill.Count(b => b.name.StartsWith("Кабель мідний")) == 2 && n.Csv().Contains("Світло"), $"специфікація, {bill.Count} рядків");
+            var bill = n.Bill(); Need(bill.Any(b => b.name.StartsWith("Кабель Cat 6") && b.unit == "м") && bill.Any(b => b.name == "Модуль розумного дому") && bill.Count(b => b.name.StartsWith("Кабель мідний")) == 2 && n.Csv().Contains("Світло"), $"специфікація, {bill.Count} рядків");
             r.Edit(() => { r.Marks[2].Watts = 77; r.Feed = 9; r.Wet = true; }); var back = Room.Load(r.Folder); Need(back.Marks.Count == r.Marks.Count && back.Marks[1].Wall == -1 && back.Marks[1].Backup && back.Marks[2].Watts == 77 && back.Marks[3].Load == "wash" && back.Feed == 9 && back.IsWet, "усе зберігається");
             Net.Save(dir, r, new NetSettings { Phases = 3, Limit = 15 }); Need(Net.Load(dir, r).Limit == 15 && Net.Load(dir, r).Phases == 3, "умови мережі зберігаються");
             // Дві кімнати: щит в одній, друга бере відстань із властивостей.

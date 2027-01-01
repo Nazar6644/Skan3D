@@ -16,7 +16,7 @@ namespace Skan3D
     {
         public string Name = "", Code = "", Address = "", Phone = "", Mail = "", Iban = "", Bank = "", Person = "", Post = "Керівник", Tax = "", Papers = "", Logo = ""; public bool Vat;
         /// Ціни: матеріали за назвою зі специфікації, роботи за власною назвою.
-        public Dictionary<string, double> Prices = new Dictionary<string, double>();
+        public List<Cord> Cords = new List<Cord>(); public Dictionary<string, double> Prices = new Dictionary<string, double>();
         /// Тека з файлом реквізитів; null – нічого не зберігати.
         public static string Home; static Firm me; static JavaScriptSerializer Js() => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }; static string FileOf => Path.Combine(Home, "firma.json");
         public static Firm Me { get { if (me != null) return me; try { if (Home != null && File.Exists(FileOf)) me = Js().Deserialize<Firm>(File.ReadAllText(FileOf, Encoding.UTF8)); } catch (Exception e) when (e is IOException || e is ArgumentException || e is InvalidOperationException || e is UnauthorizedAccessException) { } return me ?? (me = new Firm()); } set => me = value; }

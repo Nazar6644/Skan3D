@@ -43,6 +43,17 @@ namespace Skan3D
         }
         void DropOne(Room r, string key) { if (Cur?.Key == key) Flush(); if (Try(() => Trash.Put(Folder, r.Title, new[] { r.Folder }, null))) { if (key != null) Forget0(key); Gone(key); Say?.Invoke($"«{r.Title}» у кошику"); } else Reload(); }
         void Gone(string key) { room = null; empty = null; set = new NetSettings(); synced.Clear(); Reload(); if (room == null && empty == null) { net = null; Bind(); } GoProject(key != null && projects.Any(p => p.Key == key) ? key : null); }
+        /// Свій кабель лишається в каталозі для всіх проєктів.
+        void OwnCord(bool low, Action<string> pick)
+        {
+            using (var f = Dialog("Свій кабель"))
+            {
+                var p = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) }; int w = LogicalToDeviceUnits(320); Entry E(string t, string v) { p.Controls.Add(new Label { Text = t, AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(3, 6, 3, 1) }); var e = new Entry(v, Font) { Width = w }; p.Controls.Add(e); return e; } CheckBox K(string t, bool on) { var c = new CheckBox { Text = t, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(3, 5, 3, 0) }; p.Controls.Add(c); return c; }
+                var name = E("Марка", ""); var what = E("Примітка", ""); var dia = E("Зовнішній діаметр, мм (необов'язково)", ""); var al = low ? null : K("Алюмінієві жили", false); var wall = K("Можна в стіні", true); var air = K("Можна надворі", false); var earth = K("Можна в землі", false);
+                var end = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) }; var ok = Btn("Додати", () => { if (name.Box.Text.Trim() == "") { name.Box.Focus(); return; } f.DialogResult = DialogResult.OK; }, true); var no = Btn("Скасувати", () => f.DialogResult = DialogResult.Cancel); end.Controls.Add(ok); end.Controls.Add(no); p.Controls.Add(end); f.Controls.Add(p); f.AcceptButton = ok; f.CancelButton = no; if (f.ShowDialog(FindForm()) != DialogResult.OK) return;
+                var c0 = new Cord { Id = "own" + DateTime.Now.Ticks, Own = true, Group = "Свої", Name = name.Box.Text.Trim(), What = what.Box.Text.Trim(), Dia = Ink.Number(dia.Box.Text) ?? 0, Low = low, Al = al?.Checked == true, Where = "i" + (wall.Checked ? "w" : "") + (air.Checked ? "o" : "") + (earth.Checked ? "g" : ""), Sizes = low ? new double[0] : Cords.All[0].Sizes }; if (Firm.Me.Cords == null) Firm.Me.Cords = new List<Cord>(); Firm.Me.Cords.Add(c0); Try(() => Firm.Me.Save()); pick(c0.Id);
+            }
+        }
         void TrashMenu(ContextMenuStrip m)
         {
             var all = Trash.All(Folder); foreach (var t in all.Take(20)) { var x = t; var one = MenuColors.Item(m, $"Повернути: {x.title.Replace("&", "&&")}{(x.rooms > 1 ? ", " + Rooms0(x.rooms) : "")}", () => { string why = null; if (!Try(() => why = Trash.Back(Folder, x.dir))) return; if (why != null) { Say?.Invoke(why); return; } Gone(null); Say?.Invoke($"«{x.title}» повернуто"); }, true, false); one.ShortcutKeyDisplayString = x.at.ToString("dd.MM HH:mm"); }

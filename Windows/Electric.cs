@@ -66,7 +66,7 @@ namespace Skan3D
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
         public string Reserve = "none", Chem = "lfp", LowBoard = "auto"; public bool AutoSwitch; public double InvW, BatKwh, BatV = 48, ChargeA, DcLen = 1.5, GenW;
         /// Щити, крім головного, і лінії, які людина сама віддала певному щиту.
-        public List<PanelDef> Panels = new List<PanelDef>(); public Dictionary<string, int> Where = new Dictionary<string, int>(); public string Main = "Головний щит";
+        public Dictionary<string, LineCord> Cables = new Dictionary<string, LineCord>(); public string LayAll = ""; public List<PanelDef> Panels = new List<PanelDef>(); public Dictionary<string, int> Where = new Dictionary<string, int>(); public string Main = "Головний щит";
         /// Ручні траси: «тека кімнати|номер точки». Heights – висота траси на стіні в метрах: «тека|номер стіни».
         public Dictionary<string, Way> Ways = new Dictionary<string, Way>(); public Dictionary<string, double> Heights = new Dictionary<string, double>();
         /// Ключі ліній уже нового зразка (з версії 2.4).
@@ -125,17 +125,19 @@ namespace Skan3D
         public int No, Phase, Boxes; public string Name, Topo; public List<Dot> Dots = new List<Dot>(); public bool Lit, Wet, Own, Over;
         /// Key не міняється від перейменування. Mix – розетки разом зі світлом, Thin – кабель до світла.
         public string Key, Join; public int Tint = -1; public bool Mix; public GroupDef Def; public double Thin, LenThin, DropThin;
-        public double P, Pc, I, Length, Far, Section, Drop; public int Breaker;
+        public double Need; public double P, Pc, I, Length, Far, Section, Drop; public int Breaker;
         /// Щит, від якого йде лінія; Feeds – щит, який вона живить.
         public PanelNode Home, Feeds; public string Auto; public bool Feeder => Feeds != null;
         /// Справжня фаза: лінії другого щита сидять на фазі його живлення. Fall – втрата напруги від вводу.
         public int Ph => Home?.Feeder != null ? Home.Feeder.Ph : Phase; public double Fall => Math.Max(Drop, DropThin) + (Home?.Up ?? 0);
         /// to – куди веде відрізок, from – звідки: номер точки або 0.
         public List<(Room r, P2[] path, bool thin, Dot to, int from)> Path = new List<(Room, P2[], bool, Dot, int)>();
+        /// Марка кабелю та спосіб прокладання: свої або спільні для проєкту.
+        public Cord Cord = Cords.All[0]; public string Lay = ""; public bool Fixed; public string Full => (Cord.Id == "cu" ? "" : Cord.Name + " ") + Cable; public int Hose => Cords.Lay(Lay).pipe ? Cords.Pipe(Cord.Outer(Section)) : 0; public string LayText => Cords.Lay(Lay).brief + (Hose > 0 ? " " + Hose : "");
         public string Cable => "3×" + (Mix && Thin < Section ? Net.Mm(Section).Replace(" мм²", "") + " + 3×" + Net.Mm(Thin) : Net.Mm(Section));
         public string Curve => (Lit ? "B" : "C") + Breaker;
     }
-    class LowLine { public string Tag = ""; public bool Hand; public Dot D; public double Length; public P2[] Path = new P2[0]; }
+    class LowLine { public Cord Cord = Cords.All[0]; public string Lay = ""; public string Key => "s:" + Net.WayKey(D); public string Tag = ""; public bool Hand; public Dot D; public double Length; public P2[] Path = new P2[0]; }
 
     /// Розрахунок електрики об'єкта: групи, переріз, автомати, траси, фази, щит.
     /// Спрощено: мідь, типовий опір, без поправок на нагрів і прокладання в пучку, без струмів короткого замикання.
@@ -261,13 +263,16 @@ namespace Skan3D
             }
             foreach (var l in Lines)
             {
-                l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.I = l.Pc / U; var homes = l.Dots.Select(HomeOf).Distinct().ToList();
+                Dress(l); l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.I = l.Pc / U; var homes = l.Dots.Select(HomeOf).Distinct().ToList();
                 l.Home = (Set.Where.TryGetValue(l.Key, out var w) ? Nodes.FirstOrDefault(n => n.Id == w) : null) ?? (homes.Count == 1 ? homes[0] : Root); l.Home.Lines.Add(l);
             }
             // Живлення іншого щита – теж лінія, окремим кабелем зі своїм автоматом.
-            foreach (var n in Nodes.Skip(1)) { var l = new Line { Key = "p" + n.Id, Name = n.Name, Own = true, Home = n.Parent, Feeds = n }; if (n.Dot != null) l.Dots.Add(n.Dot); n.Feeder = l; n.Parent.Lines.Add(l); }
+            foreach (var n in Nodes.Skip(1)) { var l = new Line { Key = "p" + n.Id, Name = n.Name, Own = true, Home = n.Parent, Feeds = n }; if (n.Dot != null) l.Dots.Add(n.Dot); n.Feeder = l; Dress(l); n.Parent.Lines.Add(l); }
             Lines = Nodes.SelectMany(n => n.Lines).ToList(); for (int i = 0; i < Lines.Count; i++) Lines[i].No = i + 1;
         }
+
+        LineCord Pick0(string key) => Set.Cables != null && Set.Cables.TryGetValue(key, out var c) ? c : null;
+        void Dress(Line l) { var c = Pick0(l.Key); l.Cord = Cords.Of(!string.IsNullOrEmpty(c?.Id) ? c.Id : Set.Brand); l.Lay = !string.IsNullOrEmpty(c?.Lay) ? c.Lay == "wall" ? "" : c.Lay : Set.LayAll == "" && Set.Way == "floor" ? "floor" : Set.LayAll ?? ""; }
 
         // MARK: траси
 
@@ -364,13 +369,14 @@ namespace Skan3D
             l.Length = (sum + thin) * Spare; l.LenThin = thin * Spare;
         }
 
-        static double DropOf(Line l, double s) => 2 * Rho * l.Far * l.I / s / U * 100;
+        static double DropOf(Line l, double s) => 2 * Cords.Rho(l.Cord) * l.Far * l.I / s / U * 100;
         public static double MaxDrop(Line l) => l.Lit ? 3 : 5;
 
         void Size(Line l)
         {
+            var Copper = Cords.Table(l.Cord); double hand = Pick0(l.Key)?.S ?? 0;
             int need = Array.FindIndex(Copper, c => c.b >= l.I - 0.01); if (need < 0) { need = Copper.Length - 1; l.Over = true; }
-            int i = need; if (!l.Lit && i < 1) i = 1;                         // розетки – не тонше 2,5 мм²
+            int i = need; if (!l.Lit && !l.Cord.Al && i < 1) i = 1;                         // розетки – не тонше 2,5 мм²
             l.Breaker = Copper[i].b;
             if (l.Mix)
             {
@@ -382,7 +388,7 @@ namespace Skan3D
             if (l.Feeder) { l.Breaker = Math.Max(l.Breaker, l.Feeds.Main); int k = Array.FindIndex(Copper, c => c.iz >= l.Breaker); i = Math.Max(i, k < 0 ? Copper.Length - 1 : k); l.Over = k < 0; }
             var own = l.Home.Source; var set = own.Manual ? own.Mods.FirstOrDefault(m => m.Line == l.Key && m.K.Breaks) : null; if (set != null) { l.Breaker = set.A; int k = Array.FindIndex(Copper, c => c.iz >= set.A); i = Math.Max(i, k < 0 ? Copper.Length - 1 : k); }
             while (i < Copper.Length - 1 && DropOf(l, Copper[i].s) > MaxDrop(l)) i++;
-            l.Section = Copper[i].s; l.Drop = DropOf(l, l.Section); if (l.Mix) l.Thin = Math.Min(l.Thin, l.Section); else l.DropThin = 0;
+            l.Need = Copper[i].s; if (hand > 0) { int k = Array.FindIndex(Copper, c => Math.Abs(c.s - hand) < 0.01); if (k >= 0) { i = k; l.Fixed = true; } } l.Section = Copper[i].s; l.Drop = DropOf(l, l.Section); if (l.Mix) l.Thin = Math.Min(l.Thin, l.Section); else l.DropThin = 0;
         }
 
         // MARK: щит
@@ -407,7 +413,7 @@ namespace Skan3D
             {
                 P2 o; double start;
                 if (Rack != null && Rack.R == d.R) { o = Rack.At; start = Down(Rack); } else { o = d.R.Door(); start = d.R.Feed + Climb(d.R, Root) + 1.2; }
-                var s = Go(d, o); Low.Add(new LowLine { D = d, Hand = Hand(d)?.Via != null, Path = s.path, Length = (start + s.d + Down(d)) * Spare });
+                var s = Go(d, o); Low.Add(new LowLine { D = d, Hand = Hand(d)?.Via != null, Path = s.path, Length = (start + s.d + Down(d)) * Spare, Cord = Cords.Of(Pick0("s:" + WayKey(d))?.Id is string cid && cid != "" ? cid : d.K.Cable == "RG-6" ? "rg6" : d.K.Cable == "Cat 6" ? d.R.Yard ? "catout" : "cat6u" : "sig4"), Lay = Pick0("s:" + WayKey(d))?.Lay ?? "" });
             }
         }
 
@@ -427,8 +433,10 @@ namespace Skan3D
                 if (n.Feeder != null) foreach (var l in n.Lines.Where(l => l.Breaker >= n.Feeder.Breaker)) P($"{l.Name}: автомат {l.Breaker} А не слабший за живлення щита «{n.Name}» {n.Feeder.Breaker} А. Під час аварії вимкнеться весь щит.", null, l);
                 if (n.Feeder != null && n.Board.Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")) is Mod mm && mm.A > n.Feeder.Breaker) P($"{n.Name}: ввідний автомат {mm.A} А більший за автомат живлення {n.Feeder.Breaker} А.", null, n.Feeder);
             }
+            foreach (var l in Low) if (Cords.Fault(l.Cord, l.Lay, 1, true) is string wrong) P($"{l.D.M.Kind}, {l.D.R.Title}: {wrong}", l.D);
             foreach (var l in Lines)
             {
+                if (Cords.Fault(l.Cord, l.Lay, l.Section, l.Feeder) is string bad) P($"{l.Name}: {bad}", l.Dots.FirstOrDefault(), l); if (l.Fixed && l.Section < l.Need - 0.01) P($"{l.Name}: вибрано {Mm(l.Section)}, а треба від {Mm(l.Need)}.", l.Dots.FirstOrDefault(), l);
                 if (l.Mix && l.Thin < 2 && l.Breaker > 15) P($"{l.Name}: автомат {l.Breaker} А завеликий для 1,5 мм² до світла, за ПУЕ такий кабель тримає 15 А. Постав автомат 10 А або веди до світла 2,5 мм².", null, l);
                 if (l.Mix && l.DropThin > 3) P($"{l.Name}: до світла втрачається {Ink.One(l.DropThin)}% напруги, лінія задовга.", null, l);
                 if (l.Over && l.Feeder) P($"{l.Name}: живлення {l.Breaker} А понад межі розрахунку. Переріз має підібрати проєктувальник.", l.Dots.FirstOrDefault(), l); else if (l.Over) P($"{l.Name}: {Am(l.I)} забагато для однієї лінії. Розділи групу.", l.Dots[0], l);
@@ -463,8 +471,9 @@ namespace Skan3D
         public List<(string name, string count, string unit)> Bill()
         {
             var o = new List<(string, string, string)>(); void N(string n, int c, string u = "шт.") { if (c > 0) o.Add((n, c.ToString(), u)); }
-            foreach (var g in Lines.SelectMany(l => l.Mix ? new[] { (s: l.Section, m: l.Length - l.LenThin), (s: l.Thin, m: l.LenThin) } : new[] { (s: l.Section, m: l.Length) }).GroupBy(x => x.s).OrderBy(g => g.Key)) N($"Кабель {(string.IsNullOrEmpty(Set.Brand) ? "мідний" : Set.Brand)} 3×" + Mm(g.Key), (int)Math.Ceiling(g.Sum(x => x.m)), "м");
-            foreach (var g in Low.GroupBy(l => l.D.K.Cable).OrderBy(g => g.Key)) N("Кабель " + g.Key, (int)Math.Ceiling(g.Sum(l => l.Length)), "м");
+            foreach (var g in Lines.SelectMany(l => l.Mix ? new[] { (c: l.Cord, s: l.Section, m: l.Length - l.LenThin), (c: l.Cord, s: l.Thin, m: l.LenThin) } : new[] { (c: l.Cord, s: l.Section, m: l.Length) }).GroupBy(x => (x.c.Name, x.s)).OrderBy(g => g.Key.Name).ThenBy(g => g.Key.s)) N($"Кабель {(g.First().c.Id == "cu" ? "мідний" : g.Key.Name)} 3×" + Mm(g.Key.s), (int)Math.Ceiling(g.Sum(x => x.m)), "м");
+            foreach (var g in Lines.Where(l => Cords.Lay(l.Lay).bill != null).Select(l => (n: Cords.Lay(l.Lay).bill + (l.Hose > 0 ? " " + l.Hose + " мм" : ""), m: l.Length)).Concat(Low.Where(l => Cords.Lay(l.Lay).bill != null).Select(l => (n: Cords.Lay(l.Lay).bill + (Cords.Lay(l.Lay).pipe ? " " + Cords.Pipe(l.Cord.Outer(0.5)) + " мм" : ""), m: l.Length))).GroupBy(x => x.n).OrderBy(g => g.Key)) N(g.Key, (int)Math.Ceiling(g.Sum(x => x.m)), "м");
+            foreach (var g in Low.GroupBy(l => l.Cord.Name).OrderBy(g => g.Key)) N("Кабель " + g.Key, (int)Math.Ceiling(g.Sum(l => l.Length)), "м");
             string Ip(Dot d) => d.M.Ip > 20 ? ", IP" + d.M.Ip : "";
             foreach (var g in Dots.Where(d => d.Socket).GroupBy(d => $"{Mounts.Socket(d.M.Sort)} {(d.W > 3680 && !Mounts.Strong(d.M.Sort) ? "силова, " : "")}{Mounts.Of(d.M.Mount).ToLower()}{Ip(d)}")) N(g.Key, g.Sum(d => d.M.Places));
             foreach (var g in Dots.Where(d => d.M.Kind == "Вимикач").GroupBy(d => $"Вимикач {Mounts.Switch(d.M.Switch).ToLower()}, {Mounts.Of(d.M.Mount).ToLower().Replace("прихована", "прихований").Replace("накладна", "накладний")}{Ip(d)}")) N(g.Key, g.Sum(d => d.M.Places));
@@ -506,7 +515,7 @@ namespace Skan3D
             var o = new StringBuilder(); string Q(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
             o.AppendLine("Специфікація;Кількість;Одиниця"); foreach (var b in Bill()) o.AppendLine($"{Q(b.name)};{b.count};{b.unit}");
             o.AppendLine().AppendLine("№;Щит;Група;Вт;А;Автомат;Кабель;Довжина, м;Втрата, %;З'єднання;Фаза");
-            foreach (var l in Lines) o.AppendLine($"{l.No};{Q(l.Home.Name)};{Q(l.Name)};{l.P:0};{Ink.One(l.I)};{l.Curve};{Q(l.Cable)};{Ink.One(l.Length)};{Ink.One(l.Fall)};{Topos[l.Topo]};L{l.Ph + 1}");
+            foreach (var l in Lines) o.AppendLine($"{l.No};{Q(l.Home.Name)};{Q(l.Name)};{l.P:0};{Ink.One(l.I)};{l.Curve};{Q(l.Full)};{Ink.One(l.Length)};{Ink.One(l.Fall)};{Topos[l.Topo]};L{l.Ph + 1}");
             return o.ToString();
         }
 
