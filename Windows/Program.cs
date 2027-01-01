@@ -96,6 +96,7 @@ namespace Skan3D
             };
 
             if (!demo) rooms.Past = Path.Combine(data, "istoriia");
+            if (!demo) { try { var q = (Get("boky") ?? "").Split(';'); if (q.Length == 4) { RoomPage.SideW = Math.Max(250, Math.Min(620, int.Parse(q[0]))); RoomPage.SideShut = q[1] == "1"; BoardView.PalW = Math.Max(150, Math.Min(360, int.Parse(q[2]))); BoardView.Shut = q[3] == "1"; } } catch (FormatException) { } rooms.Sized += () => Set("boky", $"{RoomPage.SideW};{(RoomPage.SideShut ? 1 : 0)};{BoardView.PalW:0};{(BoardView.Shut ? 1 : 0)}"); }
             Text = "VOLTUM";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f * Ink.Scale);

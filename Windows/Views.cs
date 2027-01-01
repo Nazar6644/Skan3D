@@ -528,7 +528,7 @@ namespace Skan3D
                     float x = c.X + (i - (m.Places - 1) / 2f) * one, k = one * 0.4f;
                     if (sock) { g.FillEllipse(well, x - k, c.Y - k, 2 * k, 2 * k); g.DrawEllipse(gray, x - k, c.Y - k, 2 * k, 2 * k); foreach (var s in new[] { -1, 1 }) g.FillEllipse(dot, x + s * k * 0.45f - k * 0.16f, c.Y - k * 0.16f, k * 0.32f, k * 0.32f); }
                     else if (m.Switch == "d") { g.FillEllipse(well, x - k * 0.7f, c.Y - k * 0.7f, k * 1.4f, k * 1.4f); g.DrawEllipse(gray, x - k * 0.7f, c.Y - k * 0.7f, k * 1.4f, k * 1.4f); g.DrawLine(gray, x, c.Y, x, c.Y - k * 0.7f); }
-                    else { g.DrawRectangle(gray, x - k, c.Y - k, 2 * k, 2 * k); if (m.Switch == "2") g.DrawLine(gray, x, c.Y - k, x, c.Y + k); else if (m.Switch == "p") { g.DrawLine(gray, x - k * 0.5f, c.Y, x + k * 0.5f, c.Y - k * 0.4f); g.DrawLine(gray, x - k * 0.5f, c.Y, x + k * 0.5f, c.Y + k * 0.4f); } }
+                    else { g.DrawRectangle(gray, x - k, c.Y - k, 2 * k, 2 * k); if (m.Switch == "2" || m.Switch == "p2" || m.Switch == "bl") g.DrawLine(gray, x, c.Y - k, x, c.Y + k); else if (m.Switch == "3") foreach (int z in new[] { -1, 1 }) g.DrawLine(gray, x + z * k / 3, c.Y - k, x + z * k / 3, c.Y + k); else if (m.Switch == "m" || m.Switch == "t" || m.Switch == "b") g.DrawEllipse(gray, x - k * 0.45f, c.Y - k * 0.45f, k * 0.9f, k * 0.9f); else if (m.Switch == "p" || m.Switch == "x") { g.DrawLine(gray, x - k * 0.5f, c.Y, x + k * 0.5f, c.Y - k * 0.4f); g.DrawLine(gray, x - k * 0.5f, c.Y, x + k * 0.5f, c.Y + k * 0.4f); } }
                 }
         }
 

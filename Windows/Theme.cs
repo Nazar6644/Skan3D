@@ -244,3 +244,23 @@ class Pick : ComboBox
         public static ToolStripMenuItem Item(ContextMenuStrip m, string t, Action a, bool on = true, bool check = false) { var i = new ToolStripMenuItem(t, null, (s, e) => a()) { Enabled = on, Checked = check, ForeColor = Ink.Text }; m.Items.Add(i); return i; }
     }
 }
+
+namespace Skan3D
+{
+    /// Вузька смужка між аркушем і бічною панеллю: потягни – змінить ширину, клацни – згорне чи розгорне.
+    class Grip : Control
+    {
+        public Action Start; public Action<int> Pull; public Action<bool> Done; public bool Shut; int x0; bool down, moved, near;
+        public Grip() { Width = 14; DoubleBuffered = true; ResizeRedraw = true; Cursor = Cursors.SizeWE; AccessibleName = "Ширина панелі"; Ink.Tip(this, "Потягни, щоб змінити ширину. Клацни, щоб згорнути"); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (e.Button != MouseButtons.Left) return; down = true; moved = false; x0 = MousePosition.X; Start?.Invoke(); }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (!down) return; int d = x0 - MousePosition.X; if (!moved && Math.Abs(d) < 4) return; moved = true; Pull?.Invoke(d); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); if (!down) return; down = false; Done?.Invoke(moved); }
+        protected override void OnMouseEnter(EventArgs e) { near = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { near = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; float u = DeviceDpi / 96f, cx = Width / 2f, cy = Height / 2f; var r = new RectangleF(cx - 5 * u, cy - 24 * u, 10 * u, 48 * u);
+            using (var b = new SolidBrush(near ? Ink.Petrol : Ink.Line)) using (var p = Ink.Round(r, 5 * u)) g.FillPath(b, p); float d = Shut ? -2 * u : 2 * u; using (var pen = new Pen(near ? Ink.OnPetrol : Ink.Soft, 1.6f * u)) g.DrawLines(pen, new[] { new PointF(cx - d, cy - 4 * u), new PointF(cx + d, cy), new PointF(cx - d, cy + 4 * u) });
+        }
+    }
+}

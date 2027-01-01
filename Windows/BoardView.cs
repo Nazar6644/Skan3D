@@ -64,8 +64,8 @@ namespace Skan3D
             // Нульові шини в ряд: спершу загальна, далі своя після кожного ПЗВ.
             var holes = Enumerable.Range(0, buses).Select(i => Need("N" + i, 6)).ToArray(); float step = Math.Min(0.62f, (b.Per - Cap * buses - 0.3f * (buses - 1)) / holes.Sum()), x = Duct + Cap; nbus = new List<(string, float, int)>(); for (int i = 0; i < buses; i++) { nbus.Add(("N" + i, x, holes[i])); x += holes[i] * step + 0.3f + Cap; }
             stepN = step; peHoles = Need("PE", 12); stepP = Math.Min(0.62f, (b.Per - Cap) / peHoles);
-            var cables = new List<(string, Line)> { ("in", null) }; foreach (var l in Net.Cur.Lines) foreach (var c in BoardNet.Cables(l)) cables.Add((c, l)); foreach (var e in b.EarthKeys) cables.Add(("e:" + e, null)); glands = new List<(string, Line, float, bool)>();
-            foreach (bool top in new[] { true, false }) { var own = cables.Select((c, i) => (c: c, x: b.Exits != null && b.Exits.TryGetValue(c.Item1, out var e) ? e.X : (i + 0.5) / cables.Count)).Where(c => b.OnTop(c.c.Item1) == top).OrderBy(c => c.x).ToList(); float Wide(string k) => k.StartsWith("e:") ? 1.7f : Cores(k).Length > 3 ? 1.5f : 1.1f; float unit = (W - Duct - DuctR) / Math.Max(0.1f, own.Sum(c => Wide(c.c.Item1))), at = Duct; if (own.Count > 0) { if (top) stepUp = Math.Min(0.3f, unit * 0.3f); else stepLow = Math.Min(0.3f, unit * 0.3f); } foreach (var c in own) { float w = unit * Wide(c.c.Item1); glands.Add((c.c.Item1, c.c.Item2, at + w / 2, top)); chip = Math.Min(1.5f, unit * 1.7f * 0.94f); at += w; }
+            var cables = new List<(string, Line)> { ("in", null) }; foreach (var l in Net.Cur.Lines) foreach (var c in BoardNet.Cables(l)) cables.Add((c, l)); foreach (var p in Net.Cur.Ports) cables.Insert(p.Low == null ? 1 : cables.Count, (p.Key, null)); foreach (var e in b.EarthKeys) cables.Add(("e:" + e, null)); glands = new List<(string, Line, float, bool)>();
+            foreach (bool top in new[] { true, false }) { var own = cables.Select((c, i) => (c: c, x: b.Exits != null && b.Exits.TryGetValue(c.Item1, out var e) ? e.X : (i + 0.5) / cables.Count)).Where(c => b.OnTop(c.c.Item1) == top).OrderBy(c => c.x).ToList(); float Wide(string k) => k.StartsWith("e:") || k.StartsWith("x:") ? 1.7f : k.StartsWith("s:") ? 0.8f : Cores(k).Length > 3 ? 1.5f : 1.1f; float unit = (W - Duct - DuctR) / Math.Max(0.1f, own.Sum(c => Wide(c.c.Item1))), at = Duct; if (own.Count > 0) { if (top) stepUp = Math.Min(0.3f, unit * 0.3f); else stepLow = Math.Min(0.3f, unit * 0.3f); } foreach (var c in own) { float w = unit * Wide(c.c.Item1); glands.Add((c.c.Item1, c.c.Item2, at + w / 2, top)); chip = Math.Min(1.5f, unit * 1.7f * 0.94f); at += w; }
             }
             // Кожна жила кабелю стає так, щоб не збігтися по вертикалі з клемою, отвором чи іншою жилою.
             var busy = new List<float>(); foreach (var g in b.Wires.Where(w => !w.Comb).SelectMany(w => new[] { w.A, w.B }).GroupBy(n => n)) { float x0; if (g.Key.StartsWith("m")) { var m = b.Mods.FirstOrDefault(q => q.Id == BoardNet.ModOf(g.Key)); var t = m?.K.Terms.FirstOrDefault(q => q.Id == BoardNet.TermOf(g.Key)); if (t == null) continue; x0 = ModX(m) + (float)t.X * m.K.W; } else if (g.Key.StartsWith("b:")) { int h = int.Parse(g.Key.Substring(g.Key.LastIndexOf(':') + 1)); var q = nbus.FirstOrDefault(z => g.Key.StartsWith("b:" + z.bus + ":")); x0 = g.Key.StartsWith("b:PE") ? Duct + Cap + (h + 0.5f) * stepP : q.x + (h + 0.5f) * stepN; } else continue; int c = g.Count(); for (int i = 0; i < c; i++) busy.Add(x0 + (i - (c - 1) / 2f) * 0.17f); }
@@ -182,7 +182,7 @@ namespace Skan3D
         }
 
         float stepN, stepP; bool dirty; public void Stale() { dirty = true; laid = null; Invalidate(); }
-        string[] Cores(string key) => key.StartsWith("e:") ? new[] { "PE" } : key == "in" && Net.Cur.Phased == 3 ? new[] { "L1", "L2", "L3", "N", "PE" } : new[] { "L", "N", "PE" };
+        string[] Cores(string key) => Net.Cur.Ports.FirstOrDefault(p => p.Key == key)?.Cores ?? (key.StartsWith("e:") ? new[] { "PE" } : key == "in" && Net.Cur.Phased == 3 ? new[] { "L1", "L2", "L3", "N", "PE" } : new[] { "L", "N", "PE" });
 
         // MARK: миша
 
@@ -330,7 +330,7 @@ namespace Skan3D
         {
             if (n.StartsWith("m")) { var m = B.Mods.First(q => q.Id == BoardNet.ModOf(n)); return $"{Net.Board.NameOf(m)}, клема {BoardNet.TermName(m, BoardNet.TermOf(n))}"; }
             if (n.StartsWith("b:")) return "шина " + Net.Board.Code(n);
-            string e = n.Substring(n.LastIndexOf(':') + 1), core = e.StartsWith("L") ? "фаза" : e == "N" ? "нуль" : "земля"; if (n.StartsWith("e:")) return Net.Board.Code(n).ToLower(); if (n.StartsWith("in:")) return "ввід, " + core; var l = Net.Cur.Lines.FirstOrDefault(q => n.StartsWith("c:" + q.Key + ":") || n.StartsWith("d:" + q.Key + ":")); return $"кабель «{l?.Name}»{(n[0] == 'd' ? " до світла" : "")}, {core}";
+            if (Net.Cur.Ports.FirstOrDefault(p => n.StartsWith(p.Key + ":")) is Port pt) return pt.Name + (pt.Cores.Length == 1 ? "" : n.EndsWith(":N") ? ", нуль" : n.EndsWith(":PE") ? ", земля" : ", фаза"); string e = n.Substring(n.LastIndexOf(':') + 1), core = e.StartsWith("L") ? "фаза" : e == "N" ? "нуль" : "земля"; if (n.StartsWith("e:")) return Net.Board.Code(n).ToLower(); if (n.StartsWith("in:")) return "ввід, " + core; var l = Net.Cur.Lines.FirstOrDefault(q => n.StartsWith("c:" + q.Key + ":") || n.StartsWith("d:" + q.Key + ":")); return $"кабель «{l?.Name}»{(n[0] == 'd' ? " до світла" : "")}, {core}";
         }
         void Join(string a, string b)
         {
@@ -338,8 +338,8 @@ namespace Skan3D
             if (pa != pb) { string N(string p) => p == "L" ? "фазу" : p == "N" ? "нуль" : p == "PE" ? "землю" : p == "V+" ? "плюс" : p == "V-" ? "мінус" : p == "D" ? "кабель мережі" : p == "C" ? "телевізійний кабель" : p == "F" ? "оптику" : "сигнальну жилу"; Say?.Invoke($"Так не можна: це з'єднає {N(pa)} і {N(pb)}"); return; }
             if (BoardNet.ModOf(a) != 0 && BoardNet.ModOf(a) == BoardNet.ModOf(b)) { Say?.Invoke("Це клеми одного модуля"); return; } if (B.Wires.Any(w => w.Has(a) && w.Has(b))) { Say?.Invoke("Ці клеми вже з'єднано"); return; }
             foreach (var n in new[] { a, b }) if (B.Load(n) >= B.Limit(n)) { Say?.Invoke(B.Limit(n) > 1 ? $"{Title(n)}: тут уже два проводи, більше не можна" : $"{Title(n)}: уже зайнято"); return; }
-            var line = Net.Cur.Lines.FirstOrDefault(l => new[] { a, b }.Any(n => n.StartsWith("c:" + l.Key + ":") || n.StartsWith("d:" + l.Key + ":"))); bool cable = line != null || a.StartsWith("in:") || b.StartsWith("in:");
-            double s = line != null ? (a[0] == 'd' || b[0] == 'd' ? line.Thin : line.Section) : BoardNet.Section(Net.Cur.Main); int id = B.NextId; var via = draft.SelectMany(q => In(q)).ToList(); draft.Clear(); Edit(x => x.Wires.Add(new Wire { Id = id, A = a, B = b, Pole = pa, S = s, Flex = !cable, Via = via.Count > 0 ? via : null })); SelWire = B.Wires.FirstOrDefault(w => w.Id == id); SelMod = null; Changed?.Invoke(); Say?.Invoke("З'єднано");
+            var line = Net.Cur.Lines.FirstOrDefault(l => new[] { a, b }.Any(n => n.StartsWith("c:" + l.Key + ":") || n.StartsWith("d:" + l.Key + ":"))); bool cable = line != null || new[] { a, b }.Any(n => n.StartsWith("in:") || n.StartsWith("x:") || n.StartsWith("s:"));
+            double s = pa == "D" || pa == "C" || pa == "F" ? 0.5 : pa == "S" ? 0.22 : pa.StartsWith("V") ? 0.75 : line != null ? (a[0] == 'd' || b[0] == 'd' ? line.Thin : line.Section) : BoardNet.Section(Net.Cur.Main); int id = B.NextId; var via = draft.SelectMany(q => In(q)).ToList(); draft.Clear(); Edit(x => x.Wires.Add(new Wire { Id = id, A = a, B = b, Pole = pa, S = s, Flex = !cable, Via = via.Count > 0 ? via : null })); SelWire = B.Wires.FirstOrDefault(w => w.Id == id); SelMod = null; Changed?.Invoke(); Say?.Invoke("З'єднано");
         }
         protected override RectangleF? Chosen
         {
@@ -423,13 +423,14 @@ namespace Skan3D
                 // Кабелі ліній заходять знизу; кольоровий номер – та сама група, що й на плані.
                 foreach (var q in glands)
                 {
-                    int n = Cores(q.key).Length; bool pale = Focused0 && !(SelLine != null && q.l?.Key == SelLine); var tag = Tag(q); if (plug == q.key && Moved) { tag.X = mouse.X - tag.Width / 2; tag.Y = mouse.Y - tag.Height / 2; } var a = R(tag.X, tag.Y, tag.Width, tag.Height); using (var p = Ink.Round(a, 0.1f * s)) using (var br = new SolidBrush(Color.FromArgb(pale ? 90 : 255, q.key.StartsWith("e:") ? Core("PE") : q.l == null ? Color.FromArgb(70, 84, 81) : Ink.Of(q.l)))) g.FillPath(br, p);
+                    int n = Cores(q.key).Length; bool pale = Focused0 && !(SelLine != null && q.l?.Key == SelLine); var tag = Tag(q); if (plug == q.key && Moved) { tag.X = mouse.X - tag.Width / 2; tag.Y = mouse.Y - tag.Height / 2; } var a = R(tag.X, tag.Y, tag.Width, tag.Height); using (var p = Ink.Round(a, 0.1f * s)) using (var br = new SolidBrush(Color.FromArgb(pale ? 90 : 255, q.key.StartsWith("e:") ? Core("PE") : q.key.StartsWith("s:") ? Core(Cores(q.key)[0]) : q.key.StartsWith("x:") ? Color.FromArgb(150, 92, 30) : q.l == null ? Color.FromArgb(70, 84, 81) : Ink.Of(q.l)))) g.FillPath(br, p);
                     if (q.key.StartsWith("e:"))
                     {
                         // Знак заземлення й куди веде провід за межами щита.
                         float cx = a.X + a.Width / 2, cy = a.Y + a.Height * 0.3f, z = a.Height * 0.16f; using (var pen = new Pen(Color.White, Math.Max(1, 0.05f * s))) { g.DrawLine(pen, cx, cy - z, cx, cy); for (int i = 0; i < 3; i++) g.DrawLine(pen, cx - z * (1.3f - 0.45f * i), cy + i * z * 0.55f, cx + z * (1.3f - 0.45f * i), cy + i * z * 0.55f); }
                         string brief = BoardSpec.Earthing.First(w => "e:" + w.id == q.key).brief; using (var ef = new Font("Segoe UI Semibold", Math.Max(1, Math.Min(0.3f * s, a.Width / (brief.Length * 0.62f))), GraphicsUnit.Pixel)) g.DrawString(brief, ef, white, cx, a.Y + a.Height * 0.74f, c); continue;
                     }
+                    var port = Net.Cur.Ports.FirstOrDefault(w => w.Key == q.key); if (port != null) { int len = port.Brief.Split('\n').Max(w => w.Length); float across = Math.Min(0.34f * s, 0.94f * a.Width / (len * 0.62f)), along = Math.Min(Math.Min(0.34f * s, 0.94f * a.Height / (len * 0.62f)), a.Width * 0.75f); bool turn = len > 2 && along > across * 1.15f; using (var ef = new Font("Segoe UI Semibold", Math.Max(1, turn ? along : across), GraphicsUnit.Pixel)) { var keep = g.Save(); g.TranslateTransform(a.X + a.Width / 2, a.Y + a.Height / 2); if (turn) g.RotateTransform(-90); g.DrawString(port.Brief, ef, white, 0, 0, c); g.Restore(keep); } continue; }
                     string t = q.l == null ? "Ввід" : q.l.No + (q.key[0] == 'd' ? " св." : ""); using (var w = new SolidBrush(Ink.Dark && q.l != null ? Ink.OnPetrol : Color.White)) g.DrawString(t, f, w, a.X + a.Width / 2, a.Y + a.Height / 2, c);
                 }
             }
@@ -455,13 +456,13 @@ namespace Skan3D
             using (var metal = new SolidBrush(Color.FromArgb(196, 203, 200))) using (var slot = new Pen(Color.FromArgb(89, 99, 95), Math.Max(1, 0.04f * S)))
                 foreach (var n in nodes)
                 {
-                    if (n.id.StartsWith("e:") || n.id.StartsWith("c:") || n.id.StartsWith("d:") || n.id.StartsWith("in:")) { if (used.Contains(n.id) && n.id != over && n.id != from) continue; }
+                    if (n.id.StartsWith("e:") || n.id.StartsWith("c:") || n.id.StartsWith("d:") || n.id.StartsWith("in:") || n.id.StartsWith("x:") || n.id.StartsWith("s:")) { if (used.Contains(n.id) && n.id != over && n.id != from) continue; }
                     bool mod = n.id.StartsWith("m"), full = used.Contains(n.id); var p = Px(n.p.X, n.p.Y); bool hole = n.id.StartsWith("b:"); float k = (mod ? 0.17f : hole ? Math.Min(0.2f, 0.42f * (n.pole == "PE" ? stepP : stepN)) : 0.12f) * S; if (n.id == over || n.id == from) using (var b = new SolidBrush(Ink.Tape)) g.FillEllipse(b, p.X - k * 1.7f, p.Y - k * 1.7f, 3.4f * k, 3.4f * k);
                     else if (want == n.pole && from != n.id && B.Load(n.id) < B.Limit(n.id)) using (var pen = new Pen(Ink.Tape, 2 * U)) g.DrawEllipse(pen, p.X - k * 1.5f, p.Y - k * 1.5f, 3 * k, 3 * k);
                     if (hole) { using (var b = new SolidBrush(full ? Color.FromArgb(252, 253, 252) : Color.FromArgb(178, 255, 255, 255))) g.FillEllipse(b, p.X - k, p.Y - k, 2 * k, 2 * k); if (full) using (var pen = new Pen(Color.FromArgb(34, 48, 47), Math.Max(1, 0.04f * S))) g.DrawEllipse(pen, p.X - k, p.Y - k, 2 * k, 2 * k); string no = (int.Parse(n.id.Substring(n.id.LastIndexOf(':') + 1)) + 1).ToString(); using (var nf = new Font("Segoe UI Semibold", Math.Max(1, k * (no.Length > 1 ? 1.15f : 1.4f)), GraphicsUnit.Pixel)) using (var nb = new SolidBrush(Color.FromArgb(34, 48, 47))) using (var nc = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap | StringFormatFlags.NoClip }) g.DrawString(no, nf, nb, p.X, p.Y + k * 0.06f, nc); continue; }
                     using (var b = new SolidBrush(full || !mod ? Core(n.pole) : Color.FromArgb(196, 203, 200))) g.FillEllipse(b, p.X - k, p.Y - k, 2 * k, 2 * k); float q = k * (full ? 0.62f : mod ? 1 : 0.6f); g.FillEllipse(metal, p.X - q, p.Y - q, 2 * q, 2 * q); if (mod) g.DrawLine(slot, p.X - q * 0.5f, p.Y - q * 0.5f, p.X + q * 0.5f, p.Y + q * 0.5f);
                     // Порожня клема помітна: червоний обідок.
-                    if (mod && !full && Boost <= 1 && B.Mods.FirstOrDefault(m => m.Id == BoardNet.ModOf(n.id))?.K.Spread != true) using (var pen = new Pen(Color.FromArgb(200, 70, 40), Math.Max(1.2f, 0.045f * S))) g.DrawEllipse(pen, p.X - k, p.Y - k, 2 * k, 2 * k);
+                    if (mod && !full && Boost <= 1 && B.Mods.FirstOrDefault(m => m.Id == BoardNet.ModOf(n.id))?.K is ModKind nk && !nk.Spread && (nk.Face != "port" || nk.Terms.Any(t => t.Id == BoardNet.TermOf(n.id) && nk.Must(t)))) using (var pen = new Pen(Color.FromArgb(200, 70, 40), Math.Max(1.2f, 0.045f * S))) g.DrawEllipse(pen, p.X - k, p.Y - k, 2 * k, 2 * k);
                 }
         }
 
@@ -539,17 +540,20 @@ namespace Skan3D
         {
             if (treed == (object)Net && !dirty) return; treed = Net; dirty = false; tree.Clear(); var b = B; var ids = new HashSet<int>(); float next = 1; int deep = 0;
             // Хто від кого живиться: від вводу через фазні проводи.
-            var near = new Dictionary<string, List<string>>(); void E(string p, string q) { if (!near.TryGetValue(p, out var l)) near[p] = l = new List<string>(); l.Add(q); } foreach (var w in b.Wires.Where(w => w.Pole == "L")) { E(w.A, w.B); E(w.B, w.A); }
+            var near = new Dictionary<string, List<string>>(); void E(string p, string q) { if (!near.TryGetValue(p, out var l)) near[p] = l = new List<string>(); l.Add(q); } bool all = Net.Cur.Low; foreach (var w in b.Wires.Where(w => w.Pole == "L" || all && w.Pole != "N" && w.Pole != "PE" && w.Pole != "V-")) { E(w.A, w.B); E(w.B, w.A); }
             List<Mod> Kids(IEnumerable<string> outs)
             {
                 var o = new List<Mod>(); var seen = new HashSet<string>(outs); var q = new Queue<string>(seen); while (q.Count > 0) { var n = q.Dequeue(); if (!near.TryGetValue(n, out var l)) continue; foreach (var x in l) if (seen.Add(x)) { var m = b.Mods.FirstOrDefault(z => z.Id == BoardNet.ModOf(x)); if (m != null && ids.Add(m.Id)) o.Add(m); q.Enqueue(x); } } return o;
             }
             float Walk(Mod m, string parent, int d)
             {
-                deep = Math.Max(deep, d); var kids = Kids(m.K.Links.Select(z => $"m{m.Id}:{z.b}").Where(n => BoardNet.PoleOf(b, n) == "L")); int at = tree.Count; tree.Add((m, parent, 0, 0)); float x; if (kids.Count == 0) { x = next; next += 2; } else { var xs = kids.Select(k => Walk(k, "m" + m.Id, d + 1)).ToList(); x = (xs.First() + xs.Last()) / 2; } tree[at] = (m, parent, x, 1.3f + d * 2.9f); return x;
+                deep = Math.Max(deep, d); var kids = Kids(all ? m.K.Terms.Where(z => z.Pole != "N" && z.Pole != "PE" && z.Pole != "V-").Select(z => $"m{m.Id}:{z.Id}") : m.K.Links.Select(z => $"m{m.Id}:{z.b}").Where(n => BoardNet.PoleOf(b, n) == "L")); int at = tree.Count; tree.Add((m, parent, 0, 0)); float x; if (kids.Count == 0) { x = next; next += 2; } else { var xs = kids.Select(k => Walk(k, "m" + m.Id, d + 1)).ToList(); x = (xs.First() + xs.Last()) / 2; } tree[at] = (m, parent, x, 1.3f + d * 2.9f); return x;
             }
-            foreach (var m in Kids(b.Wires.SelectMany(w => new[] { w.A, w.B }).Where(n => n.StartsWith("in:L")).Distinct())) Walk(m, "in", 0); foreach (var m in b.Mods.Where(m => !ids.Contains(m.Id)).ToList()) if (ids.Add(m.Id)) Walk(m, null, 0);
-            treeW = Math.Max(8, next); treeH = 1.3f + deep * 2.9f + 2.6f;
+            foreach (var m in Kids(b.Wires.SelectMany(w => new[] { w.A, w.B }).Where(n => n.StartsWith("in:L")).Distinct())) Walk(m, "in", 0); foreach (var p in Net.Cur.Ports.Where(p => p.Cores.Contains("L"))) foreach (var m in Kids(new[] { p.Key + ":L" })) Walk(m, p.Key, 0);
+            // Перемикач живиться з двох боків: другий бік малюємо окремою лінією.
+            sides.Clear(); foreach (var m in b.Mods.Where(m => m.K.Selects)) { var own = tree.FirstOrDefault(q => q.m == m).parent; foreach (var t in m.K.Terms.Where(t => t.Top && t.Pole == "L")) foreach (var w in b.Wires.Where(w => w.Has($"m{m.Id}:{t.Id}"))) { int z = BoardNet.ModOf(w.Other($"m{m.Id}:{t.Id}")); if (z != 0 && "m" + z != own) sides.Add((z, m.Id)); } }
+            foreach (var m in b.Mods.Where(m => !ids.Contains(m.Id)).ToList()) if (ids.Add(m.Id)) Walk(m, null, 0);
+            treeW = Math.Max(8, next); treeH = 1.3f + deep * 2.9f + 3f;
         }
         void DrawTree(Graphics g)
         {
@@ -557,26 +561,27 @@ namespace Skan3D
                 foreach (var n in tree)
                 {
                     var l = Net.Cur.Lines.FirstOrDefault(x => x.Key == n.m.Line); var col = l != null ? Ink.Of(l) : Ink.Text; if (n.m == SelMod) using (var q = new SolidBrush(Color.FromArgb(90, Ink.Tape))) using (var p = Ink.Round(new RectangleF(P(n.x - 0.9f, n.y - 0.7f).X, P(0, n.y - 0.7f).Y, 1.8f * s, 2.4f * s), 0.15f * s)) g.FillPath(q, p);
-                    if (n.parent == "in") { g.DrawLine(pen, P(n.x, n.y - 1.2f), P(n.x, n.y - 0.5f)); g.DrawString("Ввід", f, b, P(n.x + 0.1f, n.y - 1.25f)); } else if (n.parent != null) { var p = tree.First(q => "m" + q.m.Id == n.parent); g.DrawLines(pen, new[] { P(p.x, p.y + 0.6f), P(p.x, n.y - 1.0f), P(n.x, n.y - 1.0f), P(n.x, n.y - 0.5f) }); }
+                    if (n.parent != null && n.parent.StartsWith("x:")) { g.DrawLine(pen, P(n.x, n.y - 1.2f), P(n.x, n.y - 0.5f)); g.DrawString(Net.Cur.Ports.First(q => q.Key == n.parent).Name, f, b, P(n.x + 0.1f, n.y - 1.25f)); } else if (n.parent == "in") { g.DrawLine(pen, P(n.x, n.y - 1.2f), P(n.x, n.y - 0.5f)); g.DrawString("Ввід", f, b, P(n.x + 0.1f, n.y - 1.25f)); } else if (n.parent != null) { var p = tree.First(q => "m" + q.m.Id == n.parent); g.DrawLines(pen, new[] { P(p.x, p.y + 0.6f), P(p.x, n.y - 1.0f), P(n.x, n.y - 1.0f), P(n.x, n.y - 0.5f) }); }
                     using (var k = new Pen(col, Math.Max(1.8f * U, 0.06f * s))) using (var field = new SolidBrush(Ink.Field))
                     {
                         if (n.m.K.Breaks || n.m.K.Rcd || n.m.Kind == "cont") { g.DrawLine(k, P(n.x, n.y - 0.5f), P(n.x, n.y - 0.2f)); g.DrawLines(k, new[] { P(n.x, n.y + 0.6f), P(n.x, n.y + 0.3f), P(n.x - 0.28f, n.y - 0.15f) }); if (n.m.K.Breaks) { g.DrawLine(k, P(n.x - 0.1f, n.y - 0.28f), P(n.x + 0.1f, n.y - 0.12f)); g.DrawLine(k, P(n.x + 0.1f, n.y - 0.28f), P(n.x - 0.1f, n.y - 0.12f)); } if (n.m.K.Rcd) { var e = P(n.x - 0.24f, n.y + 0.36f); g.DrawEllipse(k, e.X, e.Y, 0.48f * s, 0.18f * s); } }
                         else { var q = P(n.x - 0.26f, n.y - 0.5f); g.FillRectangle(field, q.X, q.Y, 0.52f * s, 1.1f * s); g.DrawRectangle(k, q.X, q.Y, 0.52f * s, 1.1f * s); }
-                        if (l != null) { g.DrawLine(k, P(n.x, n.y + 0.6f), P(n.x, n.y + 0.95f)); var q = P(n.x - 0.98f, n.y + 1.0f); g.DrawString($"{l.No}. {l.Name}", f, b, new RectangleF(q.X, q.Y, 1.96f * s, 0.42f * s), c); g.DrawString($"{l.Cable}\n{Net.Am(l.I)}", t, b, new RectangleF(q.X, q.Y + 0.4f * s, 1.96f * s, 1.0f * s), c); }
+                        if (l != null) { g.DrawLine(k, P(n.x, n.y + 0.6f), P(n.x, n.y + 0.95f)); var q = P(n.x - 0.98f, n.y + 1.0f); g.DrawString($"{l.No}. {l.Name}", f, b, new RectangleF(q.X, q.Y, 1.96f * s, 0.8f * s), c); g.DrawString($"{l.Cable}\n{Net.Am(l.I)}", t, b, new RectangleF(q.X, q.Y + (g.MeasureString($"{l.No}. {l.Name}", f).Width > 1.9f * s ? 0.76f : 0.4f) * s, 1.96f * s, 1.0f * s), c); }
                     }
-                    string a = Mark(n.m, l); g.DrawString(a + (n.m.K.Rcd ? "\n" + Leak(n.m) : n.m.Kind.StartsWith("volt") ? "\nреле U" : n.m.K.Breaks || n.m.Kind.StartsWith("main") || n.m.Kind.StartsWith("spd") ? "" : "\n" + n.m.K.Short), f, b, P(n.x + 0.32f, n.y - 0.3f));
+                    string a = Mark(n.m, l); foreach (var z in sides.Where(z => z.to == n.m.Id)) { var p = tree.First(q => q.m.Id == z.from); float y0 = Math.Max(p.y + 1.35f, n.y - 1.35f); g.DrawLines(pen, new[] { P(p.x, p.y + 0.6f), P(p.x, n.y - 0.8f), P(n.x - 0.15f, n.y - 0.8f), P(n.x - 0.15f, n.y - 0.5f) }); }
+                    g.DrawString(a + (n.m.K.Rcd ? "\n" + Leak(n.m) : n.m.Kind.StartsWith("volt") ? "\nреле U" : n.m.K.Breaks || n.m.Kind.StartsWith("main") || n.m.Kind.StartsWith("spd") ? "" : "\n" + (n.m.Note ?? n.m.K.Short)) + (n.m.K.Breaks && n.m.Note != null ? "\n" + n.m.Note : ""), f, b, P(n.x + 0.32f, n.y - 0.3f));
                 }
         }
 
         // MARK: усі щити
 
-        readonly List<(PanelNode n, RectangleF r)> forest = new List<(PanelNode, RectangleF)>(); float wideW, wideH; object grown;
+        readonly List<(int from, int to)> sides = new List<(int, int)>(); readonly List<(PanelNode n, RectangleF r)> forest = new List<(PanelNode, RectangleF)>(); float wideW, wideH; object grown;
         /// Розкладка дерева: головний угорі, під ним ті, що від нього живляться.
         void Forest()
         {
             if (grown == (object)Net) return; grown = Net; forest.Clear(); const float w = 6f, h = 2.5f, gx = 0.7f, gy = 2.1f; float next = 0; int deep = 0;
             float Walk(PanelNode n) { deep = Math.Max(deep, n.Depth); var at = forest.Count; forest.Add((n, RectangleF.Empty)); float x; if (n.Kids.Count == 0) { x = next; next += w + gx; } else { var xs = n.Kids.Select(Walk).ToList(); x = (xs.First() + xs.Last()) / 2; } forest[at] = (n, new RectangleF(x, n.Depth * (h + gy), w, h)); return x; }
-            Walk(Net.Root); if (Net.Rack != null && Net.Rack.M.Kind != "Щит") { forest.Add((null, new RectangleF(next, 0, w, h))); next += w + gx; } wideW = Math.Max(w, next - gx); wideH = deep * (h + gy) + h;
+            Walk(Net.Root); if (Net.Rack != null && Net.Rack.M.Kind != "Щит" && !Net.Nodes.Any(n => n.Low)) { forest.Add((null, new RectangleF(next, 0, w, h))); next += w + gx; } wideW = Math.Max(w, next - gx); wideH = deep * (h + gy) + h;
         }
         void DrawForest(Graphics g)
         {
@@ -586,7 +591,7 @@ namespace Skan3D
                     var o = Px(q.X, q.Y); var r = new RectangleF(o.X, o.Y, q.Width * s, q.Height * s); float x = r.X + 0.28f * s, w = r.Width - 0.5f * s;
                     if (n?.Parent != null) { var p = forest.First(z => z.n == n.Parent).r; var a = Px(p.X + p.Width / 2, p.Bottom); var b = Px(q.X + q.Width / 2, q.Y); float my = a.Y + 0.35f * s; g.DrawLines(pen, new[] { a, new PointF(a.X, my), new PointF(b.X, my), b }); g.DrawString($"{n.Feeder.Curve}, {n.Feeder.Cable}", f, t, b.X + 0.15f * s, my + 0.2f * s); g.DrawString($"{Ink.One(n.Feeder.Length)} м, втрата {Ink.One(n.Up)}%", f, soft, b.X + 0.15f * s, my + 0.62f * s); }
                     Ink.Card(g, r, 0.22f * s, Ink.Field, U); if (n != null && n == Net.Cur && Boost <= 1) using (var p = Ink.Round(r, 0.22f * s)) using (var k = new Pen(Ink.Petrol, 2 * U)) g.DrawPath(k, p); string where = n == null ? Net.Rack.R.Title : n.Dot == null ? "не поставлено на план" : n.Dot.R.Title;
-                    g.DrawString(n?.Name ?? "Слабкострумова шафа", big, t, new RectangleF(x, r.Y + 0.2f * s, w, 0.6f * s), cut); g.DrawString(where, f, soft, new RectangleF(x, r.Y + 0.8f * s, w, 0.45f * s), cut); g.DrawString(n == null ? $"слабкострумових ліній: {Net.Low.Count}" : $"ввід C{n.Main}, {Net.Kw(n.Demand)}", f, t, new RectangleF(x, r.Y + 1.25f * s, w, 0.45f * s), cut); if (n != null) g.DrawString($"ліній: {n.Lines.Count(l => !l.Feeder)}, модулів: {n.Modules}" + (n.Board.Problems.Count > 0 ? $", зауважень: {n.Board.Problems.Count}" : ""), f, t, new RectangleF(x, r.Y + 1.68f * s, w, 0.45f * s), cut);
+                    g.DrawString(n?.Name ?? "Слабкострумова шафа", big, t, new RectangleF(x, r.Y + 0.2f * s, w, 0.6f * s), cut); g.DrawString(where, f, soft, new RectangleF(x, r.Y + 0.8f * s, w, 0.45f * s), cut); g.DrawString(n == null ? $"слабкострумових ліній: {Net.Low.Count}" : n.Low ? $"приладів: {Net.Low.Count}, живлення {Net.Kw(n.Extra)}" : $"ввід C{n.Main}, {Net.Kw(n.Demand)}", f, t, new RectangleF(x, r.Y + 1.25f * s, w, 0.45f * s), cut); if (n != null) g.DrawString((n.Low ? "" : $"ліній: {n.Lines.Count(l => !l.Feeder)}, ") + $"модулів: {n.Modules}" + (n.Board.Problems.Count > 0 ? $", зауважень: {n.Board.Problems.Count}" : ""), f, t, new RectangleF(x, r.Y + 1.68f * s, w, 0.45f * s), cut);
                 }
         }
     }

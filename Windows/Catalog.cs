@@ -68,7 +68,7 @@ namespace Skan3D
                 K("term", "Клеми прохідні L, N, PE", "Клеми", 2, 32, new[] { T("L", 0.2, true, "L"), T("N", 0.5, true, "N"), T("PE", 0.8, true, "PE"), T("L2", 0.2, false, "L", "L"), T("N2", 0.5, false, "N", "N"), T("PE2", 0.8, false, "PE", "PE") }, new[] { ("L", "L2"), ("N", "N2"), ("PE", "PE2") }, face: "bars"),
                 K("termdc", "Клеми прохідні + і –", "Клеми =", 1, 10, new[] { T("+", 0.27, true, "V+", "+"), T("-", 0.73, true, "V-", "–"), T("+2", 0.27, false, "V+", "+"), T("-2", 0.73, false, "V-", "–") }, dc, face: "bars"),
                 K("usb", "USB-зарядка на рейку", "USB", 2, 3, new[] { T("L", 0.27, true, "L"), T("N", 0.73, true, "N") }, face: "port"),
-                // слабкострумка
+                // слабкострумові системи
                 K("patch8", "Патч-панель, 8 портів", "Патч-панель", 6, 0, Enumerable.Range(1, 8).Select(i => T("i" + i, (i - 0.5) / 8, true, "D", i.ToString())).Concat(Enumerable.Range(1, 8).Select(i => T(i.ToString(), (i - 0.5) / 8, false, "D"))).ToArray(), Enumerable.Range(1, 8).Select(i => ("i" + i, i.ToString())).ToArray(), face: "port", what: "Сюди сходяться кабелі від розеток"),
                 K("net5", "Комутатор, 5 портів", "Комутатор 5", 4, 10, Ports(5, "D", "dc"), Star(5), face: "port", unit: "Вт"), K("net8", "Комутатор, 8 портів", "Комутатор 8", 6, 15, Ports(8, "D", "dc"), Star(8), face: "port", unit: "Вт"), K("poe8", "Комутатор PoE, 8 портів", "Комутатор PoE", 8, 120, Ports(8, "D", "dc"), Star(8), face: "port", unit: "Вт", what: "Живить камери й точки доступу по тому ж кабелю"),
                 K("router", "Маршрутизатор", "Роутер", 6, 15, Ports(5, "D", "dc"), Star(5), face: "port", unit: "Вт", what: "Порт 1 – інтернет, решта – у дім"), K("ont", "Оптичний термінал", "ONT", 5, 10, new[] { T("+", 0.15, true, "V+", "+"), T("-", 0.4, true, "V-", "–"), T("F", 0.8, true, "F", "оптика"), T("1", 0.5, false, "D", "LAN") }, face: "port", unit: "Вт"),
@@ -85,7 +85,7 @@ namespace Skan3D
             new Shelf { Id = "res", Name = "Резерв", Kinds = new[] { "sel2", "sel4", "avr2", "avr4" } },
             new Shelf { Id = "pow", Name = "Живлення й розетки", Kinds = new[] { "psu1", "psu2", "psu3", "psu4", "psu6", "dcups", "trans", "fusedc", "sock", "usb" } },
             new Shelf { Id = "home", Name = "Розумний дім", Kinds = new[] { "smart1", "smart2", "smart4", "gate" } },
-            new Shelf { Id = "low", Name = "Слабкострумка", Kinds = new[] { "patch8", "router", "ont", "net5", "net8", "poe8", "nvr", "alarm", "tv4" } } };
+            new Shelf { Id = "low", Name = "Слабкострумові системи", Kinds = new[] { "patch8", "router", "ont", "net5", "net8", "poe8", "nvr", "alarm", "tv4" } } };
         public static bool ThreePhase(string k) => k == "main4" || k == "volt4" || k == "spd4" || k == "cb3" || k == "rcd4" || k == "rcbo4" || k == "sw4" || k == "phase" || k == "meter3" || k == "sel4" || k == "avr4" || k == "comb3" || k == "blk4" || k == "lamp3";
 
         /// Чим з'єднують жили в коробках.
