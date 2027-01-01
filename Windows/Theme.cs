@@ -142,9 +142,9 @@ namespace Skan3D
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
             using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
             {
-                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 3 * 40 * u - 10 * u, left = x + g.MeasureString("ВОЛЬТУМ", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
+                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 3 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
                 bool tight = need > right - left; var mid = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
-                g.DrawString("ВОЛЬТУМ", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
+                g.DrawString("VOLTUM", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
                 foreach (var s in Steps)
                 {
                     bool sel = s.id == On; float w = tight && !sel ? 42 * u : W(s.name, sel); var r = new RectangleF(x, y, w - 2 * u, h); hits.Add((r, s.id));

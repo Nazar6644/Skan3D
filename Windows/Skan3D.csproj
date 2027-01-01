@@ -3,11 +3,11 @@
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
-    <AssemblyName>Skan3D</AssemblyName>
+    <AssemblyName>Voltum</AssemblyName>
     <RootNamespace>Skan3D</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <AssemblyTitle>ВОЛЬТУМ</AssemblyTitle>
-    <Version>2.3.0</Version>
+    <AssemblyTitle>VOLTUM</AssemblyTitle>
+    <Version>2.4.0</Version>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>
     <Optimize>true</Optimize>

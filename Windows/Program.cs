@@ -38,7 +38,7 @@ namespace Skan3D
             }
             using (var one = new Mutex(true, "Skan3D-Windows", out bool first))
             {
-                if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "ВОЛЬТУМ"); return; }
+                if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "VOLTUM"); return; }
                 MainForm.Look();
                 var form = new MainForm(false);
                 if (args.Contains("--tray")) { form.WindowState = FormWindowState.Minimized; form.ShowInTaskbar = false; }
@@ -77,7 +77,7 @@ namespace Skan3D
         readonly Client client;
         readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
         readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
-        static readonly (string id, string name)[] Pages = { ("home", "Кімнати"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
+        static readonly (string id, string name)[] Pages = { ("home", "Проєкти"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
         readonly TopBar steps = new TopBar { Dock = DockStyle.Top, Steps = Pages };
         readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
         readonly Entry addressBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 190 }; TextBox address => addressBox.Box;
@@ -95,7 +95,7 @@ namespace Skan3D
                 Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
             };
 
-            Text = "ВОЛЬТУМ";
+            Text = "VOLTUM";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f * Ink.Scale);
             AutoScaleDimensions = new SizeF(96, 96);
@@ -179,6 +179,8 @@ namespace Skan3D
 
             var auto = new CheckBox { Text = "Запускати разом з Windows", AutoSize = true, Margin = new Padding(3, 6, 20, 0) };
             using (var k = Registry.CurrentUser.OpenSubKey(Run)) auto.Checked = k?.GetValue("Skan3D") != null;
+            // Файл програми змінив назву: автозапуск має вести на нинішній.
+            if (auto.Checked && !demo) using (var k = Registry.CurrentUser.CreateSubKey(Run)) k.SetValue("Skan3D", "\"" + Application.ExecutablePath + "\" --tray");
             auto.CheckedChanged += (s, e) =>
             {
                 using (var k = Registry.CurrentUser.CreateSubKey(Run))
@@ -213,9 +215,10 @@ namespace Skan3D
             rooms.Say += t => bar.Text = t;
             rooms.WantWall += () => Show("wall");
             rooms.WantPlan += () => Show("plan");
+            rooms.WantHome += () => Show("home");
             rooms.WantBoard += () => Show("board");
             rooms.Folder = client.Folder;
-            bar.Text = "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все";
+            bar.Text = "F1: усі клавіші";
             ShowFolder();
 
             DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -234,7 +237,7 @@ namespace Skan3D
             }
 
             tray.Icon = Icon;
-            tray.Text = "ВОЛЬТУМ";
+            tray.Text = "VOLTUM";
             tray.Visible = true;
             tray.DoubleClick += (s, e) => Restore();
             tray.ContextMenuStrip = new ContextMenuStrip();
@@ -245,7 +248,7 @@ namespace Skan3D
                 if (quitting || e.CloseReason != CloseReason.UserClosing) { tray.Visible = false; return; }
                 e.Cancel = true;
                 Hide();
-                if (!told) { told = true; tray.ShowBalloonTip(4000, "ВОЛЬТУМ працює далі", "Щоб закрити зовсім, натисни правою кнопкою на значок і вибери «Вийти».", ToolTipIcon.Info); }
+                if (!told) { told = true; tray.ShowBalloonTip(4000, "VOLTUM працює далі", "Щоб закрити зовсім, натисни правою кнопкою на значок і вибери «Вийти».", ToolTipIcon.Info); }
             };
             Shown += async (s, e) =>
             {
@@ -296,7 +299,7 @@ namespace Skan3D
             rooms.Visible = !phoneTab;
             filesPage.Visible = phoneTab;
             if (!phoneTab) rooms.ShowTab(id);
-            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Тягни мишею: рух. F: вмістити все" + (id == "plan" ? ". R розетка, B вимикач, C світло" : "") : id == "board" ? "Клацни клему, потім іншу: з'явиться провід. Модулі тягни по рейках. Delete прибирає, Esc скасовує" : id == "load" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
+            bar.Text = id == "plan" || id == "wall" ? "Коліщатко: масштаб. Пробіл або середня кнопка: рух. F: вмістити все. F1: усі клавіші" + (id == "plan" ? ". S розетка, B вимикач, C світло" : "") : id == "board" ? "Клацни клему, потім іншу: з'явиться провід. Модулі тягни по рейках. Delete прибирає, Esc скасовує. F1: усі клавіші" : id == "load" ? "Клацни групу, щоб побачити подробиці й показати її на плані" : "";
         }
 
         /// Тема й розмір тексту – до створення вікна: його частини беруть кольори вже під час створення.
@@ -332,6 +335,25 @@ namespace Skan3D
             Size("1", "Текст звичайний"); Size("1.15", "Текст більший"); Size("1.3", "Текст великий");
             var z = steps.Spot("look");
             MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z);
+        }
+
+        /// Будинок на два поверхи з трьома щитами: сторінка проєктів, дерево щитів, шини, вибір рамкою, перелік клавіш.
+        static void Projects(string path, string from)
+        {
+            var root = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), "shots2"); if (Directory.Exists(root)) Directory.Delete(root, true); Directory.CreateDirectory(root); var src = Path.Combine(from, "Приклад кімнати");
+            Room Make(string name, int floor, string kind) { var d = Path.Combine(root, name); Directory.CreateDirectory(d); foreach (var f in Directory.GetFiles(src)) if (Path.GetFileName(f) != "pravky.json" && !f.EndsWith("elektryka.json")) File.Copy(f, Path.Combine(d, Path.GetFileName(f))); var r = Room.Load(d); r.Edit(() => { r.Object = ""; r.Name = name; r.Floor = floor; if (kind == "") return; Demo.Wire(r, r.Walls.OrderByDescending(x => x.Scan).First().Id); if (kind == "mini") { foreach (var m in r.Marks.Where(m => m.Kind == "Розетка").Skip(3).ToList()) r.Marks.Remove(m); } if (kind == "no") r.Marks.RemoveAll(m => m.Kind == "Щит"); }); return r; }
+            Make("Вітальня", 1, "all"); Make("Кухня", 1, "no"); Make("Спальня", 2, "mini"); Make("Гараж", 1, "mini"); Make("Кабінет на Шевченка", 1, ""); Project.New(root, "Квартира, Набережна 12", "flat", "", ""); Project.New(root, "Будинок, Опришівці", "house", "Іван Петрович", "");
+            foreach (var n in new[] { "Вітальня", "Кухня", "Спальня", "Гараж" }) { var all = Project.All(root, Directory.GetDirectories(root).Select(Room.Load)); Project.Move(root, all.SelectMany(p => p.Rooms).First(r => r.Name == n), all.First(p => p.Rooms.Any(r => r.Name == n)), all.First(p => p.Name.StartsWith("Будинок"))); new Net(all.First(p => p.Name.StartsWith("Будинок")).Rooms, all.First(p => p.Name.StartsWith("Будинок")).Set); }
+            using (var f = new MainForm(true))
+            {
+                f.rooms.Folder = f.client.Folder = root; f.Show(); f.rooms.Reload(); void Wait(int ms) { var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(20); } }
+                void Save(string n) { Wait(400); using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(Path.ChangeExtension(path, null) + n + ".png"); } }
+                f.Show("home"); Save("18"); f.rooms.GoProject("o:будинок, опришівці"); Save("19"); f.Show("board"); f.rooms.Board.Whole = true; f.rooms.Board.Stale(); f.Show("board"); Save("20"); f.rooms.ShowPanel(1); Save("21"); f.rooms.ShowPanel(0); f.rooms.Board.Bars = true; f.rooms.Board.Add("bn4"); Save("22");
+                f.rooms.Undo(); f.rooms.Choose(Path.Combine(root, "Вітальня")); f.Show("plan"); foreach (var m in f.rooms.Room.Marks.Where(m => m.Kind == "Розетка").Take(3)) f.rooms.Plan.Many.Add(m); f.rooms.Plan.Settle(); Save("23");
+                f.rooms.Plan.Many.Clear(); f.rooms.Plan.Many.Add(f.rooms.Room.Marks.First(m => m.Kind == "Розетка")); f.rooms.Plan.Settle(); f.rooms.Plan.Type('1'); f.rooms.Plan.Type('2'); f.rooms.Plan.Type('0'); Save("24");
+                using (var t = new System.Windows.Forms.Timer { Interval = 700 }) { t.Tick += (s, e) => { t.Stop(); var d = Application.OpenForms.Cast<Form>().FirstOrDefault(x => x.Modal); if (d == null) return; using (var b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, d.Size)); b.Save(Path.ChangeExtension(path, null) + "25.png"); } d.Close(); }; t.Start(); f.rooms.Keys0(); }
+                File.WriteAllBytes(Path.ChangeExtension(path, null) + "2.pdf", f.rooms.ProjectPdf());
+            }
         }
 
         /// Знімки вікна для перевірки: план, стіна, телефон.
@@ -428,6 +450,7 @@ namespace Skan3D
                 if (!menu.Visible) throw new Exception("третє клацання не відкрило меню");
                 menu.Close();
             }
+            Ink.Use(false); Projects(path, dir);
             // Запуск одразу в темній темі.
             Ink.Use(true);
             using (var f = new MainForm(true))
@@ -549,7 +572,7 @@ namespace Skan3D
 
         async Task Send(string[] files)
         {
-            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "ВОЛЬТУМ"); return; }
+            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "VOLTUM"); return; }
             foreach (var f in files.Where(File.Exists))
             {
                 Say("Надсилаю на телефон", Path.GetFileName(f));

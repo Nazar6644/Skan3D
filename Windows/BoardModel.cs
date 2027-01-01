@@ -27,14 +27,18 @@ namespace Skan3D
             new ModKind { Id = "rcbo", Name = "Дифавтомат 30 мА", Short = "Дифавтомат", W = 2, A = 16, Breaks = true, Rcd = true, Terms = Two, Links = L2 },
             new ModKind { Id = "meter", Name = "Лічильник", Short = "Лічильник", W = 5, A = 60, Terms = new[] { T("1", 0.15, false, "L", "1 L"), T("2", 0.38, false, "L", "2 L′"), T("N", 0.62, false, "N", "3 N"), T("N2", 0.85, false, "N", "4 N′") }, Links = new[] { ("1", "2"), ("N", "N2") } },
             new ModKind { Id = "cont", Name = "Контактор", Short = "Контактор", W = 2, A = 25, Terms = new[] { T("A1", 0.25, true, "L", "A1"), T("1", 0.75, true, "L", "1"), T("A2", 0.25, false, "N", "A2"), T("2", 0.75, false, "L", "2") }, Links = new[] { ("1", "2") } },
+            new ModKind { Id = "blk", Name = "Розподільчий блок фази", Short = "Блок фази", W = 3, A = 80, Terms = new[] { T("1", 0.5, true, "L", "ввід"), T("2", 0.14, false, "L", "1"), T("3", 0.38, false, "L", "2"), T("4", 0.62, false, "L", "3"), T("5", 0.86, false, "L", "4") }, Links = new[] { ("1", "2"), ("1", "3"), ("1", "4"), ("1", "5") } },
             new ModKind { Id = "sock", Name = "Розетка на рейку", Short = "Розетка", W = 3, A = 16, Terms = new[] { T("1", 0.2, false, "L", "L"), T("PE", 0.5, false, "PE", "PE"), T("N", 0.8, false, "N", "N") }, Links = new (string, string)[0] } };
-        public static ModKind Of(string id) => All.FirstOrDefault(k => k.Id == id) ?? All.First(k => k.Id == "cb");
+        /// Шини на рейку: нульова bn і заземлення bp, число – довжина в модулях. Усі отвори з'єднані між собою.
+        static readonly ModKind[] Bars = new[] { 2, 4, 6, 8 }.SelectMany(w => new[] { ("bn", "N", "Шина нульова на рейку", "Шина N"), ("bp", "PE", "Шина заземлення на рейку", "Шина PE") }.Select(b => new ModKind { Id = b.Item1 + w, Name = b.Item3, Short = b.Item4, W = w, Terms = Enumerable.Range(0, 2 * w).Select(i => T((i + 1).ToString(), (i % w + 0.5) / w, i < w, b.Item2, (i + 1).ToString())).ToArray(), Links = Enumerable.Range(2, 2 * w - 1).Select(i => ("1", i.ToString())).ToArray() })).ToArray();
+        public bool Bar => Id.StartsWith("bn") || Id.StartsWith("bp"); public bool Spread => Bar || Id == "blk";
+        public static ModKind Of(string id) => All.FirstOrDefault(k => k.Id == id) ?? Bars.FirstOrDefault(k => k.Id == id) ?? All.First(k => k.Id == "cb");
     }
 
-    class Mod { public int Id, A, Rail, Pos, Phase; public string Kind = "cb", Line = ""; public ModKind K => ModKind.Of(Kind); }
+    class Mod { public int Id, A, Rail, Pos, Phase; public string Kind = "cb", Line = ""; internal ModKind K => ModKind.Of(Kind); }
     /// Провід між двома вузлами. Вузол: m5:1 – клема модуля, b:N0:3 – отвір шини, c:ключ:L – жила кабелю лінії, in:L – ввід.
-    /// Comb – ланка гребінки між сусідніми модулями; Via – прокладено вручну: пари x, y поворотів у координатах щита.
-    class Wire { public int Id; public string A = "", B = "", Pole = "L"; public double S = 6; public bool Flex = true, Comb; public List<double> Via; public bool Has(string n) => A == n || B == n; public string Other(string n) => A == n ? B : A; }
+    /// Comb – ланка гребінки між сусідніми модулями; Bar – номер трифазної гребінки: вона з'єднує кожен третій автомат. Via – прокладено вручну: пари x, y поворотів у координатах щита.
+    class Wire { public int Id, Bar; public string A = "", B = "", Pole = "L"; public double S = 6; public bool Flex = true, Comb; public List<double> Via; public bool Has(string n) => A == n || B == n; public string Other(string n) => A == n ? B : A; }
 
     class BoardSpec
     {
@@ -45,15 +49,19 @@ namespace Skan3D
         public double High => (Math.Max(1, Rails) * 125 + 130) / 1000.0;
         /// Скільки місць на клемі зайнято: зубець гребінки рахується як один провід.
         public int Load(string n) => Wires.Count(w => !w.Comb && w.Has(n)) + (Wires.Any(w => w.Comb && w.Has(n)) ? 1 : 0);
+        /// Скільки проводів вміщує клема: у шини на один отвір один провід.
+        public int Limit(string n) => At(n)?.K.Spread == true ? 1 : BoardNet.Limit(n);
         static bool Beside(Mod a, Mod b) => a != null && b != null && a.Rail == b.Rail && (a.Pos + a.K.W == b.Pos || b.Pos + b.K.W == a.Pos);
         Mod At(string n) => Mods.FirstOrDefault(m => m.Id == BoardNet.ModOf(n));
         /// Модуль від'їхав від сусіда – гребінка там стає звичайною перемичкою.
-        public void Mend() { foreach (var w in Wires.Where(w => w.Comb && !Beside(At(w.A), At(w.B)))) w.Comb = false; }
+        public void Mend() { foreach (var w in Wires.Where(w => w.Comb && !(w.Bar > 0 ? Third(At(w.A), At(w.B)) : Beside(At(w.A), At(w.B))))) { w.Comb = false; w.Bar = 0; } }
+        bool Third(Mod a, Mod b) => a != null && b != null && a.Rail == b.Rail && Math.Abs(a.Pos - b.Pos) == 3 && Enumerable.Range(Math.Min(a.Pos, b.Pos) + 1, 2).All(p => Mods.Any(m => m.Kind == "cb" && m.Rail == a.Rail && m.Pos == p));
         /// Усі ланки тієї самої гребінки; у двополюсної – обидва полюси.
         public List<Wire> CombOf(Wire w)
         {
-            var ids = new HashSet<int> { BoardNet.ModOf(w.A) }; bool more = true; while (more) { more = false; foreach (var x in Wires.Where(x => x.Comb)) { int a = BoardNet.ModOf(x.A), b = BoardNet.ModOf(x.B); if (ids.Contains(a) != ids.Contains(b)) { ids.Add(a); ids.Add(b); more = true; } } }
-            return Wires.Where(x => x.Comb && ids.Contains(BoardNet.ModOf(x.A))).ToList();
+            if (w.Bar > 0) return Wires.Where(x => x.Comb && x.Bar == w.Bar).ToList();
+            var ids = new HashSet<int> { BoardNet.ModOf(w.A) }; bool more = true; while (more) { more = false; foreach (var x in Wires.Where(x => x.Comb && x.Bar == 0)) { int a = BoardNet.ModOf(x.A), b = BoardNet.ModOf(x.B); if (ids.Contains(a) != ids.Contains(b)) { ids.Add(a); ids.Add(b); more = true; } } }
+            return Wires.Where(x => x.Comb && x.Bar == 0 && ids.Contains(BoardNet.ModOf(x.A))).ToList();
         }
         public List<List<Wire>> Combs() { var o = new List<List<Wire>>(); foreach (var w in Wires.Where(w => w.Comb)) if (!o.Any(g => g.Contains(w))) o.Add(CombOf(w)); return o; }
         /// Сусідні модулі, які можна з'єднати гребінкою: живляться з однієї точки або ще не під'єднані.
@@ -72,9 +80,28 @@ namespace Skan3D
             return o.OrderBy(z => z.Pos).ToList();
         }
         /// Ставить гребінку на ряд: зайві перемички й повторні живлення зникають.
-        public bool Comb(Mod m)
+        public bool Comb(Mod m) => Comb(m, Row(m));
+        /// Модулі під гребінкою, зліва направо.
+        public List<Mod> Under(Wire w) => CombOf(w).SelectMany(x => new[] { At(x.A), At(x.B) }).Distinct().OrderBy(x => x.Pos).ToList();
+        /// Автомати впритул один до одного.
+        public List<Mod> Solid(Mod m) { var o = new List<Mod>(); if (m.Kind != "cb") return o; int a = m.Pos, b = m.Pos; Mod P(int p) => Mods.FirstOrDefault(x => x.Kind == "cb" && x.Rail == m.Rail && x.Pos == p); while (P(a - 1) != null) a--; while (P(b + 1) != null) b++; for (int p = a; p <= b; p++) o.Add(P(p)); return o; }
+        /// Трифазна гребінка: фази чергуються L1, L2, L3. Потрібно щонайменше чотири автомати підряд і не більше одного живлення на кожну фазу.
+        public bool Comb3(List<Mod> row)
         {
-            var row = Row(m); if (row.Count < 2) return false;
+            if (row.Count < 4) return false; var tops = row.Select(x => $"m{x.Id}:1").ToList(); var own = Wires.Where(w => tops.Contains(w.A) && tops.Contains(w.B)).ToList(); var outer = Wires.Where(w => w.Pole == "L" && tops.Contains(w.A) != tops.Contains(w.B)).ToList(); string To(Wire w) => tops.Contains(w.A) ? w.A : w.B;
+            if (outer.GroupBy(w => tops.IndexOf(To(w)) % 3).Any(g => g.Select(w => w.Other(To(w))).Distinct().Count() > 1)) return false;
+            foreach (var g in outer.GroupBy(w => tops.IndexOf(To(w)) % 3)) foreach (var w in g.Skip(1)) Wires.Remove(w); foreach (var w in own) Wires.Remove(w); int bar = NextId;
+            for (int i = 3; i < row.Count; i++) Wires.Add(new Wire { Id = NextId, Bar = bar, A = tops[i - 3], B = tops[i], S = 10, Comb = true }); return true;
+        }
+        /// Нова довжина гребінки: від першого до останнього модуля. false – там інше живлення або замало модулів.
+        public bool Resize(Wire w, int first, int last)
+        {
+            var old = CombOf(w); var under = Under(w); int bar = w.Bar; var m = under[0]; var all = bar > 0 ? Solid(m) : Row(m); int a = all.FindIndex(x => x.Id == first), b = all.FindIndex(x => x.Id == last); if (a < 0 || b < 0 || b - a < (bar > 0 ? 3 : 1)) return false;
+            foreach (var x in old) Wires.Remove(x); var row = all.GetRange(a, b - a + 1); if (bar > 0 ? Comb3(row) : Comb(row[0], row)) return true; Wires.AddRange(old); return false;
+        }
+        bool Comb(Mod m, List<Mod> row)
+        {
+            if (row.Count < 2) return false;
             foreach (var (pole, t) in m.Kind == "cb" ? new[] { ("L", "1") } : new[] { ("L", "1"), ("N", "N") })
             {
                 var tops = new HashSet<string>(row.Select(x => $"m{x.Id}:{t}")); Wires.RemoveAll(w => tops.Contains(w.A) && tops.Contains(w.B)); var seen = new HashSet<string>();
@@ -98,10 +125,10 @@ namespace Skan3D
     /// Щит: готує початковий варіант і перевіряє з'єднання.
     class BoardNet
     {
-        public readonly BoardSpec Spec; readonly Net net; public readonly Dictionary<string, Feed> Feeds = new Dictionary<string, Feed>();
+        public readonly BoardSpec Spec; readonly Net net; readonly PanelNode node; public readonly Dictionary<string, Feed> Feeds = new Dictionary<string, Feed>();
         /// Зауваження; what: m5 – модуль, w7 – провід, k:ключ – лінія.
         public readonly List<(string text, string what)> Problems = new List<(string, string)>();
-        public BoardNet(Net n) { net = n; Spec = n.Set.Board.Manual ? n.Set.Board : Auto(n); }
+        public BoardNet(PanelNode n, Net all) { net = all; node = n; Spec = n.Source.Manual ? n.Source : Auto(n); }
 
         public static string Strip(string n) { if (!n.StartsWith("b:")) return n; int i = n.LastIndexOf(':'); return n.Substring(0, i); }
         public static int ModOf(string n) => n.StartsWith("m") && n.IndexOf(':') is int i && i > 0 && int.TryParse(n.Substring(1, i - 1), out var v) ? v : 0;
@@ -118,24 +145,28 @@ namespace Skan3D
 
         // MARK: початковий варіант
 
-        static BoardSpec Auto(Net n)
+        static BoardSpec Auto(PanelNode n)
         {
-            var was = n.Set.Board; var s = new BoardSpec { Mount = was.Mount, Mat = was.Mat, Per = was.Per, Depth = was.Depth, WallT = was.WallT, Ip = was.Ip }; if (n.Lines.Count == 0) { s.Rails = Math.Max(1, was.Rails); return s; }
-            bool three = n.Set.Phases == 3; int id = 1, rail = 0, pos = 0;
+            var was = n.Source; bool sub = n.Parent != null; var s = new BoardSpec {  Mount = was.Mount, Mat = was.Mat, Per = was.Per, Depth = was.Depth, WallT = was.WallT, Ip = was.Ip }; if (n.Lines.Count == 0) { s.Rails = Math.Max(1, was.Rails); return s; }
+            bool three = n.Phased == 3; int id = 1, rail = 0, pos = 0;
             Mod Put(string kind, int a, Line l = null, int phase = 0) { var k = ModKind.Of(kind); if (pos + k.W > s.Per) { rail++; pos = 0; } var m = new Mod { Id = id++, Kind = kind, A = a, Line = l?.Key ?? "", Phase = phase, Rail = rail, Pos = pos }; pos += k.W; s.Mods.Add(m); return m; }
             var hole = new Dictionary<string, int>(); string Hole(string bus) { hole.TryGetValue(bus, out var h); hole[bus] = h + 1; return $"b:{bus}:{h}"; }
             double big = Section(n.Main); int wid = 1000; void Row0(int w) { if (pos + w > s.Per && w <= s.Per) { rail++; pos = 0; } } bool Near(Mod a, Mod b) => a != null && a.Rail == b.Rail && a.Pos + a.K.W == b.Pos; void C(Mod a, Mod b, string t, string pole) => s.Wires.Add(new Wire { Id = wid++, A = $"m{a.Id}:{t}", B = $"m{b.Id}:{t}", Pole = pole, S = 10, Comb = true }); void W(string a, string b, string pole, double sec) => s.Wires.Add(new Wire { Id = wid++, A = a, B = b, Pole = pole, S = sec });
             string[] ins = three ? new[] { "1", "3", "5" } : new[] { "1" }, outs = three ? new[] { "2", "4", "6" } : new[] { "2" };
-            var main = Put(three ? "main4" : "main", n.Main); var volt = Put(three ? "volt4" : "volt", Math.Max(63, n.Main)); var spd = Put(three ? "spd4" : "spd", 0);
-            for (int i = 0; i < ins.Length; i++) { W("in:L" + (three ? (i + 1).ToString() : ""), $"m{main.Id}:{ins[i]}", "L", big); W($"m{main.Id}:{outs[i]}", $"m{volt.Id}:{ins[i]}", "L", big); W($"m{main.Id}:{outs[i]}", $"m{spd.Id}:{ins[i]}", "L", big); }
-            W("in:N", $"m{main.Id}:N", "N", big); W($"m{main.Id}:N2", Hole("N0"), "N", big); W(Hole("N0"), $"m{volt.Id}:N", "N", 2.5); W(Hole("N0"), $"m{spd.Id}:N", "N", big); W("in:PE", Hole("PE"), "PE", big); W($"m{spd.Id}:PE", Hole("PE"), "PE", big);
+            var main = Put(three ? "main4" : "main", n.Main); var volt = sub ? null : Put(three ? "volt4" : "volt", Math.Max(63, n.Main)); var spd = sub ? null : Put(three ? "spd4" : "spd", 0);
+            // Реле напруги й захист від грози стоять у головному щиті; другому досить ввідного автомата.
+            for (int i = 0; i < ins.Length; i++) { W("in:L" + (three ? (i + 1).ToString() : ""), $"m{main.Id}:{ins[i]}", "L", big); if (sub) continue; W($"m{main.Id}:{outs[i]}", $"m{volt.Id}:{ins[i]}", "L", big); W($"m{main.Id}:{outs[i]}", $"m{spd.Id}:{ins[i]}", "L", big); }
+            W("in:N", $"m{main.Id}:N", "N", big); W($"m{main.Id}:N2", Hole("N0"), "N", big); if (!sub) { W(Hole("N0"), $"m{volt.Id}:N", "N", 2.5); W(Hole("N0"), $"m{spd.Id}:N", "N", big); } W("in:PE", Hole("PE"), "PE", big); if (!sub) W($"m{spd.Id}:PE", Hole("PE"), "PE", big);
             int rcd = n.Main <= 40 ? 40 : n.Main <= 63 ? 63 : 80, bus = 0;
             for (int f = 0; f < 3; f++)
             {
                 // ПЗВ і дифавтомати стоять поруч під однією гребінкою, за ними автомати – своя гребінка після кожного ПЗВ.
-                string from = f < outs.Length ? $"m{volt.Id}:{outs[f]}" : null; var dry = n.Lines.Where(l => l.Phase == f && !l.Wet).ToList();
-                var wet = n.Lines.Where(l => l.Phase == f && l.Wet).ToList(); int groups = (dry.Count + 3) / 4; if (groups + wet.Count == 0) continue; Row0(2 * (groups + wet.Count));
-                var heads = Enumerable.Range(0, groups).Select(i => Put("rcd", rcd, null, f)).ToList(); var diffs = wet.Select(l => Put("rcbo", l.Breaker, l, f)).ToList(); Mod prev = null;
+                string from = f < outs.Length ? $"m{(sub ? main : volt).Id}:{outs[f]}" : null; var feeds = n.Lines.Where(l => l.Phase == f && l.Feeder).ToList(); var dry = n.Lines.Where(l => l.Phase == f && !l.Wet && !l.Feeder).ToList();
+                var wet = n.Lines.Where(l => l.Phase == f && l.Wet).ToList(); Mod prev = null;
+                // Інші щити живляться повз ПЗВ цього щита: у них свої.
+                foreach (var l in feeds) { var m = Put("cb", l.Breaker, l, f); if (Near(prev, m)) C(prev, m, "1", "L"); else W(from, $"m{m.Id}:1", "L", big); from = $"m{m.Id}:1"; prev = m; Cable(l, $"m{m.Id}:2", () => Hole("N0")); }
+                int groups = (dry.Count + 3) / 4; if (groups + wet.Count == 0) continue; Row0(2 * (groups + wet.Count));
+                var heads = Enumerable.Range(0, groups).Select(i => Put("rcd", rcd, null, f)).ToList(); var diffs = wet.Select(l => Put("rcbo", l.Breaker, l, f)).ToList(); prev = null;
                 foreach (var m in heads.Concat(diffs)) { if (Near(prev, m)) { C(prev, m, "1", "L"); C(prev, m, "N", "N"); } else { W(from, $"m{m.Id}:1", "L", big); W(Hole("N0"), $"m{m.Id}:N", "N", big); } from = $"m{m.Id}:1"; prev = m; }
                 for (int i = 0; i < wet.Count; i++) { string nn = $"m{diffs[i].Id}:N2"; Cable(wet[i], $"m{diffs[i].Id}:2", () => nn); }
                 for (int i = 0; i < groups; i++)
@@ -176,7 +207,7 @@ namespace Skan3D
         public void Trace()
         {
             var gl = Graph("L"); var gn = Graph("N"); var gp = Graph("PE"); Feeds.Clear();
-            foreach (var l in net.Lines)
+            foreach (var l in node.Lines)
             {
                 var f = new Feed { L = true, N = true, PE = true }; Feeds[l.Key] = f;
                 foreach (var c in Cables(l))
@@ -195,25 +226,25 @@ namespace Skan3D
             while (q.Count > 0) { var a = q.Dequeue(); foreach (var (to, m) in g[a]) if (!o.ContainsKey(to)) { var mod = M(m); o[to] = mod != null && mod.K.Breaks ? mod.A : o[a]; q.Enqueue(to); } }
             return o;
         }
-        public string NameOf(Mod m) { var l = net.Lines.FirstOrDefault(x => x.Key == m.Line); return l != null ? $"{m.K.Name} «{l.Name}»" : m.K.Name; }
+        public string NameOf(Mod m) { var l = node.Lines.FirstOrDefault(x => x.Key == m.Line); return l != null ? $"{m.K.Name} «{l.Name}»" : m.K.Name; }
 
         public void Check()
         {
-            Problems.Clear(); if (net.Lines.Count == 0) return; void P(string t, string what = null) => Problems.Add((t, what));
-            foreach (var l in net.Lines)
+            Problems.Clear(); if (node.Lines.Count == 0) return; void P(string t, string what = null) => Problems.Add((t, what));
+            foreach (var l in node.Lines)
             {
                 var f = Feeds[l.Key]; string k = "k:" + l.Key; var miss = new[] { f.L ? null : "фаза", f.N ? null : "нуль", f.PE ? null : "земля" }.Where(x => x != null).ToArray();
                 if (miss.Length > 0) P($"{l.Name}: не під'єднано: {string.Join(", ", miss)}.", k);
                 if (f.L && f.Breaker == null) P($"{l.Name}: лінія йде без свого автомата.", k);
                 if (f.Breaker != null) { if (l.I > f.Breaker.A + 0.01) P($"{l.Name}: струм {Net.Am(l.I)} більший за автомат {f.Breaker.A} А.", "m" + f.Breaker.Id); if (Ampacity(l.Section) < f.Breaker.A) P($"{l.Name}: кабель {Net.Mm(l.Section)} затонкий для автомата {f.Breaker.A} А.", "m" + f.Breaker.Id); }
-                if (f.L && f.Rcd == 0 && !l.Lit) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
+                if (f.L && f.Rcd == 0 && !l.Lit && !l.Feeder) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
                 if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
             }
             var main = Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")); if (main == null) P("У щиті немає ввідного автомата.");
             else foreach (var m in Spec.Mods.Where(m => m.Kind == "rcd" || m.Kind.StartsWith("volt"))) if (m.A < main.A) P($"{NameOf(m)} на {m.A} А слабше за ввідний автомат {main.A} А.", "m" + m.Id);
             var used = new HashSet<string>(Spec.Wires.SelectMany(w => new[] { w.A, w.B }));
-            foreach (var m in Spec.Mods.Where(m => !(m.Kind == "cb" && m.Line == ""))) { var e = m.K.Terms.Where(t => !used.Contains($"m{m.Id}:{t.Id}")).Select(t => t.Label).ToArray(); if (e.Length > 0) P($"{NameOf(m)}: порожні клеми {string.Join(", ", e)}.", "m" + m.Id); }
-            foreach (var n in Spec.Wires.SelectMany(w => new[] { w.A, w.B }).Distinct().Where(n => ModOf(n) != 0 && Spec.Load(n) > 2)) { var m = M(ModOf(n)); if (m != null) P($"{NameOf(m)}: на клемі {m.K.Terms.First(t => t.Id == TermOf(n)).Label} більше двох проводів.", "m" + m.Id); }
+            foreach (var m in Spec.Mods.Where(m => !(m.Kind == "cb" && m.Line == "") && !m.K.Spread)) { var e = m.K.Terms.Where(t => !used.Contains($"m{m.Id}:{t.Id}")).Select(t => t.Label).ToArray(); if (e.Length > 0) P($"{NameOf(m)}: порожні клеми {string.Join(", ", e)}.", "m" + m.Id); }
+            foreach (var n in Spec.Wires.SelectMany(w => new[] { w.A, w.B }).Distinct().Where(n => ModOf(n) != 0 && Spec.Load(n) > Spec.Limit(n))) { var m = M(ModOf(n)); if (m != null) P($"{NameOf(m)}: на клемі {m.K.Terms.First(t => t.Id == TermOf(n)).Label} більше проводів, ніж вона вміщує.", "m" + m.Id); }
             var gd = Guards(); foreach (var w in Spec.Wires.Where(w => !w.Comb && w.Pole == "L" && !w.A.StartsWith("in:") && !w.B.StartsWith("in:") && ModOf(w.A) != 0 && ModOf(w.B) != 0)) { int a = Math.Min(gd.TryGetValue(w.A, out var x) ? x : 0, gd.TryGetValue(w.B, out var y) ? y : 0); if (a > Ampacity(w.S)) P($"Провід {Net.Mm(w.S)} у щиті затонкий: перед ним автомат {a} А.", "w" + w.Id); }
             if (Spec.Depth < 95) P($"Глибина щита {Spec.Depth} мм замала: модулям і проводам треба близько 95 мм."); if (Spec.Mount == "in" && Spec.Depth > Spec.WallT - 20) P($"Вбудований щит {Spec.Depth} мм не ввійде в стіну {Spec.WallT} мм.");
             int busy = Spec.Mods.Sum(m => m.K.W), all = Spec.Rails * Spec.Per; if (busy > all * 0.85) P($"Запасу майже немає: зайнято {busy} з {all} модулів.");
