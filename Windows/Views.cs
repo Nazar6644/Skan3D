@@ -172,7 +172,10 @@ namespace Skan3D
             void Run(P2[] path, Color c, float[] dash, float off, float w)
             {
                 if (path.Length < 2) return;
-                using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, path.Select(q => { var k = In(q); var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray()); }
+                var at = path.Select(In).ToArray();
+                // Кінці відсунуто від стін, тож кут ставимо заново, щоб траса лишалася прямою.
+                if (path.Length == 3) { if (path[1].X == path[0].X && path[1].Y == path[2].Y) at[1] = new P2(at[0].X, at[2].Y); else if (path[1].X == path[2].X && path[1].Y == path[0].Y) at[1] = new P2(at[2].X, at[0].Y); }
+                using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, at.Select(k => { var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray()); }
             }
             int n = Net.Lines.Count;
             foreach (var l in Net.Lines.Where(l => l.Lit ? ShowLight : ShowPower).OrderBy(l => l == hot)) foreach (var s in l.Path.Where(s => s.r == Room)) Run(s.path, Color.FromArgb(hot != null && hot != l ? 60 : 230, Ink.Of(l)), Ink.Dash(l), (l.No - (n + 1) / 2f) * 2.6f * U, (l == hot ? 2.6f : 1.6f) * U);
