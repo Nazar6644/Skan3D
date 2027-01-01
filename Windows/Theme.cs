@@ -62,7 +62,7 @@ namespace Skan3D
             using (var p = new Pen(on && !Dark ? Text : on ? Color.FromArgb(34, 48, 47) : c, Math.Max(1.5f, r / 4.5f))) using (var b = new SolidBrush(on ? Tape : Field))
             {
                 if (k.Name == "Розетка") { g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r); g.DrawEllipse(p, x - r, y - r, 2 * r, 2 * r); g.DrawLine(p, x - r, y, x + r, y); }
-                else if (kind == "Вимикач") { var q = r * 0.6f; g.FillEllipse(b, x - q, y - q, 2 * q, 2 * q); g.DrawEllipse(p, x - q, y - q, 2 * q, 2 * q); g.DrawLine(p, x + q * 0.7f, y - q * 0.7f, x + r * 1.3f, y - r * 1.3f); }
+                else if (kind == "Вимикач") { var q = r * 0.6f; g.FillEllipse(b, x - q, y - q, 2 * q, 2 * q); g.DrawEllipse(p, x - q, y - q, 2 * q, 2 * q); using (var w = new Pen(on && Dark ? Tape : p.Color, p.Width)) g.DrawLine(w, x + q * 0.7f, y - q * 0.7f, x + r * 1.3f, y - r * 1.3f); }
                 else if (kind == "Світильник" || kind == "Вивід світла") { float q = r * 0.7f; g.FillEllipse(b, x - r, y - r, 2 * r, 2 * r); g.DrawEllipse(p, x - r, y - r, 2 * r, 2 * r); g.DrawLine(p, x - q, y - q, x + q, y + q); g.DrawLine(p, x - q, y + q, x + q, y - q); }
                 else if (kind == "Щит" || kind == "Лічильник" || kind == "Слабкострумова шафа") { g.FillRectangle(b, x - r * 1.2f, y - r * 0.8f, r * 2.4f, r * 1.6f); g.DrawRectangle(p, x - r * 1.2f, y - r * 0.8f, r * 2.4f, r * 1.6f); g.DrawLine(p, x - r * 1.2f, y + r * 0.8f, x + r * 1.2f, y - r * 0.8f); }
                 else if (k.Low)
@@ -157,6 +157,14 @@ namespace Skan3D
         public override Color ToolStripDropDownBackground => Ink.Field; public override Color ImageMarginGradientBegin => Ink.Field; public override Color ImageMarginGradientMiddle => Ink.Field; public override Color ImageMarginGradientEnd => Ink.Field;
         public override Color MenuItemSelected => Ink.Panel; public override Color MenuItemSelectedGradientBegin => Ink.Panel; public override Color MenuItemSelectedGradientEnd => Ink.Panel; public override Color MenuItemBorder => Ink.Line; public override Color MenuBorder => Ink.Line;
         public override Color SeparatorDark => Ink.Line; public override Color SeparatorLight => Ink.Line; public override Color CheckBackground => Ink.Panel; public override Color CheckSelectedBackground => Ink.Panel; public override Color CheckPressedBackground => Ink.Panel; public override Color ButtonSelectedBorder => Ink.Line;
+        static Control skip; static int when;
+        /// Клацання на кнопці з відкритим меню лише закриває його: Windows закриває меню сама ще до клацання.
+        public static void Open(ContextMenuStrip m, Control b, int x, int y)
+        {
+            bool again = skip == b && unchecked(Environment.TickCount - when) < 1500; skip = null; if (again) { m.Dispose(); return; }
+            m.Closed += (s, e) => { if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked && !b.IsDisposed && b.ClientRectangle.Contains(b.PointToClient(Cursor.Position))) { skip = b; when = Environment.TickCount; } };
+            m.Show(b, x, y);
+        }
         public static ContextMenuStrip Make(Font f) { var m = new ContextMenuStrip { Font = f, Renderer = new ToolStripProfessionalRenderer(new MenuColors()), BackColor = Ink.Field, ForeColor = Ink.Text }; return m; }
         public static ToolStripMenuItem Item(ContextMenuStrip m, string t, Action a, bool on = true, bool check = false) { var i = new ToolStripMenuItem(t, null, (s, e) => a()) { Enabled = on, Checked = check, ForeColor = Ink.Text }; m.Items.Add(i); return i; }
     }

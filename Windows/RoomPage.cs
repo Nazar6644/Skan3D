@@ -161,7 +161,7 @@ namespace Skan3D
         }
         static Button Menu(string t, Action<ContextMenuStrip> fill)
         {
-            Button b = null; b = Btn(t, () => { var m = MenuColors.Make(b.Font); fill(m); m.Show(b, 0, b.Height); }); return b;
+            Button b = null; b = Btn(t, () => { var m = MenuColors.Make(b.Font); fill(m); MenuColors.Open(m, b, 0, b.Height); }); return b;
         }
         static void Item(ContextMenuStrip m, string t, bool on, Action a, bool check = false) => MenuColors.Item(m, t, a, on, check);
 
@@ -180,7 +180,7 @@ namespace Skan3D
                     void T(string name, string t) => tools.Controls.Add(Btn(t, () => { Wall.Tool = Wall.Tool == name ? null : name; Wall.From = Wall.To = null; Wall.Invalidate(); Tools(); Side(); }, Wall.Tool == name));
                     T("Розетка", "Розетка"); T("Вимикач", "Вимикач");
                     bool other = Wall.Tool != null && !new[] { "Розетка", "Вимикач", "measure" }.Contains(Wall.Tool); Button b = null;
-                    b = Btn(other ? Wall.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Wall.Tool = k; Tools(); Side(); }); m.Show(b, 0, b.Height); }, other); tools.Controls.Add(b);
+                    b = Btn(other ? Wall.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Wall.Tool = k; Tools(); Side(); }); MenuColors.Open(m, b, 0, b.Height); }, other); tools.Controls.Add(b);
                     T("measure", "Виміряти");
                 }
                 else if (plan)
@@ -188,7 +188,7 @@ namespace Skan3D
                     void T(string name, string t) => tools.Controls.Add(Btn(t, () => { Plan.Tool = Plan.Tool == name ? null : name; Tools(); Side(); }, Plan.Tool == name));
                     T(null, "Вибрати"); T("Розетка", "Розетка"); T("Вимикач", "Вимикач"); T("Світильник", "Світло");
                     bool other = Plan.Tool != null && !new[] { "Розетка", "Вимикач", "Світильник" }.Contains(Plan.Tool); Button b = null;
-                    b = Btn(other ? Plan.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Plan.Tool = k; Tools(); Side(); }); m.Show(b, 0, b.Height); }, other); tools.Controls.Add(b);
+                    b = Btn(other ? Plan.Tool + " ▾" : "Інше ▾", () => { var m = MenuColors.Make(Font); foreach (var k in Kinds.Where(k => k != "Розетка" && k != "Вимикач")) Item(m, k, true, () => { Plan.Tool = k; Tools(); Side(); }); MenuColors.Open(m, b, 0, b.Height); }, other); tools.Controls.Add(b);
                     tools.Controls.Add(Menu("Шари ▾", m =>
                     {
                         void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on);

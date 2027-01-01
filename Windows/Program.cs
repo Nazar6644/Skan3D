@@ -39,6 +39,7 @@ namespace Skan3D
             using (var one = new Mutex(true, "Skan3D-Windows", out bool first))
             {
                 if (!first) { MessageBox.Show("Програма вже працює. Шукай її значок біля годинника.", "Скан 3D"); return; }
+                MainForm.Look();
                 var form = new MainForm(false);
                 if (args.Contains("--tray")) { form.WindowState = FormWindowState.Minimized; form.ShowInTaskbar = false; }
                 Application.Run(form);
@@ -95,7 +96,6 @@ namespace Skan3D
                 Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
             };
 
-            Ink.Use(demo ? false : WantDark()); Ink.Scale = demo ? 1 : (Ink.Number(Get("size")) is double z && z >= 1 && z <= 1.5 ? (float)z : 1);
             Text = "Скан 3D";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 10f * Ink.Scale);
@@ -316,6 +316,12 @@ namespace Skan3D
             rail.Width = (int)(104 * k) + rail.Padding.Horizontal;
             foreach (Control c in rail.Controls) c.Size = new Size((int)(104 * k), (int)(54 * (1 + (k - 1) * 0.6f)));
         }
+        /// Тема й розмір тексту – до створення вікна: його частини беруть кольори вже під час створення.
+        public static void Look()
+        {
+            Ink.Use(WantDark());
+            Ink.Scale = Ink.Number(Get("size")) is double z && z >= 1 && z <= 1.5 ? (float)z : 1;
+        }
         static bool WantDark()
         {
             var t = Get("theme");
@@ -341,7 +347,7 @@ namespace Skan3D
             m.Items.Add(new ToolStripSeparator());
             void Size(string v, string t) => MenuColors.Item(m, t, () => { Set("size", v); Ink.Scale = (float)Ink.Number(v).Value; Restyle(Ink.Dark); }, true, Math.Abs(Ink.Scale - Ink.Number(v).Value) < 0.01);
             Size("1", "Текст звичайний"); Size("1.15", "Текст більший"); Size("1.3", "Текст великий");
-            m.Show(at, at.Width, 0);
+            MenuColors.Open(m, at, at.Width, 0);
         }
 
         /// Знімки вікна для перевірки: план, стіна, телефон.
@@ -392,7 +398,31 @@ namespace Skan3D
                 Ink.Scale = 1.3f; f.Restyle(false); f.Show(2); Save("8");
                 Ink.Scale = 1; f.Restyle(false); r.Marks.First(m => m.Load == "tvs").Load = "hob"; r.Marks.RemoveAll(m => m.Kind == "Щит"); f.Show(0); f.rooms.ShowChecks(); Save("9");
                 File.WriteAllBytes(Path.ChangeExtension(path, null) + ".pdf", f.rooms.ProjectPdf());
+                // Друге клацання на кнопці має закрити меню, третє – відкрити знову.
+                var at = f.tabs[0];
+                ContextMenuStrip Click() { var m = MenuColors.Make(f.Font); MenuColors.Item(m, "Пункт", () => { }); MenuColors.Open(m, at, at.Width, 0); Wait(100); return m; }
+                Cursor.Position = at.PointToScreen(new Point(20, 20));
+                var menu = Click();
+                if (!menu.Visible) throw new Exception("меню не відкрилося");
+                menu.Close(ToolStripDropDownCloseReason.AppClicked);
+                if (Click().Visible) throw new Exception("друге клацання не закрило меню");
+                menu = Click();
+                if (!menu.Visible) throw new Exception("третє клацання не відкрило меню");
+                menu.Close();
             }
+            // Запуск одразу в темній темі.
+            Ink.Use(true);
+            using (var f = new MainForm(true))
+            {
+                f.rooms.Folder = f.client.Folder = dir;
+                f.Show();
+                f.rooms.Reload();
+                f.rooms.Plan.SelMark = f.rooms.Room.Marks.First(m => m.Kind == "Вимикач");
+                f.Show(0);
+                var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < 400) { Application.DoEvents(); Thread.Sleep(20); }
+                using (var b = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(b, new Rectangle(Point.Empty, f.Size)); b.Save(Path.ChangeExtension(path, null) + "10.png"); }
+            }
+            Ink.Use(false);
         }
 
         /// Усі скани з теки, а не лише отримані сьогодні.
