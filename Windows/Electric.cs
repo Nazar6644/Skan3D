@@ -92,7 +92,7 @@ namespace Skan3D
         public List<(string text, Dot dot, Line line)> Problems = new List<(string, Dot, Line)>();
 
         public static string Mm(double s) => s.ToString("0.#").Replace('.', ',') + " мм²";
-        public static string Kw(double w) => (w / 1000).ToString("0.0").Replace('.', ',') + " кВт";
+        public static string Kw(double w) => w < 950 ? w.ToString("0") + " Вт" : (w / 1000).ToString("0.0").Replace('.', ',') + " кВт";
         public static string Am(double a) => a.ToString("0.0").Replace('.', ',') + " А";
         public static readonly Dictionary<string, string> Topos = new Dictionary<string, string> { ["one"] = "окрема лінія", ["loop"] = "шлейф", ["box"] = "коробки", ["star"] = "зірка" };
 

@@ -31,7 +31,7 @@ namespace Skan3D
         Bitmap Thumb(Room r, string folder, int w, int h)
         {
             if (thumbs.TryGetValue(folder, out var b) && b.Width == w && b.Height == h) return b; b?.Dispose();
-            b = new Bitmap(Math.Max(1, w), Math.Max(1, h)); using (var g = Graphics.FromImage(b)) { g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; using (var v = new PlanView { Room = r, Size = b.Size, ShowDims = false, ShowCables = false }) v.Draw(g); }
+            b = new Bitmap(Math.Max(1, w), Math.Max(1, h)); using (var g = Graphics.FromImage(b)) { g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; using (var v = new PlanView { Room = r, Size = b.Size, ShowDims = false, ShowCables = false, ShowLow = false, Small = true }) v.Draw(g); }
             return thumbs[folder] = b;
         }
 

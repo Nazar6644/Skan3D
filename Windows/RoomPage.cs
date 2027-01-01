@@ -317,7 +317,8 @@ namespace Skan3D
                     if (m.Wall >= 0)
                     {
                         var w = room.Walls[m.Wall]; var rx = room.Ref(m, true); var ry = room.Ref(m, false);
-                        void Far(bool x, double d, double top) { Text($"Від: {(x ? rx : ry).name}"); Num("Відстань, см", d * 100, 0, top * 100, v => Change(() => room.Away(m, x, v / 100)), "0.#"); }
+                        Text("Відстань у сантиметрах від:"); string Up(string a) => char.ToUpper(a[0]) + a.Substring(1);
+                        void Far(bool x, double d, double top) { Num(Up((x ? rx : ry).name), d * 100, 0, top * 100, v => Change(() => room.Away(m, x, v / 100)), "0.#"); }
                         Far(true, Math.Abs(m.X * w.K - rx.v), w.Length); Far(false, Math.Abs(m.Y * room.Hk - ry.v), w.Height * room.Hk);
                         if (walls) Text("Жовту точку на кінці розміру перетягни туди, звідки міряти."); else if (m.Rx != "L" || m.Ry != "F") Text("Звідки міряти, видно на стіні.");
                     }
@@ -365,7 +366,7 @@ namespace Skan3D
                 }
                 else if (walls && mark == null) Text(Wall.Tool == "measure" ? "Проведи лінію між двома точками на стіні." : Wall.Tool != null ? $"Клацни на фото там, де {Wall.Tool.ToLower()}." : "Клацни будь-де на стіні, щоб побачити оригінальне фото цього місця.");
             }
-            side.ResumeLayout();
+            side.ResumeLayout(); side.AutoScroll = false; side.AutoScroll = true; Ink.Bars(side);
         }
 
         public event Action WantPlan;

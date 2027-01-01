@@ -70,7 +70,7 @@ namespace Skan3D
         const string Key = @"Software\Skan3D", Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
         readonly Label status = new Label(), hint = new Label(), folderLabel = new Label();
         readonly TextBox code = new TextBox();
-        readonly Button pair = new Button();
+        readonly Button pair = new FlatBtn();
         readonly FlowLayoutPanel pairing = new FlowLayoutPanel();
         readonly ListView list = new ListView();
         readonly NotifyIcon tray = new NotifyIcon();
@@ -133,7 +133,7 @@ namespace Skan3D
             code.KeyDown += async (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await DoPair(); } };
 
             address.Font = code.Font;
-            var tryIt = new Button();
+            var tryIt = new FlatBtn();
             StyleButton(tryIt, "Знайти", true);
             manual.Controls.AddRange(new Control[] { new Label { Text = "Адреса з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, address, tryIt });
             tryIt.Click += (s, e) => TryAddress();
@@ -271,7 +271,7 @@ namespace Skan3D
         }
         static Button Make(string text, bool main, Action click)
         {
-            var b = new Button();
+            var b = new FlatBtn();
             StyleButton(b, text, main);
             b.Click += (s, e) => click();
             return b;

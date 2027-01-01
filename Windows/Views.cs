@@ -114,7 +114,9 @@ namespace Skan3D
         }
         protected override RectangleF? Chosen { get { if (SelMark != null && Room.Marks.Contains(SelMark)) { var c = Icon(SelMark); return new RectangleF(c.X - R * 1.4f, c.Y - R * 1.4f, R * 2.8f, R * 2.8f); } if (Sel != null) { var a = Px(Sel.A.X, Sel.A.Y); var b = Px(Sel.B.X, Sel.B.Y); return new RectangleF((a.X + b.X) / 2 - 20 * U, (a.Y + b.Y) / 2 - 34 * U, 40 * U, 68 * U); } return null; } }
         /// Радіус значка приладу.
-        float R => 12 * U * (Boost > 1 ? 0.8f : 1);
+        float R => 12 * U * (Boost > 1 ? 0.8f : Small ? 0.58f : 1);
+        /// Мініатюра: дрібні значки без слабкого струму.
+        public bool Small;
         bool Shown(Mark m) { var k = Kind.Of(m.Kind); return k.Low || m.Kind == "Слабкострумова шафа" ? ShowLow : m.Kind == "Вимикач" || m.Kind == "Світильник" || m.Kind == "Вивід світла" ? ShowLight : k.Name == "Розетка" ? ShowPower : true; }
         /// Позначки стоять трохи всередині кімнати, щоб не ховатися за стіною.
         PointF Icon(Mark m) { var c = Px(Room.Place(m).X, Room.Place(m).Y); if (m.Wall < 0) return c; var w = Room.Walls[m.Wall]; var u = (w.B - w.A).Unit; return new PointF(c.X - (float)u.Y * (R + 2 * U), c.Y + (float)u.X * (R + 2 * U)); }
@@ -201,7 +203,7 @@ namespace Skan3D
                 using (var no = F(8.5f, true)) foreach (var m in Room.Marks.Where(Shown))
                     {
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
-                        var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : Ink.Petrol;
+                        var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : m.Kind == "Світильник" || m.Kind == "Вимикач" ? Ink.Light : Kind.Of(m.Kind).Name == "Розетка" ? Ink.Groups[2] : Ink.Petrol;
                         Ink.Badge(g, m, c.X, c.Y, R, m == SelMark, color, pale ? 0.4f : 1);
                         if (l != null && Kind.Of(m.Kind).Name == "Розетка")
                         {
@@ -246,7 +248,7 @@ namespace Skan3D
                 var at = path.Select(In).ToArray();
                 // Кінці відсунуто від стін, тож кут ставимо заново, щоб траса лишалася прямою.
                 if (path.Length == 3) { if (path[1].X == path[0].X && path[1].Y == path[2].Y) at[1] = new P2(at[0].X, at[2].Y); else if (path[1].X == path[2].X && path[1].Y == path[0].Y) at[1] = new P2(at[2].X, at[0].Y); }
-                var q = at.Select(k => { var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray(); if (edge) using (var p = new Pen(Ink.Field, w + 3 * U) { LineJoin = LineJoin.Round }) g.DrawLines(p, q);
+                var q = at.Select(k => { var x = Px(k.X, k.Y); return new PointF(x.X + off, x.Y + off); }).ToArray(); if (edge && dash == null) using (var p = new Pen(Ink.Field, w + 3 * U) { LineJoin = LineJoin.Round }) g.DrawLines(p, q);
                 using (var p = new Pen(c, w) { LineJoin = LineJoin.Round }) { if (dash != null) p.DashPattern = dash; g.DrawLines(p, q); }
             }
             int n = Net.Lines.Count;

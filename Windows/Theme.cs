@@ -44,6 +44,9 @@ namespace Skan3D
             if (c is Button x && map.TryGetValue(x.FlatAppearance.BorderColor.ToArgb(), out var e)) x.FlatAppearance.BorderColor = e;
             foreach (Control k in c.Controls) Repaint(k, map); c.Invalidate();
         }
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string a, string b);
+        /// Смуга прокрутки в кольорах теми.
+        public static void Bars(Control c) { try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
         public static void Title(Form f) { try { int v = Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, 20, ref v, 4); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
 
@@ -163,14 +166,22 @@ namespace Skan3D
         protected override void OnPaintBackground(PaintEventArgs e) { var g = e.Graphics; g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; float u = DeviceDpi / 96f; Ink.Card(g, new RectangleF(3 * u, 2 * u, Width - 7 * u, Height - 8 * u), 11 * u, BackColor, u); }
     }
 
-    /// Вимкнена кнопка: Windows пише на ній майже чорним, у темній темі це не читається.
+    /// Кнопка зі скругленими кутами; вимкнену в темній темі теж видно.
     class FlatBtn : Button
     {
+        bool hot, held;
+        public FlatBtn() { SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); Cursor = Cursors.Hand; }
+        protected override void OnMouseEnter(EventArgs e) { hot = true; base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hot = held = false; base.OnMouseLeave(e); Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { held = true; base.OnMouseDown(e); Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { held = false; base.OnMouseUp(e); Invalidate(); }
+        static Color Mix(Color a, Color b, float k) => Color.FromArgb((int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k));
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e); if (Enabled) return; var r = Rectangle.Inflate(ClientRectangle, -2, -2);
-            using (var b = new SolidBrush(BackColor)) e.Graphics.FillRectangle(b, r);
-            TextRenderer.DrawText(e.Graphics, Text, Font, r, Color.FromArgb((BackColor.R + Ink.Soft.R) / 2, (BackColor.G + Ink.Soft.G) / 2, (BackColor.B + Ink.Soft.B) / 2), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            var g = e.Graphics; float u = DeviceDpi / 96f; g.Clear(Parent?.BackColor ?? Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; var back = held ? Mix(BackColor, Ink.Text, 0.16f) : hot && Enabled ? Mix(BackColor, Ink.Petrol, 0.1f) : BackColor;
+            using (var p = Ink.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 7 * u)) using (var b = new SolidBrush(back)) using (var pen = new Pen(Enabled ? hot ? Ink.Petrol : FlatAppearance.BorderColor : Ink.Line, u)) { g.FillPath(b, p); g.DrawPath(pen, p); }
+            if (Focused && ShowFocusCues) using (var p = Ink.Round(new RectangleF(2.5f * u, 2.5f * u, Width - 5.5f * u, Height - 5.5f * u), 5 * u)) using (var pen = new Pen(Ink.Tape, 1.5f * u)) g.DrawPath(pen, p);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, Enabled ? ForeColor : Mix(BackColor, Ink.Soft, 0.55f), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 
