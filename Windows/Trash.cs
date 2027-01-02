@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -43,6 +44,18 @@ namespace Skan3D
         }
         void DropOne(Room r, string key) { if (Cur?.Key == key) Flush(); if (Try(() => Trash.Put(Folder, r.Title, new[] { r.Folder }, null))) { if (key != null) Forget0(key); Gone(key); Say?.Invoke($"«{r.Title}» у кошику"); } else Reload(); }
         void Gone(string key) { room = null; empty = null; set = new NetSettings(); synced.Clear(); Reload(); if (room == null && empty == null) { net = null; Bind(); } GoProject(key != null && projects.Any(p => p.Key == key) ? key : null); }
+        /// Свій прилад: лишається в каталозі й у самому проєкті.
+        void OwnTool(Appliance was, Mark m)
+        {
+            using (var f = Dialog(was == null ? "Свій прилад" : was.Name))
+            {
+                var p = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) }; int w = LogicalToDeviceUnits(320); Entry E(string t, string v) { p.Controls.Add(new Label { Text = t, AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(3, 6, 3, 1) }); var e = new Entry(v, Font) { Width = w }; p.Controls.Add(e); return e; } CheckBox K(string t, bool on) { var c = new CheckBox { Text = t, Checked = on, AutoSize = true, ForeColor = Ink.Text, Margin = new Padding(3, 5, 3, 0) }; p.Controls.Add(c); return c; } string S(double v) => v.ToString("0.##").Replace('.', ',');
+                var name = E("Назва", was?.Name ?? ""); var watt = E("Потужність, Вт", was == null ? "" : S(was.W)); var cos = E("cos φ: нагрівач 1, двигун 0,8", S(was?.Cos ?? 1)); var kick = E("Пуск, у скільки разів більше: двигун 3–7", S(was?.Kick ?? 1)); var day = E("Годин роботи за добу", S(was?.Day ?? 1)); var own = K("Потрібна окрема лінія", was?.Own ?? false); var wet = K("Працює з водою", was?.Wet ?? false); var bad = new Label { AutoSize = true, MaximumSize = new Size(w, 0), ForeColor = Ink.Alert }; p.Controls.Add(bad);
+                var end = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) }; var ok = Btn("Зберегти", () => { double? W0 = Ink.Number(watt.Box.Text), c = Ink.Number(cos.Box.Text), k = Ink.Number(kick.Box.Text), d = Ink.Number(day.Box.Text); bad.Text = name.Box.Text.Trim() == "" ? "Дай приладу назву" : W0 == null || W0 <= 0 || W0 > 50000 ? "Потужність: від 1 до 50000 Вт" : c == null || c < 0.3 || c > 1 ? "cos φ: від 0,3 до 1" : k == null || k < 1 || k > 12 ? "Пуск: від 1 до 12 разів" : d == null || d < 0 || d > 24 ? "Годин: від 0 до 24" : ""; if (bad.Text == "") f.DialogResult = DialogResult.OK; }, true); var no = Btn("Скасувати", () => f.DialogResult = DialogResult.Cancel); end.Controls.Add(ok); end.Controls.Add(no); p.Controls.Add(end); f.Controls.Add(p); f.AcceptButton = ok; f.CancelButton = no; if (f.ShowDialog(FindForm()) != DialogResult.OK) { Side(); return; }
+                var a = new Appliance { Mine = true, Id = was?.Id ?? "own" + DateTime.Now.Ticks, Name = name.Box.Text.Trim(), W = Ink.Number(watt.Box.Text).Value, Cos = Ink.Number(cos.Box.Text).Value, Kick = Ink.Number(kick.Box.Text).Value, Day = Ink.Number(day.Box.Text).Value, Own = own.Checked, Wet = wet.Checked }; KeepTool(a); if (m.Load != a.Id || m.Watts != null) Change(() => { m.Load = a.Id; m.Watts = null; });
+            }
+        }
+        void KeepTool(Appliance a) { var f = Firm.Me; if (f.Tools == null) f.Tools = new List<Appliance>(); f.Tools.RemoveAll(q => q.Id == a.Id); f.Tools.Add(a); Try(() => f.Save()); Settings(() => { if (set.Tools == null) set.Tools = new List<Appliance>(); set.Tools.RemoveAll(q => q.Id == a.Id); set.Tools.Add(a); }); }
         /// Прилад із картки під щитом – на плані, хай у якій кімнаті.
         void FindDot(Dot d) { int id = d.M.Id; if (d.R != room) Choose(d.R.Folder); var m = room?.Marks.FirstOrDefault(q => q.Id == id); if (m == null) return; Plan.SelMark = m; Plan.Sel = m.Wall < 0 ? null : room.Walls[m.Wall]; Plan.SelLine = null; WantPlan?.Invoke(); }
         /// Програма лише пропонує: коробки можна пересунути, прибрати або скасувати все одним кроком.

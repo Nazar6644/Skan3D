@@ -25,13 +25,18 @@ namespace Skan3D
 
     class Appliance
     {
-        public string Id, Name; public double W; public bool Own, Wet;
-        static Appliance N(string id, string n, double w, bool own = false, bool wet = false) => new Appliance { Id = id, Name = n, W = w, Own = own, Wet = wet };
+        public string Id, Name; public double W; public bool Own, Wet, Mine;
+        /// cos φ, пуск у разах від звичайного струму, годин повної роботи за добу.
+        public double Cos = 1, Kick = 1, Day = 1;
+        static readonly Dictionary<string, (double cos, double kick, double day)> Usual = new Dictionary<string, (double, double, double)> { ["fridge"] = (0.85, 5, 8), ["kettle"] = (1, 1, 0.5), ["micro"] = (0.9, 1, 0.3), ["dish"] = (0.95, 2, 0.8), ["oven"] = (1, 1, 0.5), ["hob"] = (1, 1, 0.8), ["hood"] = (0.85, 3, 1), ["wash"] = (0.95, 3, 0.5), ["boiler"] = (1, 1, 3), ["ac"] = (0.9, 4, 5), ["floor"] = (1, 1, 5), ["tvs"] = (0.95, 1, 5), ["pc"] = (0.95, 1, 5), ["gas"] = (0.85, 2, 12), ["router"] = (0.9, 1, 24), ["iron"] = (1, 1, 0.2), ["hair"] = (1, 1, 0.1), ["heater"] = (1, 1, 4), ["printer"] = (0.95, 1, 3), ["pump"] = (0.8, 5, 1), ["ev"] = (0.98, 1, 2) };
+        /// Свої прилади: з каталогу фірми та з відкритого проєкту.
+        public static readonly Dictionary<string, Appliance> Own0 = new Dictionary<string, Appliance>(); public static IEnumerable<Appliance> Every => All.Concat(Own0.Values.OrderBy(a => a.Name));
+        static Appliance N(string id, string n, double w, bool own = false, bool wet = false) => Usual.TryGetValue(id, out var u) ? new Appliance { Id = id, Name = n, W = w, Own = own, Wet = wet, Cos = u.cos, Kick = u.kick, Day = u.day } : new Appliance { Id = id, Name = n, W = w, Own = own, Wet = wet };
         public static readonly Appliance[] All = {
             N("gen", "Звичайна розетка", 300), N("fridge", "Холодильник", 200), N("kettle", "Чайник", 2200), N("micro", "Мікрохвильовка", 1200), N("dish", "Посудомийка", 2100, true, true), N("oven", "Духовка", 3500, true), N("hob", "Варильна поверхня", 7200, true), N("hood", "Витяжка", 150),
             N("wash", "Пральна машина", 2200, true, true), N("boiler", "Бойлер", 2000, true, true), N("ac", "Кондиціонер", 1200, true), N("floor", "Тепла підлога", 900, true, true), N("tvs", "Телевізор", 150), N("pc", "Комп'ютер", 500), N("gas", "Газовий котел", 150), N("router", "Роутер", 20),
             N("iron", "Праска", 2400), N("hair", "Фен", 2000), N("heater", "Обігрівач", 2000), N("printer", "3D-принтер", 350), N("pump", "Насос", 800, true, true), N("ev", "Зарядка авто", 7400, true) };
-        public static Appliance Of(string id) => All.FirstOrDefault(a => a.Id == id) ?? All[0];
+        public static Appliance Of(string id) => All.FirstOrDefault(a => a.Id == id) ?? (id != null && Own0.TryGetValue(id, out var o) ? o : All[0]);
     }
 
     /// Чим світить: потужність однієї лампи або метра стрічки.
@@ -63,7 +68,8 @@ namespace Skan3D
         /// Проєкт: назва, вид житла, клієнт, адреса.
         /// Чим з'єднують жили в коробках: Catalog.Joints.
         /// Опір петлі на вводі, Ом; 0 – ще не виміряно.
-        public double Loop; public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
+        public double Loop; /// Години без світла: 24 знаки, 1 – немає. Ціна кВт·год, грн.
+        public string Outage; public double Tariff = 4.32; public List<Appliance> Tools = new List<Appliance>(); public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
         public Deal Deal; public List<Extra> Extras; public List<string> Docs; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
         public Draft Plan; public string Title = "", Type = "flat", Client = "", Address = "";
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
@@ -119,7 +125,8 @@ namespace Skan3D
         public bool Socket => K.Name == "Розетка";
         public Appliance A => Appliance.Of(M.Load);
         public double W => Light ? (M.Watts ?? L.W) * M.Count : M.Watts ?? (Socket ? A.W : 0);
-        public Lamp L => Lamp.Of(M.Lamp);
+        public Lamp L => Lamp.Of(M.Lamp); /// Повна потужність, ВА: за нею рахують струм.
+        public double Va => Socket ? W / Math.Max(0.3, A.Cos) : W;
         public string Title => Socket ? A.Name : Light ? L.Name : M.Kind;
     }
 
@@ -128,7 +135,7 @@ namespace Skan3D
         public int No, Phase, Boxes; public string Name, Topo; public List<Dot> Dots = new List<Dot>(); public bool Lit, Wet, Own, Over;
         /// Key не міняється від перейменування. Mix – розетки разом зі світлом, Thin – кабель до світла.
         public string Key, Join; public int Tint = -1; public bool Mix; public GroupDef Def; public double Thin, LenThin, DropThin;
-        public double Need; public double P, Pc, I, Length, Far, Section, Drop; public int Breaker;
+        public double Need, Cos = 1; public double P, Pc, I, Length, Far, Section, Drop; public int Breaker;
         /// Щит, від якого йде лінія; Feeds – щит, який вона живить.
         public PanelNode Home, Feeds; public string Auto; public bool Feeder => Feeds != null;
         /// Справжня фаза: лінії другого щита сидять на фазі його живлення. Fall – втрата напруги від вводу.
@@ -171,7 +178,7 @@ namespace Skan3D
 
         public Net(List<Room> rooms, NetSettings set)
         {
-            Rooms = rooms; Set = set;
+            Rooms = rooms; Set = set; foreach (var a in Firm.Me.Tools ?? new List<Appliance>()) Appliance.Own0[a.Id] = a; foreach (var a in set.Tools ?? new List<Appliance>()) Appliance.Own0[a.Id] = a;
             Dots = rooms.SelectMany(r => r.Marks.Select(m => new Dot { R = r, M = m, At = r.Spot(m), H = r.HeightOf(m) })).ToList();
             foreach (var d in Dots) Riser(d);
             Named(); Panelize(); Rack = Dots.FirstOrDefault(d => d.M.Kind == "Слабкострумова шафа") ?? Root.Dot; Group(); Signals();
@@ -266,7 +273,7 @@ namespace Skan3D
             }
             foreach (var l in Lines)
             {
-                Dress(l); l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.I = l.Pc / U; var homes = l.Dots.Select(HomeOf).Distinct().ToList();
+                Dress(l); l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.Cos = l.P > 0 ? l.P / l.Dots.Sum(d => d.Va) : 1; l.I = l.Pc / U / l.Cos; var homes = l.Dots.Select(HomeOf).Distinct().ToList();
                 l.Home = (Set.Where.TryGetValue(l.Key, out var w) ? Nodes.FirstOrDefault(n => n.Id == w) : null) ?? (homes.Count == 1 ? homes[0] : Root); l.Home.Lines.Add(l);
             }
             // Живлення іншого щита – теж лінія, окремим кабелем зі своїм автоматом.
@@ -514,7 +521,7 @@ namespace Skan3D
             if (Backed != null)
             {
                 var r = Backed; if (r.Inv) { N($"Інвертор {Kw(r.InvW)}, {r.V:0} В, із зарядним від {r.ChargeA:0} А", 1); N($"Акумулятор {r.Chem}, {r.V:0} В, {Ink.One(r.Kwh)} кВт·год", 1); N($"Запобіжник постійного струму {r.Fuse} А з тримачем", 1); N($"Кабель гнучкий мідний {Mm(r.Section)} до батареї", (int)Math.Ceiling(2 * r.Len), "м"); N($"Наконечник мідний {Mm(r.Section)} під болт", 8); }
-                if (r.Gen) { N($"Генератор від {Kw(r.GenW)}{(r.Auto ? ", з автозапуском" : "")}", 1); N("Вилка й розетка для генератора, IP44", 1); }
+                if (r.Gen) { N(r.Station ? $"Зарядна станція від {Kw(r.GenW)}, {Ink.One(r.Kwh)} кВт·год" : $"Генератор від {Kw(r.GenW)}{(r.Auto ? ", з автозапуском" : "")}", 1); N("Вилка й розетка для генератора, IP44", 1); }
             }
             else if (Backup > 0) { N($"Інвертор від {Math.Ceiling(Backup * 1.3 / 100) * 100:0} Вт", 1); N($"Акумулятор від {Ink.One(Battery)} кВт·год", 1); }
             return o;

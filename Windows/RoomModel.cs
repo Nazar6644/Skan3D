@@ -30,7 +30,7 @@ namespace Skan3D
         /// Номер не міняється: на нього посилаються розміри інших точок.
         public int Id; public string Rx = "L", Ry = "F", Mount = "con", Switch = "1", Lamp = "pan", Sort = "", Tap = ""; public int Places = 1, Ip = 20, Count = 1;
         /// Куди людина відтягнула розмірні лінії, м від точки; null – програма вибирає сама. Розмір предмета, якщо його змінили.
-        public double? Ox, Oy, Wide, Tall;
+        public double? Ox, Oy, Wide, Tall, Day;
         /// Який щит проєкту тут стоїть: 0 – головний, -1 – ще не вирішено. Розмір корпусу рахується, на диск не йде.
         public int Panel = -1; public double BoxW, BoxH;
         public Mark Copy() => (Mark)MemberwiseClone();
@@ -386,7 +386,7 @@ namespace Skan3D
         public string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet, ["floor"] = Floor,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
-            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["sort"] = m.Sort, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel, ["tap"] = m.Tap }).ToArray() });
+            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["sort"] = m.Sort, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel, ["tap"] = m.Tap, ["day"] = m.Day }).ToArray() });
 
         static int I(Dictionary<string, object> j, string k, int def) => j.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : def;
         static double? D(Dictionary<string, object> j, string k) => j.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : (double?)null;
@@ -426,7 +426,7 @@ namespace Skan3D
             var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"],
                 Load = m.TryGetValue("load", out var l) && l != null ? (string)l : "gen", Watts = m.TryGetValue("watts", out var v) && v != null ? Convert.ToDouble(v) : (double?)null, Group = m.TryGetValue("group", out var g) ? Convert.ToInt32(g) : 0,
                 Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk,
-                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Sort = T(m, "sort", ""), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)), Ox = D(m, "ox"), Oy = D(m, "oy"), Wide = D(m, "wide"), Tall = D(m, "tall"), Panel = I(m, "panel", -1), Tap = T(m, "tap", "") }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
+                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Sort = T(m, "sort", ""), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)), Ox = D(m, "ox"), Oy = D(m, "oy"), Wide = D(m, "wide"), Tall = D(m, "tall"), Panel = I(m, "panel", -1), Tap = T(m, "tap", ""), Day = D(m, "day") }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
             Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null; Floor = I(j, "floor", 1); if (Floor == 0) Floor = 1;

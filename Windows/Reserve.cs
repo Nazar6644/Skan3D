@@ -11,19 +11,19 @@ namespace Skan3D
     class Reserve
     {
         /// У скільки разів більше за звичайне бере прилад у мить пуску. Типові значення, точне – в паспорті приладу.
-        static readonly Dictionary<string, double> Kick = new Dictionary<string, double> { ["fridge"] = 5, ["pump"] = 5, ["ac"] = 4, ["wash"] = 3, ["dish"] = 2, ["hood"] = 3, ["gas"] = 2 };
-        public static double KickOf(Dot d) => d.Socket && Kick.TryGetValue(d.A.Id, out var k) ? k : 1;
+        public static double KickOf(Dot d) => d.Socket ? Math.Max(1, d.A.Kick) : 1;
         /// ПУЕ, табл. 1.3.4: одножильні мідні проводи, прокладені відкрито.
         static readonly (double s, double iz)[] Open = { (6, 50), (10, 80), (16, 100), (25, 140), (35, 170), (50, 215), (70, 270), (95, 330), (120, 385), (150, 440), (185, 510) };
         static readonly int[] Fuses = { 40, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500 };
         const double Work = 0.4, Loss = 0.85;
 
-        public readonly bool Inv, Gen, Auto; public readonly List<Dot> Dots; public readonly double Load, Peak, Start, InvW, Kwh, Ah, V, Amps, Section, Len, ChargeA, ChargeW, ChargeH, GenW, Hold, Deep; public readonly int Fuse; public readonly string StartBy; public readonly bool Lfp, Heavy;
+        public readonly bool Inv, Gen, Auto, Station; /// Gen – джерело заходить у щит через перемикач; Engine – справжній генератор, Station – зарядна станція.
+        public bool Engine => Gen && !Station; public readonly List<Dot> Dots; public readonly double Load, Peak, Start, InvW, Kwh, Ah, V, Amps, Section, Len, ChargeA, ChargeW, ChargeH, GenW, Hold, Deep; public readonly int Fuse; public readonly string StartBy; public readonly bool Lfp, Heavy;
         /// Скільки треба, навіть якщо людина поставила своє.
         public readonly double NeedW, NeedKwh, NeedGen;
         public Reserve(NetSettings s, List<Dot> dots)
         {
-            Dots = dots; Inv = s.Reserve == "inv" || s.Reserve == "both"; Gen = s.Reserve == "gen" || s.Reserve == "both"; Auto = s.AutoSwitch; Lfp = s.Chem != "agm"; Deep = Lfp ? 0.9 : 0.5; V = s.BatV; Len = s.DcLen;
+            Dots = dots; Inv = s.Reserve == "inv" || s.Reserve == "both"; Station = s.Reserve == "sta"; Gen = s.Reserve == "gen" || s.Reserve == "both" || Station; Auto = s.AutoSwitch; Lfp = s.Chem != "agm"; Deep = Lfp ? 0.9 : 0.5; V = s.BatV; Len = s.DcLen;
             Load = dots.Sum(d => d.W); Peak = dots.Count == 0 ? 0 : Math.Max(dots.Max(d => d.W), dots.Where(d => d.Light).Sum(d => d.W) + dots.Where(d => !d.Light).Sum(d => d.W) * 0.7);
             var k = dots.OrderByDescending(d => d.W * (KickOf(d) - 1)).FirstOrDefault(); Start = Peak + (k == null ? 0 : k.W * (KickOf(k) - 1)); StartBy = k != null && KickOf(k) > 1 ? k.Title : "";
             // Більшість інверторів коротко тримають подвійну потужність.
@@ -32,16 +32,16 @@ namespace Skan3D
             // Кабель до батареї: тримає свій запобіжник і губить не більше 1% напруги.
             Section = Open.Where(o => o.iz >= Fuse && 2 * 0.0225 * Len * Amps / o.s / V <= 0.01).Select(o => o.s).FirstOrDefault(); if (Section == 0) { Section = Open.Last().s; Heavy = true; }
             ChargeA = s.ChargeA > 0 ? s.ChargeA : Math.Max(10, Math.Round(Ah * (Lfp ? 0.25 : 0.12) / 5) * 5); ChargeW = Inv ? ChargeA * V * (Lfp ? 1.1 : 1.15) / 0.9 : 0; ChargeH = ChargeA > 0 ? Ah * Deep / ChargeA * (Lfp ? 1.05 : 1.3) : 0;
-            NeedGen = Up(Inv ? (Peak + ChargeW) * 1.25 : Math.Max(Peak * 1.25, Start)); GenW = s.GenW > 0 ? s.GenW : NeedGen;
+            NeedGen = Up(Inv ? (Peak + ChargeW) * 1.25 : Math.Max(Peak * 1.25, Start)); GenW = s.GenW > 0 ? s.GenW : NeedGen; if (Station) { Deep = 0.95; NeedGen = Up(Math.Max(Peak * 1.1, Start / 2)); GenW = s.GenW > 0 ? s.GenW : NeedGen; NeedKwh = Math.Ceiling(Load * Work * s.Hours / Loss / Deep / 100) / 10; Kwh = s.BatKwh > 0 ? s.BatKwh : NeedKwh; Hold = Load > 0 ? Kwh * 1000 * Deep * Loss / (Load * Work) : 0; }
         }
         static double Up(double w) { foreach (var q in new[] { 300, 500, 800, 1000, 1500, 2000, 3000, 3500, 5000, 6000, 8000, 10000, 12000, 15000, 20000 }) if (w <= q) return q; return Math.Ceiling(w / 5000) * 5000; }
         public static int Breaker(double w) => new[] { 10, 16, 20, 25, 32, 40, 50, 63 }.FirstOrDefault(a => a >= w / 230) is int a0 && a0 > 0 ? a0 : 63;
-        public string Kind => Inv && Gen ? "Інвертор з акумулятором і генератор" : Inv ? "Інвертор з акумулятором" : Gen ? "Генератор" : "Без резерву";
+        public string Kind => Inv && Gen ? "Інвертор з акумулятором і генератор" : Inv ? "Інвертор з акумулятором" : Station ? "Зарядна станція" : Gen ? "Генератор" : "Без резерву";
         public string Chem => Lfp ? "LiFePO₄" : "AGM/GEL";
 
         public IEnumerable<Port> Ports()
         {
-            var c = new[] { "L", "N", "PE" }; if (Gen) yield return new Port { Key = "x:gen", Name = "Генератор", Brief = "Генер.", Cores = c };
+            var c = new[] { "L", "N", "PE" }; if (Gen) yield return new Port { Key = "x:gen", Name = Station ? "Зарядна станція" : "Генератор", Brief = Station ? "Станц." : "Генер.", Cores = c };
             if (Inv) { yield return new Port { Key = "x:inv", Name = "До інвертора", Brief = "Інв.\nвхід", Cores = c }; yield return new Port { Key = "x:out", Name = "Від інвертора", Brief = "Інв.\nвихід", Cores = c }; }
         }
         /// Рядки для сторінки й документа. Третє – чи це тривога.
@@ -52,14 +52,14 @@ namespace Skan3D
             {
                 yield return ("Інвертор", Net.Kw(InvW), InvW < NeedW - 1); yield return ("Акумулятор", $"{Ink.One(Kwh)} кВт·год, {V:0} В, {Ah:0} А·год", Kwh < NeedKwh - 0.05); yield return ("Тип акумулятора", $"{Chem}, віддає {Deep * 100:0}%", false); yield return ("Вистачить на", Ink.One(Hold) + " год", Hold < s.Hours - 0.1); yield return ("Струм від батареї", Net.Am(Amps), Heavy); yield return ("Кабель до батареї", $"2 × {Net.Mm(Section)}, {Ink.One(Len)} м", false); yield return ("Запобіжник батареї", Fuse + " А, постійний струм", Heavy); yield return ("Струм заряду", $"{ChargeA:0} А, з мережі {Net.Kw(ChargeW)}", false); yield return ("Повний заряд", Ink.One(ChargeH) + " год", false);
             }
-            if (Gen) { yield return ("Генератор", Net.Kw(GenW), GenW < NeedGen - 1); yield return ("Перемикання", Auto ? "само, через АВР" : "вручну, I-0-II", false); }
+            if (Gen) { if (Station) { yield return ("Ємність станції", Ink.One(Kwh) + " кВт·год", Kwh < NeedKwh - 0.05); yield return ("Вистачить на", Ink.One(Hold) + " год", Hold < s.Hours - 0.1); } yield return (Station ? "Вихід станції" : "Генератор", Net.Kw(GenW), GenW < NeedGen - 1); yield return ("Перемикання", Auto ? "само, через АВР" : "вручну, I-0-II", false); }
         }
         public IEnumerable<string> Notes(NetSettings s)
         {
             if (Dots.Count == 0) yield return "Познач на плані, що має працювати без світла.";
             if (Inv && InvW < NeedW - 1) yield return $"Інвертор {Net.Kw(InvW)} замалий: для цих приладів треба від {Net.Kw(NeedW)}.";
             if (Inv && Kwh < NeedKwh - 0.05) yield return $"Акумулятора {Ink.One(Kwh)} кВт·год вистачить на {Ink.One(Hold)} год, а треба {s.Hours:0.#}. Потрібно від {Ink.One(NeedKwh)} кВт·год.";
-            if (Gen && GenW < NeedGen - 1) yield return $"Генератор {Net.Kw(GenW)} замалий: треба від {Net.Kw(NeedGen)}.";
+            if (Gen && GenW < NeedGen - 1) { yield return $"{(Station ? "Станція" : "Генератор")} {Net.Kw(GenW)}: замало, треба від {Net.Kw(NeedGen)}."; } if (Station && Kwh < NeedKwh - 0.05) yield return $"Станції {Ink.One(Kwh)} кВт·год вистачить на {Ink.One(Hold)} год, а треба {s.Hours:0.#}. Потрібно від {Ink.One(NeedKwh)} кВт·год.";
             if (Inv && Heavy) yield return $"Струм від батареї {Net.Am(Amps)} завеликий для {V:0} В. Візьми батарею з вищою напругою.";
             foreach (var d in Dots.Where(d => d.W > 3000)) yield return $"{d.Title}, {Net.Kw(d.W)}: на резерві такий прилад швидко розрядить батарею.";
         }

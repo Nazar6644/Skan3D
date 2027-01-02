@@ -64,7 +64,7 @@ namespace Skan3D
         public static string Id(PanelNode n, Mod m) => n.Id + ":" + m.Id; static string Key(Dot d) => Net.WayKey(d);
         public bool IsOn(Dot d) => Plug.TryGetValue(Key(d), out var v) ? v : d.Light || d.Socket && d.M.Load != "gen" && d.W <= 600; public void Turn(IEnumerable<Dot> ds, bool on) { foreach (var d in ds) Plug[Key(d)] = on; Solve(); }
         static bool Relay(Mod m) => m.Kind.StartsWith("volt"); double PhaseU(int ph) => Phases[Math.Max(0, Math.Min(2, ph))];
-        public bool Closed(PanelNode n, Mod m) { if (Off.Contains(Id(n, m))) return false; if (!Relay(m)) return true; return n.Phased == 3 && m.K.W > 3 ? Phases.All(Good) : Good(PhaseU(0)); }
+        public bool Closed(PanelNode n, Mod m) { if (Off.Contains(Id(n, m))) return false; if (!Relay(m) || n.Res && Gen) return true; return n.Phased == 3 && m.K.W > 3 ? Phases.All(Good) : Good(PhaseU(0)); }
         static bool Good(double u) => u >= 180 && u <= 250; void Say(string t, string why, bool bad = true) => Log.Insert(0, new Event { Title = t, Why = why, Bad = bad });
         public bool Lit(PanelNode n, string node) => wet.TryGetValue(n.Id, out var s) && s.Contains(BoardNet.Strip(node)); public double In(PanelNode n, Mod m) => new[] { 0, 1, 2 }.Max(p => Amps.TryGetValue(Id(n, m) + "/" + p, out var a) ? a : 0);
 
@@ -72,7 +72,7 @@ namespace Skan3D
         public void Solve()
         {
             Flows.Clear(); Amps.Clear(); wet.Clear(); Spread(); Phases = Torn && Net.Set.Phases == 3 ? Skew() : new[] { Volt, Volt, Volt }; foreach (var n in Net.Nodes.OrderBy(n => n.Depth)) Walk(n);
-            foreach (var n in Net.Nodes) foreach (var l in n.Lines) { var f = Flows[l.Key]; f.U = f.From == "мережа" ? PhaseU(l.Ph) : 230; if (!f.On || l.Feeder) continue; f.W = l.Dots.Where(IsOn).Sum(d => d.W) + (Heavy.TryGetValue(l.Key, out var h) ? h : 0); f.I = f.W / 230; foreach (var (p, m) in f.Chain) { string k = Id(p, m) + "/" + l.Ph; Amps[k] = (Amps.TryGetValue(k, out var a) ? a : 0) + f.I; } }
+            foreach (var n in Net.Nodes) foreach (var l in n.Lines) { var f = Flows[l.Key]; f.U = f.From == "мережа" ? PhaseU(l.Ph) : 230; if (!f.On || l.Feeder) continue; f.W = l.Dots.Where(IsOn).Sum(d => d.W) + (Heavy.TryGetValue(l.Key, out var h) ? h : 0); f.I = (l.Dots.Where(IsOn).Sum(d => d.Va) + (Heavy.TryGetValue(l.Key, out h) ? h : 0)) / 230; foreach (var (p, m) in f.Chain) { string k = Id(p, m) + "/" + l.Ph; Amps[k] = (Amps.TryGetValue(k, out var a) ? a : 0) + f.I; } }
             foreach (var n in Net.Nodes) foreach (var l in n.Lines.Where(l => l.Feeder)) { var f = Flows[l.Key]; f.I = Flows.Values.Where(x => x.Chain.Any(c => c.n == l.Feeds)).Select(x => x.I).DefaultIfEmpty(0).Sum(); f.W = f.I * 230; }
         }
         Dictionary<int, double> loads; void Spread() { loads = new Dictionary<int, double>(); foreach (var l in Net.Lines.Where(l => !l.Feeder)) { loads.TryGetValue(l.Ph, out var w); loads[l.Ph] = w + l.Dots.Where(IsOn).Sum(d => d.W) + (Heavy.TryGetValue(l.Key, out var h) ? h : 0); } }
@@ -88,7 +88,7 @@ namespace Skan3D
             foreach (var m in spec.Mods.Where(m => Closed(n, m))) { var links = m.K.Links.ToList(); if (m.K.Selects) { bool two = m.Kind.StartsWith("avr") ? Volt < 180 || Torn : Second.Contains(Id(n, m)); links = links.GroupBy(q => q.b).SelectMany(q => q.Skip(two ? 1 : 0).Take(1)).ToList(); } foreach (var (a, b) in links) { E($"m{m.Id}:{a}", $"m{m.Id}:{b}", m); E($"m{m.Id}:{b}", $"m{m.Id}:{a}", m); } }
             var seen = new Dictionary<string, (string prev, Mod m, string from)>(); void Flood(IEnumerable<string> roots, string from) { var q = new Queue<string>(); foreach (var r in roots) if (near.ContainsKey(r) && !seen.ContainsKey(r)) { seen[r] = (null, null, from); q.Enqueue(r); } while (q.Count > 0) { var a = q.Dequeue(); if (near.TryGetValue(a, out var l)) foreach (var (to, m) in l) if (!seen.ContainsKey(to)) { seen[to] = (a, m, from); q.Enqueue(to); } } }
             var up = n.Parent == null ? null : Flows.TryGetValue(n.Feeder.Key, out var uf) ? uf : new Flow(); bool live = up == null ? Volt > 0 : up.L, zero = up == null ? !Torn : up.N; string src = up?.From ?? "мережа"; var ins = near.Keys.Where(k => k.StartsWith("in:")).ToList();
-            if (live) Flood(ins.Where(k => k.StartsWith("in:L")), src); if (zero) Flood(ins.Where(k => k == "in:N"), src); if (Gen) Flood(near.Keys.Where(k => k.StartsWith("x:gen:")).ToList(), "генератор");
+            if (live) Flood(ins.Where(k => k.StartsWith("in:L")), src); if (zero) Flood(ins.Where(k => k == "in:N"), src); if (Gen) Flood(near.Keys.Where(k => k.StartsWith("x:gen:")).ToList(), Net.Backed?.Station == true ? "станція" : "генератор");
             if (near.Keys.Any(k => k.StartsWith("x:out:"))) { bool fed = seen.ContainsKey("x:inv:L") && seen.ContainsKey("x:inv:N") && (seen["x:inv:L"].from != "мережа" || Good(PhaseU(0))); if (fed || !Flat) Flood(near.Keys.Where(k => k.StartsWith("x:out:")).ToList(), fed ? seen["x:inv:L"].from : "батарея"); }
             wet[n.Id] = new HashSet<string>(seen.Keys.Where(k => BoardNet.PoleOf(spec, k.StartsWith("b:") ? k + ":0" : k) == "L" || k.Contains(":L")));
             foreach (var l in n.Lines)
@@ -119,7 +119,7 @@ namespace Skan3D
             foreach (var n in Net.Nodes.Where(n => n.Res && Net.Backed?.Inv == true)) { double w = n.Lines.Where(l => Flows[l.Key].From == "батарея").Sum(l => Flows[l.Key].W); if (w > Net.Backed.InvW) { Flat = true; Solve(); Say("Інвертор вимкнувся", $"На батареї {Net.Kw(w)}, а інвертор дає {Net.Kw(Net.Backed.InvW)}. Вимкни частину приладів і натисни «Скинути»."); } }
         }
         List<(PanelNode n, Mod m)> Guards(Flow f) => f.Chain.Where(q => q.m.K.Breaks && q.m.A > 0).ToList();
-        double Strength(Line l, Flow f) => f.From == "батарея" ? 2 * (Net.Backed?.InvW ?? 1000) / 230 : f.From == "генератор" ? 3 * (Net.Backed?.GenW ?? 3000) / 230 : Faults.Min(Net, l);
+        double Strength(Line l, Flow f) => f.From == "батарея" ? 2 * (Net.Backed?.InvW ?? 1000) / 230 : f.From == "генератор" || f.From == "станція" ? 3 * (Net.Backed?.GenW ?? 3000) / 230 : Faults.Min(Net, l);
         bool Alive(Line l, out Flow f) { f = Flows[l.Key]; if (f.On) return true; Say(l.Name, "Лінія вимкнена: аварії не буде.", false); return false; }
         /// Замикання фази на нуль у кінці лінії.
         public void Short(Line l)
@@ -142,7 +142,7 @@ namespace Skan3D
         public void Tear() { Torn = true; Volt = 230; Solve(); if (Net.Set.Phases == 3) Tell(); else Say("Відгорів нуль на вводі", "Одна фаза: прилади не працюють, але фаза через них приходить і на нуль розетки. Обидва отвори небезпечні, вимкни ввідний автомат."); Settle(); }
         void Tell()
         {
-            if (Volt <= 0) { Say("Світла немає", Net.Lines.Any(l => Flows[l.Key].On) ? "Працює лише те, що живиться від резерву." : Net.Backed?.Gen == true && !Gen ? "Увімкни генератор і переведи перемикач на нього." : "Усі лінії без напруги.", false); return; }
+            if (Volt <= 0) { Say("Світла немає", Net.Lines.Any(l => Flows[l.Key].On) ? "Працює лише те, що живиться від резерву." : Net.Backed?.Gen == true && !Gen ? Net.Backed.Station ? "Увімкни станцію й переведи перемикач на неї." : "Увімкни генератор і переведи перемикач на нього." : "Усі лінії без напруги.", false); return; }
             string u = Torn ? "Напруга розбіглася: " + string.Join(", ", Phases.Select((p, i) => $"L{i + 1} {p:0} В")) + "." : $"Напруга {Volt:0} В."; if (Phases.All(Good)) { Say("Мережа", u + " Усе гаразд.", false); return; }
             bool relay = Net.Nodes.Any(n => n.Board.Spec.Mods.Any(Relay)); Say(Torn ? "Відгорів нуль на вводі" : Volt > 250 ? "Стрибок напруги" : "Напруга просіла", u + (relay ? " Реле напруги вимкнуло дім і ввімкне його саме, коли напруга повернеться." : Phases.Max() > 250 ? " Реле напруги у щиті немає: техніка згорить." : " Реле напруги у щиті немає: холодильник і насос можуть згоріти."));
         }
