@@ -13,7 +13,7 @@ namespace Skan3D
     {
         public List<Solid> Scene = new List<Solid>(); /// Номер групи, яку показуємо; 0 – усі.
         public int Only; public bool Gear = true; public event Action<Solid> Picked; double yaw = 0.7, pitch = 0.95, dist = 12; (double x, double y, double z) aim; Point last; bool moved; MouseButtons held; Bitmap pic; int[] ids = new int[0]; int iw, ih; bool rough; readonly Timer calm = new Timer { Interval = 160 }; Solid hot;
-        public SpaceView() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; calm.Tick += (s, e) => { calm.Stop(); rough = false; Redo(); }; }
+        public SpaceView() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; Gpu.Take(this); calm.Tick += (s, e) => { calm.Stop(); rough = false; Redo(); }; }
         protected override void Dispose(bool d) { if (d) { calm.Dispose(); pic?.Dispose(); } base.Dispose(d); }
         void Redo() { pic?.Dispose(); pic = null; Invalidate(); } void Fast() { rough = true; calm.Stop(); calm.Start(); Redo(); }
         bool due; public void Set(List<Solid> s, bool fit) { Scene = s; due |= fit; Redo(); }
@@ -35,7 +35,7 @@ namespace Skan3D
         protected override void OnResize(EventArgs e) { base.OnResize(e); Redo(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; if (Width < 10 || Height < 10) return; if (due) Fit(); if (pic == null) pic = Draw(rough ? Math.Max(1, Width / 2) : Width, rough ? Math.Max(1, Height / 2) : Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half; g.DrawImage(pic, ClientRectangle);
+             if (Width < 10 || Height < 10) return; if (due) Fit(); using var g = Gpu.Begin(this, e); if (pic == null) pic = Draw(rough ? Math.Max(1, Width / 2) : Width, rough ? Math.Max(1, Height / 2) : Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half; g.DrawImage(pic, ClientRectangle);
             using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var b = new SolidBrush(Ink.Soft)) g.DrawString(Scene.Count == 0 ? "Спершу накресли або імпортуй кімнати" : "Тягни – крутити, правою кнопкою – рухати, коліщатко – ближче. Клацни предмет, щоб знайти його на плані", f, b, new RectangleF(12, Height - 2 * f.Height - 14, Width - 24, 2 * f.Height + 8), new StringFormat { LineAlignment = StringAlignment.Far });
         }
         /// Тіло, яке не належить вибраній групі, блідне.

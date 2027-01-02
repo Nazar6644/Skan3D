@@ -67,13 +67,13 @@ namespace Skan3D
     class NetView : Control
     {
         public Net Net; public string Page = "load"; public Line Sel; public event Action Changed; int skip; readonly List<(RectangleF box, Line line)> hits = new List<(RectangleF, Line)>();
-        public NetView() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); }
+        public NetView() { DoubleBuffered = true; Gpu.Take(this); ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); }
         public void Top0() { skip = 0; Invalidate(); }
         protected override void OnMouseWheel(MouseEventArgs e) { int n = Page == "load" ? Net?.Lines.Count ?? 0 : Page == "docs" ? Net?.Bill().Count ?? 0 : 0; int fit = Math.Max(1, Page == "load" ? (int)((Height - Font.Height * 8) / (Font.Height * 3.4f)) : (int)((Height - 40) / (Font.Height * 1.75f)) - 1); skip = Math.Max(0, Math.Min(Math.Max(0, n - fit), skip - Math.Sign(e.Delta) * 2)); Invalidate(); }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); var h = hits.LastOrDefault(x => x.box.Contains(e.Location)); Sel = h.line == Sel ? null : h.line; Invalidate(); Changed?.Invoke(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.Clear(Ink.Paper); hits.Clear(); float u = DeviceDpi / 96f, m = 16 * u; var box = new RectangleF(m, m, Width - 2 * m, Height - 2 * m);
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.Clear(Ink.Paper); hits.Clear(); float u = DeviceDpi / 96f, m = 16 * u; var box = new RectangleF(m, m, Width - 2 * m, Height - 2 * m);
             using (var bold = new Font("Segoe UI Semibold", Font.Size)) using (var soft = new SolidBrush(Ink.Soft))
             {
                 if (Net == null || Net.Lines.Count == 0) { using (var s = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString("Постав на плані розетки, світло й щит –\nтут з'являться групи, кабелі та автомати.", Font, soft, box, s); return; }

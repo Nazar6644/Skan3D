@@ -34,7 +34,7 @@ namespace Skan3D
         /// Ліворуч може стояти панель – креслення центрується в решті вікна.
         protected virtual float PadL => 0;
         protected int H0 => (int)Math.Max(50, Height - PadB);
-        protected Sheet() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Ink.Paper; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
+        protected Sheet() { DoubleBuffered = true; Gpu.Take(this); ResizeRedraw = true; BackColor = Ink.Paper; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
         protected abstract RectangleF World { get; }
         protected virtual bool Grab(PointF m) => false;
         protected virtual void Drag(PointF m) { }
@@ -216,7 +216,7 @@ namespace Skan3D
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Room == null) { Empty(g, "Кімнат ще немає.\nЗіскануй кімнату телефоном або відкрий приклад у меню «Кімната»."); return; }
             Draw(g); Over(g);
         }
@@ -466,7 +466,7 @@ namespace Skan3D
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Wall == null) { Empty(g, Room == null ? "Кімнат ще немає." : "У цьому скані немає стін."); return; }
             PointF a = Px(0, 0), b = Px(L, Hh); var box = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
             if (Photo != null) { g.InterpolationMode = S * WallPhoto.Pixel < 1 ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(Photo.Image, box); }

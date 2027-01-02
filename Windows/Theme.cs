@@ -107,10 +107,12 @@ namespace Skan3D
             ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
             ["sock"] = "O11 11 8M8 11h0.1M14 11h0.1", ["sw"] = "M5 3h12v16H5zM11 3v16", ["light"] = "M9 15Q9 13 7.5 11.5Q6 10 7 7Q8 4 11 4Q14 4 15 7Q16 10 14.5 11.5Q13 13 13 15zM9 18h4", ["panel"] = "M4 2h14v18H4zM7 6h8M7 10h8M7 14h8", ["meter"] = "M4 3h14v16H4zM7 6h8v4H7zO11 14 2", ["eth"] = "M4 5h14v12H4zM8 17v-4h6v4M8 5v3M11 5v3M14 5v3", ["wifi"] = "M3 9Q11 2 19 9M6 12Q11 8 16 12M11 16h0.1", ["cam"] = "M3 6h11v8H3zM14 9l5 -2v6l-5 -2",
             ["door"] = "M6 2h10v18H6zO11 6 1.5M9 11h4M9 14h4", ["move"] = "O11 11 2M6 6Q2 11 6 16M16 6Q20 11 16 16", ["leak"] = "M11 3Q17 11 17 14Q17 19 11 19Q5 19 5 14Q5 11 11 3z", ["temp"] = "M9 3h4v9Q15 13.5 15 15.5Q15 19 11 19Q7 19 7 15.5Q7 13.5 9 12z", ["pipe"] = "M7 2v7h8v11", ["alert"] = "M11 3L20 19H2zM11 9v4M11 16h0.1", ["jbox"] = "M6 6h10v10H6zM11 2v4M11 16v4M2 11h4M16 11h4O11 11 1.5", ["smoke"] = "M4 8h14v4H4zM7 15v2M11 15v4M15 15v2", ["gas"] = "M11 3Q17 9 17 14Q17 19 11 19Q5 19 5 14Q5 11 8 9Q9 11 10 10Q12 7 11 3z", ["sound"] = "M4 9h4l5 -4v13l-5 -4H4zM16 9Q18 11.5 16 14", ["mani"] = "M3 6h16M3 16h16M6 6v10M11 6v10M16 6v10", ["misc"] = "O11 11 7M11 7v4M11 15h0.1" };
+        [ThreadStatic] static Dictionary<string, GraphicsPath> units;
         public static void Icon(Graphics g, string name, float x, float y, float size, Color c)
         {
-            using (var p = new Pen(c, size / 13f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var path = new GraphicsPath())
+            if (units == null) units = new Dictionary<string, GraphicsPath>(); if (!units.TryGetValue(name, out var path))
             {
+                units[name] = path = new GraphicsPath();
                 float px = 0, py = 0, sx = 0, sy = 0; var t = Regex.Matches(Icons[name], @"[A-Za-z]|-?\d+(\.\d+)?").Cast<Match>().Select(m => m.Value).ToArray(); char cmd = 'M'; int i = 0; float N() => float.Parse(t[i++], CultureInfo.InvariantCulture);
                 while (i < t.Length)
                 {
@@ -121,9 +123,8 @@ namespace Skan3D
                     if (char.ToUpper(cmd) == 'M') { path.StartFigure(); sx = nx; sy = ny; cmd = rel ? 'l' : 'L'; } else path.AddLine(px, py, nx, ny);
                     px = nx; py = ny;
                 }
-                using (var m = new Matrix()) { m.Translate(x, y); m.Scale(size / 22, size / 22); path.Transform(m); }
-                g.DrawPath(p, path);
             }
+            g.Glyph(name, path, x, y, size, c);
         }
     }
 
@@ -132,7 +133,7 @@ namespace Skan3D
     {
         public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo; public Func<string, string> Hint;
         public event Action<string> Go; readonly List<(RectangleF r, string id)> hits = new List<(RectangleF, string)>(); string hot; float need;
-        public TopBar() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Розділи"; }
+        public TopBar() { DoubleBuffered = true; Gpu.Take(this); ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Розділи"; }
         float U => DeviceDpi / 96f * Ink.Scale;
         public void Fix() { Height = (int)(50 * (IsHandleCreated ? U : Ink.Scale)); Invalidate(); }
         protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); var h = At(e.Location); if (h != hot) { hot = h; Ink.Tip(this, h == null ? null : Hint?.Invoke(h)); Cursor = h == null ? Cursors.Default : Cursors.Hand; Invalidate(); } }
@@ -146,7 +147,7 @@ namespace Skan3D
         public Rectangle Spot(string id) => Rectangle.Round(hits.FirstOrDefault(h => h.id == id).r);
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
             using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
             {
                 float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 4 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));

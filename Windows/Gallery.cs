@@ -15,7 +15,7 @@ namespace Skan3D
     {
         public List<Tile> Items = new List<Tile>(); public string Current, Empty = ""; public event Action<string> Open; public event Action<string, Point> Menu; public event Action<string> Remove; public event Action<string, string> Dropped; public bool Movable;
         readonly Dictionary<string, Bitmap> thumbs = new Dictionary<string, Bitmap>(); readonly List<(RectangleF r, string key)> hits = new List<(RectangleF, string)>(); string hot, held; bool dragging; Point from, at; float scroll, tall;
-        public Gallery() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
+        public Gallery() { DoubleBuffered = true; Gpu.Take(this); ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
         public void Forget(string folder = null) { foreach (var k in thumbs.Keys.Where(k => folder == null || k == folder).ToArray()) { thumbs[k].Dispose(); thumbs.Remove(k); } Invalidate(); }
         public void Top0() { scroll = 0; hot = null; Invalidate(); }
         protected override void Dispose(bool d) { if (d) Forget(); base.Dispose(d); }
@@ -50,7 +50,7 @@ namespace Skan3D
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.Clear(Ink.Paper); hits.Clear(); float u = DeviceDpi / 96f, s = u * Ink.Scale, m = 22 * u, gap = 18 * u;
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.Clear(Ink.Paper); hits.Clear(); float u = DeviceDpi / 96f, s = u * Ink.Scale, m = 22 * u, gap = 18 * u;
             using (var big = new Font("Segoe UI Semibold", 12.5f * Ink.Scale)) using (var name = new Font("Segoe UI Semibold", 11.5f * Ink.Scale)) using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var t = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var cut = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
             {
                 float y = 10 * u - scroll; if (Items.Count == 0) { g.DrawString(Empty, f, soft, new RectangleF(m, y + 8 * u, Math.Max(1, Width - 2 * m), Height)); tall = 0; return; }
@@ -66,7 +66,7 @@ namespace Skan3D
                         {
                             g.SetClip(p); var q = x.Rooms.Where(a => a.Walls.Count > 0).Take(4).ToList();
                             if (q.Count == 0) { using (var b = new SolidBrush(Ink.Panel)) g.FillRectangle(b, r.X, r.Y, w, pic); using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString("Кімнат ще немає", f, soft, new RectangleF(r.X, r.Y, w, pic), c); }
-                            else { int cols = q.Count > 1 ? 2 : 1, rows = q.Count > 2 ? 2 : 1, tw = (int)(w / cols), th = (int)(pic / rows); for (int k = 0; k < q.Count; k++) g.DrawImageUnscaled(Thumb(q[k], tw, th), (int)r.X + k % cols * tw, (int)r.Y + k / cols * th); using (var pen = new Pen(Ink.Line, u)) { if (cols > 1) g.DrawLine(pen, r.X + tw, r.Y, r.X + tw, r.Y + pic); if (rows > 1) g.DrawLine(pen, r.X, r.Y + th, r.Right, r.Y + th); g.DrawLine(pen, r.X, r.Y + pic, r.Right, r.Y + pic); } }
+                            else { int cols = q.Count > 1 ? 2 : 1, rows = q.Count > 2 ? 2 : 1, tw = (int)(w / cols), th = (int)(pic / rows); for (int k = 0; k < q.Count; k++) g.DrawImage(Thumb(q[k], tw, th), (int)r.X + k % cols * tw, (int)r.Y + k / cols * th); using (var pen = new Pen(Ink.Line, u)) { if (cols > 1) g.DrawLine(pen, r.X + tw, r.Y, r.X + tw, r.Y + pic); if (rows > 1) g.DrawLine(pen, r.X, r.Y + th, r.Right, r.Y + th); g.DrawLine(pen, r.X, r.Y + pic, r.Right, r.Y + pic); } }
                             g.Restore(st); if (into || x.Key == Current || hot == x.Key) using (var pen = new Pen(into ? Ink.Tape : x.Key == Current ? Ink.Petrol : Ink.Line, (into ? 3 : 2) * u)) g.DrawPath(pen, p);
                         }
                         float left = r.X + 14 * u, ty = r.Y + pic + 9 * s, wide = w - 28 * u; g.DrawString(x.Title, name, t, new RectangleF(left - 3 * u, ty, wide, name.Height), cut); g.DrawString(x.Info, f, soft, new RectangleF(left - 2 * u, ty + name.Height + 2 * s, wide, f.Height + 2), cut); if (x.Note != "") g.DrawString(x.Note, f, soft, new RectangleF(left - 2 * u, ty + name.Height + f.Height + 5 * s, wide, f.Height + 2), cut);

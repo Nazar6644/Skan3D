@@ -382,10 +382,11 @@ namespace Skan3D
         static Color Core(string pole) => pole == "L" ? (Ink.Dark ? Color.FromArgb(206, 128, 78) : Color.FromArgb(140, 76, 36)) : pole == "N" ? Color.FromArgb(47, 121, 184) : pole == "V+" ? Color.FromArgb(200, 54, 48) : pole == "V-" ? (Ink.Dark ? Color.FromArgb(150, 160, 166) : Color.FromArgb(44, 50, 54)) : pole == "D" ? Color.FromArgb(22, 142, 140) : pole == "C" ? Color.FromArgb(120, 112, 104) : pole == "S" ? Color.FromArgb(214, 128, 32) : pole == "F" ? Color.FromArgb(222, 184, 40) : Color.FromArgb(77, 154, 60);
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Boost <= 1 && (Live == null || Whole || Room == null || !Any)) Dots0(g); if (Whole && Net != null) { DrawForest(g); Over(g); return; } if (Room == null || !Any) { Empty(g, "Постав на плані розетки, світло й щит –\nтут з'явиться зібраний щит."); return; }
             if (Live == null) { Draw(g); Finder(); if (palette) Chips(g); Over(g); return; }
             // Живий щит: усе нерухоме лежить готовою картинкою, на кожен удар малюється лише рух струму.
+            if (g.Fast) { Dots0(g); Draw(g); if (stale) Finder(); stale = false; Flowing(g); Nodes(g); Over(g); return; }
             if (layer == null || stale || layer.Size != Size || turn != Live.Turns) { turn = Live.Turns; if (layer == null || layer.Size != Size) { layer?.Dispose(); layer = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), System.Drawing.Imaging.PixelFormat.Format32bppPArgb); } using (var q = Graphics.FromImage(layer)) { q.SmoothingMode = g.SmoothingMode; q.TextRenderingHint = g.TextRenderingHint; Dots0(q); Draw(q); } stale = false; Finder(); }
             g.DrawImage(layer, new Rectangle(0, 0, Width, Height), 0, 0, Width, Height, GraphicsUnit.Pixel); Flowing(g); Nodes(g); Over(g);
         }
