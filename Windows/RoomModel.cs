@@ -33,6 +33,9 @@ namespace Skan3D
         public double? Ox, Oy, Wide, Tall, Day;
         /// Який щит проєкту тут стоїть: 0 – головний, -1 – ще не вирішено. Розмір корпусу рахується, на диск не йде.
         public int Panel = -1; public double BoxW, BoxH;
+        /// Світло: виріб, контур керування («1а», у вимикача – через крапку з комою), колір світла, люмени від виробника, довжина й напрям лінійних.
+        public string Fit = "", Ctl = ""; public int Temp; public double Lumen, Len; public bool Turn;
+        public double Metres => Len > 0 ? Len : Math.Max(1, Count); public double Units => Fixture.Of(this).Long ? Metres : Count;
         public Mark Copy() => (Mark)MemberwiseClone();
     }
     class Thing
@@ -97,6 +100,8 @@ namespace Skan3D
         public int Floor = 1; public int Storey => Floor < 0 ? Floor : Floor - 1;
         public static string FloorName(int f) => f < 0 ? f == -1 ? "Підвал" : $"Підвал, рівень {-f}" : f + " поверх";
         public bool? Wet; /// Drawn – накреслена в програмі, а не знята телефоном; Yard – двір.
+        /// Стеля: вид, відступ від плити в сантиметрах, ділянки. Підлога: покриття, зони підігріву.
+        public string Ceil = "conc", Cover = ""; public double Drop; public List<Piece> Up = new List<Piece>(), Down = new List<Piece>();
         public bool Drawn, Yard;
         public bool IsWet => Wet ?? (Yard || new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
         public double? TapeHeight;
@@ -386,7 +391,8 @@ namespace Skan3D
         public string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet, ["floor"] = Floor,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
-            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["sort"] = m.Sort, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel, ["tap"] = m.Tap, ["day"] = m.Day }).ToArray() });
+            ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["sort"] = m.Sort, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel, ["tap"] = m.Tap, ["day"] = m.Day, ["fit"] = m.Fit, ["ctl"] = m.Ctl, ["temp"] = m.Temp, ["lm"] = m.Lumen, ["len"] = m.Len, ["turn"] = m.Turn }).ToArray(),
+            ["ceil"] = Ceil, ["drop"] = Drop, ["cover"] = Cover, ["up"] = Up.Select(p => p.Json()).ToArray(), ["down"] = Down.Select(p => p.Json()).ToArray() });
 
         static int I(Dictionary<string, object> j, string k, int def) => j.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : def;
         static double? D(Dictionary<string, object> j, string k) => j.TryGetValue(k, out var v) && v != null ? Convert.ToDouble(v) : (double?)null;
@@ -426,11 +432,11 @@ namespace Skan3D
             var marks = ((System.Collections.IEnumerable)j["marks"]).Cast<Dictionary<string, object>>().Select(m => new Mark { Wall = Convert.ToInt32(m["wall"]), X = Convert.ToDouble(m["x"]), Y = Convert.ToDouble(m["y"]), Kind = (string)m["kind"], Note = (string)m["note"],
                 Load = m.TryGetValue("load", out var l) && l != null ? (string)l : "gen", Watts = m.TryGetValue("watts", out var v) && v != null ? Convert.ToDouble(v) : (double?)null, Group = m.TryGetValue("group", out var g) ? Convert.ToInt32(g) : 0,
                 Smart = m.TryGetValue("smart", out var sm) && (bool)sm, Backup = m.TryGetValue("backup", out var bk) && (bool)bk,
-                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Sort = T(m, "sort", ""), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)), Ox = D(m, "ox"), Oy = D(m, "oy"), Wide = D(m, "wide"), Tall = D(m, "tall"), Panel = I(m, "panel", -1), Tap = T(m, "tap", ""), Day = D(m, "day") }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
+                Id = I(m, "id", 0), Rx = T(m, "rx", "L"), Ry = T(m, "ry", "F"), Mount = T(m, "mount", "con"), Switch = T(m, "sw", "1"), Sort = T(m, "sort", ""), Lamp = T(m, "lamp", "pan"), Places = Math.Max(1, I(m, "places", 1)), Ip = I(m, "ip", 20), Count = Math.Max(1, I(m, "count", 1)), Ox = D(m, "ox"), Oy = D(m, "oy"), Wide = D(m, "wide"), Tall = D(m, "tall"), Panel = I(m, "panel", -1), Tap = T(m, "tap", ""), Day = D(m, "day"), Fit = T(m, "fit", ""), Ctl = T(m, "ctl", ""), Temp = I(m, "temp", 0), Lumen = D(m, "lm") ?? 0, Len = D(m, "len") ?? 0, Turn = m.TryGetValue("turn", out var tn) && tn is bool tb && tb }).Where(m => m.Wall >= -1 && m.Wall < Walls.Count).ToList();
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
             Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null; Floor = I(j, "floor", 1); if (Floor == 0) Floor = 1;
-            foreach (var w in Walls) w.Tape = null;
+            Ceil = T(j, "ceil", "conc"); Drop = D(j, "drop") ?? 0; Cover = T(j, "cover", ""); Up = Piece.List(j, "up"); Down = Piece.List(j, "down"); foreach (var w in Walls) w.Tape = null;
             foreach (var t in tape) if (t[0] >= 0 && t[0] < Walls.Count) Walls[(int)t[0]].Tape = t[1];
             Marks = marks; Number();
         }
@@ -506,7 +512,7 @@ namespace Skan3D
         /// Ставить позначку на найближчу стіну або на стелю.
         public void Put(Mark m, P2 p)
         {
-            if (m.Kind == "Світильник" || m.Kind == Net.BoxKind && Loop > 2 && Inside(p) && Closest(p) is Wall near && Away(near, p) > 0.45) { var b = Box(); m.Wall = -1; m.X = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.X - b.lo.X) / b.size.X)), 3); m.Y = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.Y - b.lo.Y) / b.size.Y)), 3); return; }
+            if (m.Kind == "Світильник" || (m.Kind == Net.BoxKind || Kind.Of(m.Kind).Top) && Loop > 2 && Inside(p) && Closest(p) is Wall near && Away(near, p) > 0.45) { var b = Box(); m.Wall = -1; m.X = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.X - b.lo.X) / b.size.X)), 3); m.Y = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.Y - b.lo.Y) / b.size.Y)), 3); return; }
             var w = Closest(p); if (w == null) return;
             if (m.Kind == Net.BoxKind && (m.Y <= 0.01 || m.Wall < 0 || m.Y * Hk > Math.Min(Height, w.Height * Hk) - 0.1)) { m.Y = Math.Round((Math.Min(Height, w.Height * Hk) - 0.25) / Hk, 3); m.Ry = "C"; }
             m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3);

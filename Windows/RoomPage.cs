@@ -477,7 +477,7 @@ void EditBoard(Action<BoardSpec> a)
                 {
                     var list = room.Walls.Where(w => w.Real).OrderBy(room.No).ToList(); int i = list.IndexOf(Wall.Wall);
                     void Go(int d) { Plan.SelMark = null; ShowWall(list[(i + d + list.Count) % list.Count]); }
-                    tools.Controls.Add(Btn("◀", () => Go(-1), false, list.Count > 1)); tools.Controls.Add(new Label { Text = $"Стіна {room.No(list[i])} з {list.Count}", AutoSize = true, Margin = new Padding(4, 9, 4, 0) }); tools.Controls.Add(Btn("▶", () => Go(1), false, list.Count > 1));
+                    tools.Controls.Add(Btn("◀", () => Go(-1), false, list.Count > 1)); tools.Controls.Add(new Label { Text = $"Стіна {room.No(list[i])} з {list.Count}", AutoSize = true, Margin = new Padding(4, 9, 4, 0) }); tools.Controls.Add(Btn("▶", () => Go(1), false, list.Count > 1)); Layers0();
                 }
                 else if (board && net.Nodes.Count > 1)
                 {
@@ -486,6 +486,7 @@ void EditBoard(Action<BoardSpec> a)
                 }
                 else if (plan)
                 {
+                    Layers0();
                     tools.Controls.Add(Menu("Розставити ▾", m => { MenuColors.Head(m, "Розетки, світло, вимикачі за нормами"); string g = Assist.Guess(room); foreach (var t in Assist.Types) Item(m, t.name, true, () => Arrange(t.id), t.id == g); m.Items.Add(new ToolStripSeparator()); Item(m, "Разом зі слабкострумовими точками", true, () => { ArrangeLow = !ArrangeLow; }, ArrangeLow); Item(m, "Розподільчі коробки", net.Suggest(room).Count > 0, PutBoxes); })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Програма сама пропонує місця. Наявне не чіпає, Ctrl+Z скасовує");
                     if (Storey0.Count > 0) { var wh = Btn(WholePlan ? "Лише ця кімната" : "Увесь поверх", () => { WholePlan = !WholePlan; Around0(); Plan.Fit(); Tools(); }); Ink.Tip(wh, WholePlan ? "Показати тільки робочу кімнату, з розмірами й номерами стін" : "Усі кімнати поверху разом, з електрикою"); tools.Controls.Add(wh); }
                     tools.Controls.Add(Menu("Шари ▾", m =>
@@ -507,7 +508,7 @@ void EditBoard(Action<BoardSpec> a)
         List<Tip> Instruments(Sheet on, string now, Action<string> set)
         {
             void Take(string k) { set(now == k ? null : k); if (k != null && now != k) { Plan.SelMark = null; Plan.Sel = null; if (!walls) Plan.SelLine = null; else Wall.Sel = null; } Tools(); Side(); }
-            Tip T(string icon, string text, string k, bool gap = false) => new Tip { Icon = icon, Text = text, On = now == k, Gap = gap, Do = () => Take(k) };
+            if (on == Plan && Plan.Layer != "") return LayerKit(Take); Tip T(string icon, string text, string k, bool gap = false) => new Tip { Icon = icon, Text = text, On = now == k, Gap = gap, Do = () => Take(k) };
             var o = new List<Tip> { T("arrow", "Вибрати", null), T("sock", "Розетка", "Розетка", true), T("sw", "Вимикач", "Вимикач") }; if (plan) o.Add(T("light", "Світло", "Світильник"));
             bool other = now != null && now != "measure" && !o.Any(t => t.On); string name = other ? now : "Інше";
             o.Add(new Tip { Icon = other ? Kind.Of(now).Icon : "more", Text = name, On = other, Do = () => { var m = MenuColors.Make(Font); foreach (var (title, names) in Kind.Parts) { MenuColors.Head(m, title); foreach (var k in names) Item(m, k, true, () => Take(k), now == k); } var z = on.Spot(name); MenuColors.Open(m, on, z.X, z.Y - m.PreferredSize.Height, z); } });
@@ -517,7 +518,7 @@ void EditBoard(Action<BoardSpec> a)
         List<Tip> Actions()
         {
             var o = new List<Tip>(); Tip T(string icon, string text, Action a) => new Tip { Icon = icon, Text = text, Do = a }; var m = walls ? Wall.Sel : Plan.SelMark;
-            if (m != null)
+            if (m == null && plan && Plan.SelPiece != null) return PieceKit(); if (m != null)
             {
                 if (walls) o.Add(T("plan", "На плані", () => { Plan.SelMark = m; Plan.Sel = null; WantPlan?.Invoke(); })); else if (m.Wall >= 0) o.Add(T("wall", "На стіні", () => ShowWall(room.Walls[m.Wall])));
                 if (plan && net != null && net.Lines.Any(l => l.Path.Any(q => q.to?.M == m)) | net?.Low.Any(l => l.D.M == m) == true) o.Add(T("undo", "Кабель", () => { if (Plan.StartWire(m)) Say?.Invoke("Веди кабель: кожне клацання – поворот, клацни прилад, щоб закінчити. Backspace забирає останній"); })); if (Handmade(m)) o.Add(T("fit", "Авто", () => AutoCable(new[] { m }))); o.Add(T("copy", "Ще одна", () => Twin(m))); o.Add(T("del", "Видалити", () => Change(() => room.Marks.Remove(m))));
@@ -659,7 +660,7 @@ void EditBoard(Action<BoardSpec> a)
                 if (k == Keys.Delete && (Board.SelMod != null || Board.SelWire != null || Board.Many.Count > 1)) { DropBoard(); return true; } if (k == Keys.Back && Board.StepBack()) return true;
                 if (!Board.Scheme && !Board.Whole) { if (dx != 0 || dy != 0) { glue = "mods"; try { Board.Nudge(big ? dx * 3 : dx, dy); } finally { glue = null; } return true; } if (k == (Keys.Control | Keys.C)) { CopyMods(); return true; } if (k == (Keys.Control | Keys.V)) { PasteMods(); return true; } if (k == (Keys.Control | Keys.D)) { CopyMods(); PasteMods(); return true; } } return base.ProcessCmdKey(ref msg, k);
             }
-            var list = Chosen0(); if (k == Keys.Delete && list.Count > 0) { Kill(list); return true; } if ((dx != 0 || dy != 0) && list.Count > 0) { glue = "marks" + string.Join(",", list.Select(q => q.Id)); try { Nudge(dx, dy, big); } finally { glue = null; } return true; }
+            if (k == Keys.Delete && plan && Plan.SelPiece != null && Plan.SelMark == null) { EditPiece(Plan.SelPiece, null); return true; } var list = Chosen0(); if (k == Keys.Delete && list.Count > 0) { Kill(list); return true; } if ((dx != 0 || dy != 0) && list.Count > 0) { glue = "marks" + string.Join(",", list.Select(q => q.Id)); try { Nudge(dx, dy, big); } finally { glue = null; } return true; }
             if (k == (Keys.Control | Keys.C)) { Take(list); return true; } if (k == (Keys.Control | Keys.V)) { Put(on.Mouse0); return true; } if (k == (Keys.Control | Keys.D) && list.Count > 0) { Take(list); Put(null); return true; } if (k == Keys.M && list.Count > 0) { Mirror(list); return true; }
             var t = k == Keys.S ? "Розетка" : k == Keys.B ? "Вимикач" : k == Keys.C && plan ? "Світильник" : k == Keys.V ? "" : null; if (t != null) { if (plan) Plan.Tool = t == "" ? null : t; else Wall.Tool = t == "" ? null : t; Tools(); Side(); return true; }
             return base.ProcessCmdKey(ref msg, k);
@@ -771,8 +772,9 @@ void EditBoard(Action<BoardSpec> a)
             else if (room == null) { Text("Проєкт без кімнат", true); Text("Тут з'явиться план, фото стін і розміри. Скани приходять із телефона самі."); }
             else
             {
-                var mark = walls ? Wall.Sel : Plan.SelMark; var wall = walls ? Wall.Wall : Plan.Sel; var named = room.Walls.Where(w => w.Real).ToList();
-                if (Plan.Tool != null && plan && mark == null) { Text(Plan.Tool, true); Text(Plan.Tool == "Світильник" ? "Клацни в кімнаті, де висітиме світильник." : Plan.Tool == Net.BoxKind ? "Клацни біля стіни або на стелі. Кабелі підуть через коробку, довжини перерахуються." : "Клацни біля стіни, де поставити. Можна кілька підряд. Esc завершує."); }
+                var mark = walls ? Wall.Sel : Plan.SelMark; var wall = walls ? Wall.Wall : Plan.Sel; var named = room.Walls.Where(w => w.Real).ToList(); var fields = new Fields { Text = (t, h, c) => Text(t, h, c), Row = Row, Num = (a, b, c, d, e, f) => Num(a, b, c, d, e, f), Pick = Pick, Field = Field, Tick = Tick, Add = c => side.Controls.Add(c) };
+                if (LayerSide(fields, mark)) { }
+                else if (Plan.Tool != null && plan && mark == null) { Text(Plan.Tool, true); Text(Plan.Tool == "Світильник" ? "Клацни в кімнаті, де висітиме світильник." : Plan.Tool == Net.BoxKind ? "Клацни біля стіни або на стелі. Кабелі підуть через коробку, довжини перерахуються." : "Клацни біля стіни, де поставити. Можна кілька підряд. Esc завершує."); }
                 else if (Plan.Many.Count > 1) { var many = Plan.Many.ToList(); Text($"Вибрано: {many.Count}", true); GroupPick(many); if (net.Nodes.Count > 1) { var ls = net.Lines.Where(l => !l.Feeder && l.Dots.Any(d => many.Contains(d.M))).ToList(); if (ls.Count > 0) Pick("Щит їхніх ліній", net.Nodes.Where(n => !n.Low).Select(n => (n.Id.ToString(), n.Name)).ToArray(), ls.All(l => l.Home == ls[0].Home) ? ls[0].Home.Id.ToString() : "", v => Settings(() => { foreach (var l in ls) set.Where[l.Key] = int.Parse(v); })); } side.Controls.Add(Btn("Видалити всі", () => Kill(many))); Text("Тягни будь-яку з них: рухаються всі. Shift і клацання додає або прибирає точку."); }
                 else if (mark != null)
                 {
@@ -781,10 +783,10 @@ void EditBoard(Action<BoardSpec> a)
                     if (k.Name == "Розетка") { Pick("Прилад", Appliance.Every.Select(a => (a.Id, a.Name)).Concat(new[] { ("+", "Свій прилад…") }).ToArray(), Appliance.Of(m.Load).Id, v => { if (v == "+") { OwnTool(null, m); return; } Change(() => { m.Load = v; m.Watts = null; }); }); if (dot?.A.Mine == true) side.Controls.Add(Btn("Змінити цей прилад", () => OwnTool(dot.A, m))); }
                     if (dot?.Light == true)
                     {
-                        bool strip = dot.L.Id == "strip"; Pick("Лампа", Lamp.All.Select(a => (a.Id, a.Name)).ToArray(), dot.L.Id, v => Change(() => { m.Lamp = v; m.Watts = null; })); Num(strip ? "Вт на метр" : "Вт на лампу", m.Watts ?? dot.L.W, 0, 2000, v => Change(() => m.Watts = v)); Num(strip ? "Метрів" : "Скільки ламп", m.Count, 1, 100, v => Change(() => m.Count = (int)Math.Round(v)), "0");
+                        LampSide(fields, m);
                     }
                     else if (k.Power) Num("Потужність, Вт", dot?.W ?? 0, 0, 20000, v => Change(() => m.Watts = v));
-                    if (m.Kind == Net.BoxKind) BoxInfo(m); if (k.Power || m.Kind == "Вимикач") GroupPick(new List<Mark> { m });
+                    if (m.Kind == "Вимикач") SwitchSide(fields, m); if (m.Kind == Net.BoxKind) BoxInfo(m); if (k.Power || m.Kind == "Вимикач") GroupPick(new List<Mark> { m });
                     if (m.Wall >= 0)
                     {
                         var w = room.Walls[m.Wall]; var rx = room.Ref(m, true); var ry = room.Ref(m, false);

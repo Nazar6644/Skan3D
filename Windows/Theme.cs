@@ -70,7 +70,7 @@ namespace Skan3D
 
         public static string IconOf(Mark m)
         {
-            var k = Kind.Of(m.Kind); if (k.Name == "Розетка") return Icons.ContainsKey("a-" + m.Load) ? "a-" + m.Load : "a-gen"; return k.Icon;
+            var k = Kind.Of(m.Kind); if (k.Name == "Розетка") return Icons.ContainsKey("a-" + m.Load) ? "a-" + m.Load : "a-gen"; if (Ceiling.IsLight(m) && m.Fit != "" && Fixture.Of(m).Dark) return m.Fit == "fan" ? "a-hood" : m.Fit == "proj" ? "cam" : m.Fit == "curt" ? "gap" : "misc"; return k.Icon;
         }
         /// Прилад на плані: значок у кольоровому кружку; слабкий струм – у квадраті.
         public static void Badge(Graphics g, Mark m, float x, float y, float r, bool on, Color color, float seen = 1)
@@ -104,7 +104,7 @@ namespace Skan3D
             ["a-wash"] = "M4 3h14v16H4zM7 5.5h2O11 12 4", ["a-boiler"] = "M7 2h8v15H7zM9 17v3M13 17v3O11 12 2", ["a-ac"] = "M2 5h18v7H2zM5 9h12M6 15v3M11 15v4M16 15v3", ["a-floor"] = "M3 5h13Q19 5 19 8Q19 11 16 11H6Q3 11 3 14Q3 17 6 17h13", ["a-tvs"] = "M2 4h18v11H2zM8 19h6M11 15v4", ["a-pc"] = "M3 4h16v10H3zM8 18h6M11 14v4", ["a-gas"] = "M5 2h12v15H5zO11 8 3M8 17v3M14 17v3", ["a-router"] = "M3 12h16v6H3zM6 12V5M16 12V5M6 15h0.1M9 15h0.1",
             ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
             ["sock"] = "O11 11 8M8 11h0.1M14 11h0.1", ["sw"] = "M5 3h12v16H5zM11 3v16", ["light"] = "M9 15Q9 13 7.5 11.5Q6 10 7 7Q8 4 11 4Q14 4 15 7Q16 10 14.5 11.5Q13 13 13 15zM9 18h4", ["panel"] = "M4 2h14v18H4zM7 6h8M7 10h8M7 14h8", ["meter"] = "M4 3h14v16H4zM7 6h8v4H7zO11 14 2", ["eth"] = "M4 5h14v12H4zM8 17v-4h6v4M8 5v3M11 5v3M14 5v3", ["wifi"] = "M3 9Q11 2 19 9M6 12Q11 8 16 12M11 16h0.1", ["cam"] = "M3 6h11v8H3zM14 9l5 -2v6l-5 -2",
-            ["door"] = "M6 2h10v18H6zO11 6 1.5M9 11h4M9 14h4", ["move"] = "O11 11 2M6 6Q2 11 6 16M16 6Q20 11 16 16", ["leak"] = "M11 3Q17 11 17 14Q17 19 11 19Q5 19 5 14Q5 11 11 3z", ["temp"] = "M9 3h4v9Q15 13.5 15 15.5Q15 19 11 19Q7 19 7 15.5Q7 13.5 9 12z", ["pipe"] = "M7 2v7h8v11", ["alert"] = "M11 3L20 19H2zM11 9v4M11 16h0.1", ["jbox"] = "M6 6h10v10H6zM11 2v4M11 16v4M2 11h4M16 11h4O11 11 1.5", ["misc"] = "O11 11 7M11 7v4M11 15h0.1" };
+            ["door"] = "M6 2h10v18H6zO11 6 1.5M9 11h4M9 14h4", ["move"] = "O11 11 2M6 6Q2 11 6 16M16 6Q20 11 16 16", ["leak"] = "M11 3Q17 11 17 14Q17 19 11 19Q5 19 5 14Q5 11 11 3z", ["temp"] = "M9 3h4v9Q15 13.5 15 15.5Q15 19 11 19Q7 19 7 15.5Q7 13.5 9 12z", ["pipe"] = "M7 2v7h8v11", ["alert"] = "M11 3L20 19H2zM11 9v4M11 16h0.1", ["jbox"] = "M6 6h10v10H6zM11 2v4M11 16v4M2 11h4M16 11h4O11 11 1.5", ["smoke"] = "M4 8h14v4H4zM7 15v2M11 15v4M15 15v2", ["gas"] = "M11 3Q17 9 17 14Q17 19 11 19Q5 19 5 14Q5 11 8 9Q9 11 10 10Q12 7 11 3z", ["sound"] = "M4 9h4l5 -4v13l-5 -4H4zM16 9Q18 11.5 16 14", ["mani"] = "M3 6h16M3 16h16M6 6v10M11 6v10M16 6v10", ["misc"] = "O11 11 7M11 7v4M11 15h0.1" };
         public static void Icon(Graphics g, string name, float x, float y, float size, Color c)
         {
             using (var p = new Pen(c, size / 13f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var path = new GraphicsPath())
