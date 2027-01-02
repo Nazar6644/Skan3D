@@ -62,7 +62,8 @@ namespace Skan3D
         public List<GroupDef> Groups = new List<GroupDef>(); public Dictionary<string, string> Names = new Dictionary<string, string>(); public bool Named; public BoardSpec Board = new BoardSpec();
         /// Проєкт: назва, вид житла, клієнт, адреса.
         /// Чим з'єднують жили в коробках: Catalog.Joints.
-        public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
+        /// Опір петлі на вводі, Ом; 0 – ще не виміряно.
+        public double Loop; public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
         public Deal Deal; public List<Extra> Extras; public List<string> Docs; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
         public Draft Plan; public string Title = "", Type = "flat", Client = "", Address = "";
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
@@ -443,7 +444,7 @@ namespace Skan3D
                 if (n.Feeder != null) foreach (var l in n.Lines.Where(l => l.Breaker >= n.Feeder.Breaker)) P($"{l.Name}: автомат {l.Breaker} А не слабший за живлення щита «{n.Name}» {n.Feeder.Breaker} А. Під час аварії вимкнеться весь щит.", null, l);
                 if (n.Feeder != null && n.Board.Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")) is Mod mm && mm.A > n.Feeder.Breaker) P($"{n.Name}: ввідний автомат {mm.A} А більший за автомат живлення {n.Feeder.Breaker} А.", null, n.Feeder);
             }
-            CheckBoxes((t, d, l) => P(t, d, l));
+            CheckBoxes((t, d, l) => P(t, d, l)); CheckFaults((t, d, l) => P(t, d, l));
             foreach (var l in Low) if (Cords.Fault(l.Cord, l.Lay, 1, true) is string wrong) P($"{l.D.M.Kind}, {l.D.R.Title}: {wrong}", l.D);
             foreach (var l in Lines)
             {
