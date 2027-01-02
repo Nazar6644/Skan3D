@@ -340,7 +340,7 @@ namespace Skan3D
         {
             if (n.Dot != null && n.Dot.R == r) return (n.Dot.At, Down(n.Dot));
             // Накреслені кімнати стоять на своїх місцях, тож відстань між ними відома.
-            if (n.Dot != null && r.Drawn && n.Dot.R.Drawn) { var a = n.Dot.R.Back(n.Dot.At); var b = r.Back(r.Door()); return (r.Door(), Down(n.Dot) + Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Climb(r, n)); }
+            if (n.Dot != null && r.With(n.Dot.R)) { var a = n.Dot.R.Back(n.Dot.At); var b = r.Back(r.Door()); return (r.Door(), Down(n.Dot) + Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y) + Climb(r, n)); }
             if (!Guessed.Contains(r)) Guessed.Add(r);
             return (r.Door(), r.Feed + Climb(r, n) + 1.2);                                  // 1,2 м – спуск у щиті
         }

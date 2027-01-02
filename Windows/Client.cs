@@ -20,7 +20,11 @@ namespace Skan3D
     class Client
     {
         public const string Cable = "usb";
-        /// "usb" або "адреса:порт".
+        /// «Скан 3D» слухає порт 8080, VOLTUM – 8081: кожен додаток має свій код і свій ключ.
+        public int Port = 8080; public string Service = "_skan3d", App = "Скан 3D"; public string Wire => Cable + ":" + Port; public bool ByCable => Address != null && Address.StartsWith(Cable);
+        /// Куди класти скан з такою назвою; null – у теку сканів.
+        public Func<string, string> Shelf;
+        /// "usb:порт" або "адреса:порт".
         public string Address, Folder;
         public byte[] Key;
         readonly string statePath;
@@ -39,8 +43,8 @@ namespace Skan3D
 
         static async Task<Tunnel> Open(string address, int ms = 3000)
         {
-            if (address == Cable) return new Tunnel(await Usb.Connect(8080));
             var p = address.Split(':');
+            if (p[0] == Cable) return new Tunnel(await Usb.Connect(p.Length > 1 ? int.Parse(p[1]) : 8080));
             var c = new TcpClient();
             var t = c.ConnectAsync(p[0], int.Parse(p[1]));
             if (await Task.WhenAny(t, Task.Delay(ms)) != t || t.IsFaulted)
@@ -90,10 +94,10 @@ namespace Skan3D
             return o;
         }
 
-        /// Телефон сам оголошує себе в мережі (Bonjour): питаємо, хто тут «Скан 3D».
-        static async Task<List<string>> Announced(List<System.Net.IPAddress> nets, int ms)
+        /// Телефон сам оголошує себе в мережі (Bonjour): питаємо, хто тут.
+        static async Task<List<string>> Announced(List<System.Net.IPAddress> nets, int ms, int port, string service)
         {
-            var ask = new byte[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }.Concat(new[] { "_skan3d", "_tcp", "local" }.SelectMany(p => new[] { (byte)p.Length }.Concat(Encoding.ASCII.GetBytes(p)))).Concat(new byte[] { 0, 0, 12, 0x80, 1 }).ToArray();
+            var ask = new byte[] { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 }.Concat(new[] { service, "_tcp", "local" }.SelectMany(p => new[] { (byte)p.Length }.Concat(Encoding.ASCII.GetBytes(p)))).Concat(new byte[] { 0, 0, 12, 0x80, 1 }).ToArray();
             var all = await Task.WhenAll(nets.Select(async net =>
             {
                 var found = new List<string>();
@@ -111,7 +115,7 @@ namespace Skan3D
                             var get = u.ReceiveAsync();
                             if (await Task.WhenAny(get, Task.Delay(left)) != get) { _ = get.ContinueWith(x => x.Exception, TaskContinuationOptions.OnlyOnFaulted); break; }
                             var r = await get;
-                            if (Encoding.ASCII.GetString(r.Buffer).Contains("_skan3d")) { var a = r.RemoteEndPoint.Address + ":8080"; if (!found.Contains(a)) found.Add(a); break; }
+                            if (Encoding.ASCII.GetString(r.Buffer).Contains(service)) { var a = r.RemoteEndPoint.Address + ":" + port; if (!found.Contains(a)) found.Add(a); break; }
                         }
                     }
                 }
@@ -141,16 +145,16 @@ namespace Skan3D
         }
 
         /// Кабель, відомі адреси й оголошення телефона одночасно; перебір мережі лише наостанок.
-        public static async Task<string> Find(IEnumerable<string> known)
+        public static async Task<string> Find(IEnumerable<string> known, int port = 8080, string service = "_skan3d", bool sweep = true)
         {
-            if (await IsPhone(Cable)) return Cable;
-            var old = known.Where(k => !string.IsNullOrEmpty(k) && k != Cable).ToList();
+            if (await IsPhone(Cable + ":" + port)) return Cable + ":" + port;
+            var old = known.Where(k => !string.IsNullOrEmpty(k) && !k.StartsWith(Cable)).Select(k => k.Split(':')[0] + ":" + port).ToList();
             var nets = Networks();
             var quick = First(old, 2500, 16);
-            var told = Announced(nets, 1500);
+            var told = Announced(nets, 1500, port, service);
             var hit = await First(await told, 2500, 16) ?? await quick;
-            if (hit != null) return hit;
-            return await First(nets.SelectMany(n => { var b = n.GetAddressBytes(); return Enumerable.Range(1, 254).Where(i => i != b[3]).Select(i => $"{b[0]}.{b[1]}.{b[2]}.{i}:8080"); }), 1200, 96);
+            if (hit != null || !sweep) return hit;
+            return await First(nets.SelectMany(n => { var b = n.GetAddressBytes(); return Enumerable.Range(1, 254).Where(i => i != b[3]).Select(i => $"{b[0]}.{b[1]}.{b[2]}.{i}:{port}"); }), 1200, 96);
         }
 
         /// Адреса, яку ввели руками: порт можна не писати.
@@ -164,7 +168,7 @@ namespace Skan3D
         public static async Task<string> Why()
         {
             var usb = await Usb.State();
-            if (usb == Usb.Seen) return "Телефон видно через кабель, але додаток «Скан 3D» не відповідає. Розблокуй телефон і відкрий додаток.";
+            if (usb == Usb.Seen) return "Телефон видно через кабель, але додаток не відповідає. Розблокуй телефон і відкрий на ньому VOLTUM або «Скан 3D».";
             var nets = Networks();
             var cable = usb == Usb.NoService ? "Кабель: служба Apple не працює, відкрий iTunes." : "Кабель: телефон не під'єднано або на ньому не натиснуто «Довіряти».";
             return cable + "\r\n" + (nets.Count == 0 ? "Wi-Fi: ноутбук не в мережі." : "Wi-Fi: ноутбук у мережі " + string.Join(", ", nets.Select(n => string.Join(".", n.GetAddressBytes().Take(3)) + ".x")) + ". Телефон має бути в тій самій: порівняй із його адресою на вкладці «Ноутбук».");
@@ -307,7 +311,7 @@ namespace Skan3D
                     return 0;
                 });
                 before += size;
-                var dir = Path.Combine(Folder, Safe(scan)); var path = Path.Combine(dir, Safe(file));
+                var dir = Shelf?.Invoke(scan) ?? Path.Combine(Folder, Safe(scan)); var path = Path.Combine(dir, Safe(file));
                 await Disk(() => { Directory.CreateDirectory(dir); File.Copy(part, path, true); });
                 try { File.Delete(part); } catch (IOException) { }
                 done[key] = mark;
@@ -317,6 +321,10 @@ namespace Skan3D
             }
             return got;
         }
+
+        /// Коротка відповідь телефона цілою: стан об'єктів, журнал робіт.
+        public async Task<string> Get(string path) { using (var r = await Ask("GET", path)) return await r.Text(); }
+        public async Task Put(string path, byte[] body) { using (var m = new MemoryStream(body)) using (await Ask("PUT", path, m, body.Length)) { } }
 
         public async Task Upload(string file)
         {

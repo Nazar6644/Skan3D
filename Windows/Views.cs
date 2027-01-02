@@ -220,7 +220,7 @@ namespace Skan3D
         {
             using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Room == null) { Empty(g, "Кімнат ще немає.\nЗіскануй кімнату телефоном або відкрий приклад у меню «Кімната»."); return; }
-            Draw(g); Halo(g); Over(g);
+            Draw(g); DrawPins(g); Halo(g); Over(g);
         }
         public void Draw(Graphics g)
         {

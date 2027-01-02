@@ -109,7 +109,7 @@ namespace Skan3D
     partial class RoomPage
     {
         public readonly DocsView Docs = new DocsView { Dock = DockStyle.Fill, Visible = false }; public string Pack = "client";
-        static readonly Dictionary<string, string[]> Sets = new Dictionary<string, string[]> { ["client"] = new[] { "title", "offer", "estimate", "contract", "general", "light", "memo" }, ["work"] = new[] { "title", "list", "notes", "general", "plans", "light", "lamps", "heat", "heats", "loads", "boards", "joints", "cables", "faults", "boxes", "reserve", "spec", "legend", "labels" }, ["end"] = new[] { "hidden", "passport", "insul", "loop", "rcd", "earth", "handover", "done", "memo" } };
+        static readonly Dictionary<string, string[]> Sets = new Dictionary<string, string[]> { ["client"] = new[] { "title", "offer", "estimate", "contract", "general", "light", "memo" }, ["work"] = new[] { "title", "list", "notes", "general", "plans", "light", "lamps", "heat", "heats", "loads", "boards", "joints", "cables", "faults", "boxes", "reserve", "spec", "legend", "labels" }, ["end"] = new[] { "hidden", "hiddenpics", "passport", "insul", "loop", "rcd", "earth", "handover", "done", "memo" } };
         List<Doc> PackOf(string pack) { var all = DocList(); return Sets[pack].Select(id => all.FirstOrDefault(d => d.Id == id)).Where(d => d != null).ToList(); }
         /// Відкриває документ у тому пакеті, де він є.
         public void GoDoc(string id) { if (!Sets[Pack].Contains(id)) { Pack = Sets.First(q => q.Value.Contains(id)).Key; FillDocs(); } Docs.Go(id); }

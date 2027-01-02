@@ -62,7 +62,7 @@ namespace Skan3D
                 Item(m, "Розміри текстом", on, () => Export("Розміри.txt", "Текст|*.txt", f => File.WriteAllText(f, Report(), Encoding.UTF8)));
             }));
             top.Controls.Add(tools); panel.Controls.Add(side); panel.Controls.Add(heads);
-            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Space); Space.Picked += FindSolid; mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(Board); mid.Controls.Add(Draw); mid.Controls.Add(Docs); mid.Controls.Add(home); mid.Controls.Add(shelf); mid.Controls.Add(top);
+            var mid = new Panel { Dock = DockStyle.Fill }; mid.Controls.Add(Plan); mid.Controls.Add(Space); Space.Picked += FindSolid; mid.Controls.Add(Wall); mid.Controls.Add(Chart); mid.Controls.Add(Board); mid.Controls.Add(Draw); mid.Controls.Add(Docs); mid.Controls.Add(WorkView); WorkInit(); mid.Controls.Add(home); mid.Controls.Add(shelf); mid.Controls.Add(top);
             Controls.Add(mid); Controls.Add(grip); Controls.Add(panel); int w0 = 0; grip.Start = () => w0 = SideShut ? 0 : SideW; grip.Pull = d => { int w = (int)(w0 + d / Math.Max(0.1f, LogicalToDeviceUnits(100) / 100f * Ink.Scale)); SideShut = w < 170; if (!SideShut) SideW = Math.Max(250, Math.Min(620, w)); Fold(); }; grip.Done = moved => { if (!moved) { SideShut = !SideShut; Fold(); } Side(); Sized?.Invoke(); };
             Board.Sized += () => Sized?.Invoke();
             home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; home.Remove += k => { if (k.StartsWith("x:")) return; if (shown == null) DropProject(k); else DropRoom(k); }; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
@@ -82,7 +82,7 @@ namespace Skan3D
         /// Кімнати одного об'єкта рахуються разом: щит у них спільний.
         void Recalc()
         {
-            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; Around0(); if (net == null) Board.GoLive(false); else Board.Live?.Attach(net); Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
+            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; Around0(); Work1(); Moved(); if (net == null) Board.GoLive(false); else Board.Live?.Attach(net); Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
             if (Chart.Sel != null) Chart.Sel = net?.Lines.FirstOrDefault(l => l.Key == Chart.Sel.Key); Plan.SelLine = Plan.SelLine == null ? null : net?.Lines.FirstOrDefault(l => l.Key == Plan.SelLine.Key); Chart.Invalidate(); Plan.Invalidate();
         }
         void Mates()
@@ -131,7 +131,7 @@ namespace Skan3D
         void Settings(Action a) => Settings(a, null);
         /// early – стан щита до правки, коли його ще збирала програма: лише для назви кроку.
         void Settings(Action a, NetSettings early) { var was = Net.Text(set); a(); Draw.D = set.Plan ?? new Draft(); var now = Net.Text(set); Push("set", was, now, () => History.Settings(early ?? Net.Parse(was), Net.Parse(now), No)); Keep(); Fresh(); }
-        void Keep() { try { if (room != null) Net.Save(Folder ?? "", room, set); else if (empty != null) { empty.Set = set; empty.Save(Folder); } var p = Cur; if (p != null) p.Set = set; } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Умови мережі не збережено: " + e.Message); } }
+        void Keep() { Moved(); try { if (room != null) Net.Save(Folder ?? "", room, set); else if (empty != null) { empty.Set = set; empty.Save(Folder); } var p = Cur; if (p != null) p.Set = set; } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Умови мережі не збережено: " + e.Message); } }
 
         // MARK: щит
 
@@ -226,7 +226,7 @@ void EditBoard(Action<BoardSpec> a)
                 try { var r = Room.Load(d); return (d, (string.IsNullOrEmpty(r.Object) ? "" : r.Object + ": ") + r.Title, r.Created, r.Object, r); }
                 catch (Exception e) when (!(e is OutOfMemoryException)) { return (d, Path.GetFileName(d) + " (не читається)", Directory.GetCreationTime(d), "", (Room)null); }
             }).OrderByDescending(x => x.Item3).ToList();
-            known.Clear(); known.AddRange(all.Select(x => (x.Item1, x.Item2, x.Item4, x.Item5))); projects = Project.All(Folder, known.Where(k => k.r != null).Select(k => k.r)); home.Forget();
+            works.Clear(); Moved(); known.Clear(); known.AddRange(all.Select(x => (x.Item1, x.Item2, x.Item4, x.Item5))); projects = Project.All(Folder, known.Where(k => k.r != null).Select(k => k.r)); home.Forget();
             if (empty != null) { empty = projects.FirstOrDefault(p => p.Key == empty.Key && p.Rooms.Count == 0); if (empty == null && room == null) { var p = projects.FirstOrDefault(x => x.Key == shown); if (p?.Rooms.Count > 0) { Open(p.Rooms[0].Folder); Cards(); return; } } }
             bool here = room != null && known.Any(k => k.folder == room.Folder); if (here) { List(); Mates(); Recalc(); }
             else if (empty == null) { var first = known.FirstOrDefault(k => k.r != null); if (first.folder != null) { room = null; Open(first.folder); } else { room = null; List(); Bind(); } }
@@ -375,7 +375,7 @@ void EditBoard(Action<BoardSpec> a)
         {
             set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Draw.D = set.Plan ?? new Draft(); Draw.SelRoom = Draw.SelEdge = Draw.SelHole = -1; Draw.Tool = null; Draw.Forget(); synced = new HashSet<string>(Draw.D.Rooms.Select(r => r.Dir)); Draw.Whole(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc(); Recall();
             Plan.Room = Wall.Room = room; Real1(); Around0(); Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
-            Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (tab == "docs") { Docs.Visible = room != null; if (room != null) FillDocs(); } if (walls) LoadPhoto(); Tools(); Side();
+            Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (tab == "docs") { Docs.Visible = room != null; if (room != null) FillDocs(); } if (walls) LoadPhoto(); if (tab == "work") { WorkView.Visible = room != null; Work1(); } Tools(); Side();
         }
 
         void Example()
@@ -388,7 +388,7 @@ void EditBoard(Action<BoardSpec> a)
         public void ShowTab(string name) { Ink.Hold(this, true); try { ShowTab0(name); } finally { Ink.Hold(this, false); } if (Swift) { Parent?.Update(); Seen0(); } }
         void ShowTab0(string name)
         {
-            if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Space0(); Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw && (tab != "docs" || room == null); Docs.Visible = tab == "docs" && room != null; if (Docs.Visible) FillDocs(); else Docs.Stale(); Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
+            if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Space0(); Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw && (tab != "docs" && tab != "work" || room == null); WorkView.Visible = tab == "work" && room != null; if (WorkView.Visible) Work1(); Docs.Visible = tab == "docs" && room != null; if (Docs.Visible) FillDocs(); else Docs.Stale(); Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
             if (first) { if (room != null) home.Forget(room.Folder); Cards(); }
             if (walls) LoadPhoto(); Plan.Tool = null; Tools(); if (Swift) Later(); else Side();
         }
@@ -759,6 +759,7 @@ void EditBoard(Action<BoardSpec> a)
             if (tab == "home") HomeSide(); else if (draw) DrawSide();
             else if (room != null && checks) Problems(wide);
             else if (room != null && board) BoardSide();
+            else if (room != null && tab == "work") WorkSide(new Fields { Text = (t, h, c) => Text(t, h, c), Row = Row, Num = (a, b, c, d, e, f) => Num(a, b, c, d, e, f), Pick = Pick, Field = Field, Tick = Tick, Add = c => side.Controls.Add(c) }, wide);
             else if (room != null && !plan && !walls)
             {
                 if (Chart.Sel != null) { LineInfo(Chart.Sel); foreach (var g in Chart.Sel.Dots.GroupBy(d => d.Title)) Row(g.Key, g.Count() + " шт."); side.Controls.Add(Btn("Показати на плані", () => { Plan.SelLine = Chart.Sel; Plan.SelMark = null; Plan.Sel = null; WantPlan?.Invoke(); })); }
@@ -840,7 +841,7 @@ if (dc.Id == "notes" || dc.Id == "loads") { Text("Норми в розрахун
                         Change(() => room.TapeHeight = v);
                     });
                     if (set.Type == "house" || net.Rooms.Any(q => q.Floor != 1)) Pick("Поверх", Enumerable.Range(-2, 12).Where(q => q != 0).Select(q => (q.ToString(), Room.FloorName(q))).ToArray(), room.Floor.ToString(), v => { Change(() => room.Floor = int.Parse(v)); List(); });
-                    if (room.Drawn && net?.Panel?.R.Drawn == true) Text("Відстань від щита рахується з креслення."); else Num("Від щита сюди, м", room.Feed, 0, 200, v => Change(() => room.Feed = v)); Tick("Вологе приміщення", room.IsWet, v => Change(() => room.Wet = v));
+                    if (net?.Panel != null && room.With(net.Panel.R)) Text("Відстань від щита рахується з креслення."); else Num("Від щита сюди, м", room.Feed, 0, 200, v => Change(() => room.Feed = v)); Tick("Вологе приміщення", room.IsWet, v => Change(() => room.Wet = v));
                     if (Plan.SelLine != null) LineInfo(Plan.SelLine); else if (net.Lines.Count > 0) { Row("Груп", net.Lines.Count.ToString()); Row("Потужність", Net.Kw(net.Demand)); }
                     side.Controls.Add(Btn("Розетки й світло на один автомат", OneLine)); if (net.Suggest(room).Count is int sug && sug > 0) { side.Controls.Add(Btn($"Розставити коробки: {sug}", PutBoxes)); } Text("Клацни стіну, щоб виправити її розмір. Подвійне клацання відкриває її фото. Ctrl і клацання вибирає кілька розеток.");
                     if (room.Simple) Text("Це вимір без фото, висоту вікон від підлоги в ньому не записано. Щоб мати фото стін, скануй режимом «Приміщення».");

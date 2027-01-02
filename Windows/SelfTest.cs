@@ -108,7 +108,7 @@ namespace Skan3D
             Need((await Client.Find(new[] { "127.0.0.1:1", address })) == address, "знайдено за відомою адресою");
             Usb.ServicePort = 1; Need((await Client.Why()).Contains("iTunes"), "пояснює, чому немає кабелю");
             Usb.ServicePort = Listen(Mux);
-            Need(await Client.Find(new string[0]) == Client.Cable, "телефон знайдено через кабель");
+            Need(await Client.Find(new string[0]) == Client.Cable + ":8080", "телефон знайдено через кабель");
             c.Address = Client.Cable;
             File.Delete(state);
             Need((await new Client(state) { Address = Client.Cable, Key = c.Key, Folder = c.Folder }.Sync(_ => { })).Count == 3, "файли через кабель");

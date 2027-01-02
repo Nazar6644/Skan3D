@@ -106,7 +106,10 @@ namespace Skan3D
         /// Підлога з плитки по всій кімнаті: так вказано або так заведено для кухні й мокрих кімнат.
         public bool Tiled => Cover == "tile" || Cover == "" && (IsWet || Net.Kitchen(this));
         public string Ceil = "conc", Cover = ""; public double Drop; public List<Piece> Up = new List<Piece>(), Down = new List<Piece>();
-        public bool Drawn, Yard;
+        public bool Drawn, Yard; /// Обхід, у якому кімнату зняли разом з іншими: їхні координати спільні. Site – номер об'єкта в телефоні.
+        public string Walk = "", Site = "";
+        /// Кімната знає своє місце серед інших.
+        public bool Fixed => Drawn || Walk != ""; public bool With(Room r) => Drawn && r.Drawn || Walk != "" && Walk == r.Walk;
         public bool IsWet => Wet ?? (Yard || new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
         public double? TapeHeight;
         public List<Thing> Things = new List<Thing>();
@@ -145,7 +148,7 @@ namespace Skan3D
             if ((string)j["format"] != "skan3d-room") throw new InvalidDataException("Це не файл кімнати");
             if (Convert.ToInt32(j["version"]) > 1) throw new InvalidDataException("Файл із новішої версії додатка: онови програму");
             var r = new Room { Folder = folder, Object = (string)j["object"], Name = (string)j["name"], FloorY = Convert.ToDouble(j["floorY"]) };
-            r.Drawn = j.TryGetValue("drawn", out var dr) && dr is bool b1 && b1; r.Yard = j.TryGetValue("yard", out var yr) && yr is bool b2 && b2;
+            r.Drawn = j.TryGetValue("drawn", out var dr) && dr is bool b1 && b1; r.Yard = j.TryGetValue("yard", out var yr) && yr is bool b2 && b2; if (!r.Drawn) { r.Walk = T(j, "walk", ""); } r.Site = T(j, "site", ""); if (I(j, "floor", 1) != 0) r.Floor = I(j, "floor", 1);
             r.Created = DateTime.TryParse(j["created"] as string, CultureInfo.InvariantCulture, DateTimeStyles.None, out var c) ? c : Directory.GetCreationTime(folder);
             IEnumerable<Dictionary<string, object>> L(string n) => ((System.Collections.IEnumerable)j[n]).Cast<Dictionary<string, object>>();
             foreach (var p in L("photos"))

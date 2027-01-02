@@ -60,7 +60,7 @@ namespace Skan3D
                 if (!fused.StartsWith("ok")) throw new Exception("fusion");
                 Demo.Test(dir, l => log.AppendLine(l));
                 ElectricTest.Run(dir, l => log.AppendLine(l));
-                SceneTest.Run(dir, l => log.AppendLine(l));
+                SceneTest.Run(dir, l => log.AppendLine(l)); SiteTest.Run(Path.Combine(dir, "sait"), l => log.AppendLine(l));
                 log.AppendLine("PC TEST OK");
             }
             catch (Exception e) { log.AppendLine("PC TEST FAILED " + e); }
@@ -71,32 +71,29 @@ namespace Skan3D
     class MainForm : Form
     {
         const string Key = @"Software\Skan3D", Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        readonly Label status = new Label(), hint = new Label(), folderLabel = new Label();
-        readonly Entry codeBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 250 }; TextBox code => codeBox.Box;
-        readonly Button pair = new FlatBtn();
-        readonly FlowLayoutPanel pairing = new FlowLayoutPanel();
+        readonly Label folderLabel = new Label(), why = new Label { AutoSize = true, Margin = new Padding(3, 2, 3, 6), Visible = false };
+        readonly Pipe site, scan; IEnumerable<Pipe> Pipes => new[] { site, scan };
         readonly ListView list = new ListView();
         readonly NotifyIcon tray = new NotifyIcon();
-        readonly Client client;
+        Client client => scan.C;
         readonly RoomPage rooms = new RoomPage { Dock = DockStyle.Fill };
         readonly Panel filesPage = new Panel { Dock = DockStyle.Fill };
-        static readonly (string id, string name)[] Pages = { ("home", "Проєкти"), ("draw", "Креслення"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("phone", "Телефон") };
+        static readonly (string id, string name)[] Pages = { ("home", "Проєкти"), ("draw", "Креслення"), ("plan", "План"), ("wall", "Стіна"), ("load", "Навантаження"), ("board", "Щит"), ("docs", "Документи"), ("work", "Роботи") };
         readonly TopBar steps = new TopBar { Dock = DockStyle.Top, Steps = Pages };
-        readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true }, phone = new Label { Dock = DockStyle.Right, AutoSize = true, Padding = new Padding(0, 5, 8, 0) };
+        readonly Label bar = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         readonly Entry addressBox = new Entry("", new Font("Segoe UI", 14f)) { Width = 190 }; TextBox address => addressBox.Box;
         readonly FlowLayoutPanel manual = new FlowLayoutPanel { AutoSize = true, Visible = false };
-        bool quitting, told, working, askCode, hurry;
+        bool quitting, told, working, hurry;
         readonly System.Collections.Generic.HashSet<string> failed = new System.Collections.Generic.HashSet<string>();
 
         public MainForm(bool demo)
         {
             var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Skan3D");
             Directory.CreateDirectory(data);
-            client = new Client(Path.Combine(data, "received.txt"))
-            {
-                Address = Known().FirstOrDefault(), Key = LoadKey(),
-                Folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D")
-            };
+            var folder = Get("folder") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Скан 3D");
+            site = new Pipe { Name = "VOLTUM", Reg = "key2", Where = "«Ще», тоді «Зв'язок із комп'ютером»", What = "Робота на об'єкті: план, розмітка, фото, виміри", C = new Client(Path.Combine(data, "voltum.txt")) { Port = 8081, Service = "_voltum", App = "VOLTUM", Address = Known().FirstOrDefault(), Key = LoadKey("key2"), Folder = folder } };
+            scan = new Pipe { Name = "Скан 3D", Reg = "key", Where = "«Комп'ютер» угорі", What = "Скани речей, моделі та розміри", C = new Client(Path.Combine(data, "received.txt")) { Address = Known().FirstOrDefault(), Key = LoadKey("key"), Folder = folder } };
+            site.Mail = new Courier(site.C, rooms);
 
             if (!demo) Firm.Home = data; if (!demo) rooms.Past = Path.Combine(data, "istoriia");
             if (!demo) { try { var q = (Get("boky") ?? "").Split(';'); if (q.Length == 4) { RoomPage.SideW = Math.Max(250, Math.Min(620, int.Parse(q[0]))); RoomPage.SideShut = q[1] == "1"; BoardView.PalW = Math.Max(150, Math.Min(360, int.Parse(q[2]))); BoardView.Shut = q[3] == "1"; } } catch (FormatException) { } rooms.Sized += () => Set("boky", $"{RoomPage.SideW};{(RoomPage.SideShut ? 1 : 0)};{BoardView.PalW:0};{(BoardView.Shut ? 1 : 0)}"); }
@@ -120,20 +117,7 @@ namespace Skan3D
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            status.AutoSize = true;
-            status.Font = new Font("Segoe UI Semibold", 16f);
-            status.ForeColor = Ink.Petrol;
-            hint.AutoSize = true;
-            hint.ForeColor = Ink.Soft;
-            hint.Margin = new Padding(3, 2, 3, 10);
-
-            code.MaxLength = 24;
-            StyleButton(pair, "З'єднати", true);
-            pairing.AutoSize = true;
-            pairing.Controls.AddRange(new Control[] {
-                new Label { Text = "Код з телефона:", AutoSize = true, Margin = new Padding(3, 10, 6, 0) }, codeBox, pair });
-            pair.Click += async (s, e) => await DoPair();
-            code.KeyDown += async (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await DoPair(); } };
+            var cards = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 6) }; foreach (var q in Pipes) cards.Controls.Add(Card(q)); why.ForeColor = Ink.Soft;
 
             var tryIt = new FlatBtn();
             StyleButton(tryIt, "Знайти", true);
@@ -179,7 +163,7 @@ namespace Skan3D
             buttons.Controls.Add(Make("Змінити теку…", false, () =>
             {
                 using (var d = new FolderBrowserDialog { SelectedPath = client.Folder, Description = "Куди складати нові скани" })
-                    if (d.ShowDialog(this) == DialogResult.OK) { client.Folder = d.SelectedPath; Set("folder", d.SelectedPath); ShowFolder(); rooms.Folder = d.SelectedPath; rooms.Reload(); FillList(); }
+                    if (d.ShowDialog(this) == DialogResult.OK) { foreach (var q in Pipes) q.C.Folder = d.SelectedPath; Set("folder", d.SelectedPath); ShowFolder(); rooms.Folder = d.SelectedPath; rooms.Reload(); FillList(); }
             }));
 
             var auto = new CheckBox { Text = "Запускати разом з Windows", AutoSize = true, Margin = new Padding(3, 6, 20, 0) };
@@ -197,9 +181,8 @@ namespace Skan3D
             var bottom = new FlowLayoutPanel { AutoSize = true };
             bottom.Controls.AddRange(new Control[] { auto, folderLabel });
 
-            root.Controls.Add(status, 0, 0);
-            root.Controls.Add(hint, 0, 1);
-            root.Controls.Add(pairing, 0, 2);
+            root.Controls.Add(cards, 0, 0);
+            root.Controls.Add(why, 0, 2);
             root.Controls.Add(manual, 0, 3);
             root.Controls.Add(list, 0, 4);
             root.Controls.Add(buttons, 0, 5);
@@ -210,11 +193,10 @@ namespace Skan3D
             body.Controls.Add(filesPage);
             steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "find") Seek(); else if (id == "look") LookMenu(); else if (id == "hist") { var z = steps.Spot("hist"); var m = rooms.HistoryMenu(); MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z); } else Show(id); };
             rooms.Changed += () => { steps.CanUndo = rooms.CanUndo; steps.CanRedo = rooms.CanRedo; steps.Invalidate(); };
-            steps.Hint = id => id == "undo" ? rooms.UndoName : id == "redo" ? rooms.RedoName : id == "hist" ? "Історія: усі дії в проєкті" : id == "look" ? "Вигляд" : id == "find" ? "Знайти дію, прилад, кімнату чи документ (Ctrl+K)" : null;
+            steps.Hint = id => id == "undo" ? rooms.UndoName : id == "redo" ? rooms.RedoName : id == "hist" ? "Історія: усі дії в проєкті" : id == "look" ? "Вигляд" : id == "phone" ? steps.Pill + ". Тут з'єднують телефон і видно отримані файли" : id == "find" ? "Знайти дію, прилад, кімнату чи документ (Ctrl+K)" : null;
             steps.Fix();
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
             foot.Controls.Add(bar);
-            foot.Controls.Add(phone);
             Controls.Add(body);
             Controls.Add(steps);
             Controls.Add(foot);
@@ -222,7 +204,7 @@ namespace Skan3D
             rooms.WantWall += () => Show("wall");
             rooms.WantPlan += () => Show("plan");
             rooms.WantHome += () => Show("home");
-            rooms.WantBoard += () => Show("board"); rooms.WantDraw += () => Show("draw");
+            rooms.WantBoard += () => Show("board"); rooms.WantDraw += () => Show("draw"); rooms.WantWork += () => Show("work"); rooms.WantDocs += () => Show("docs");
             rooms.Folder = client.Folder;
             bar.Text = "F1: усі клавіші";
             ShowFolder();
@@ -232,13 +214,12 @@ namespace Skan3D
 
             rooms.Restyle();
             ForeColor = Ink.Text;
-            foreach (var t in new[] { code, address }) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; }
+            foreach (var t in Pipes.Select(q => q.Code.Box).Concat(new[] { address })) { t.BackColor = Ink.Field; t.ForeColor = Ink.Text; }
             HandleCreated += (s, e) => { Ink.Title(this); steps.Fix(); };
             Show("home");
             if (demo)
             {
-                Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і вибери внизу «Ноутбук».", true);
-                code.Text = "1111 2222 3333 4444";
+                Say(site, "Знайшов телефон. Введи код", AskFor(site), true); site.Code.Box.Text = "1111 2222 3333 4444"; scan.Online = true; Say(scan, "На зв'язку через кабель", "Усе передано.");
                 return;
             }
 
@@ -262,8 +243,8 @@ namespace Skan3D
                 if (WindowState == FormWindowState.Minimized) Hide();
                 try { rooms.Reload(); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { bar.Text = x.Message; }
                 FillList();
-                if (client.Key == null) Show("phone");
-                await Loop();
+                if (Pipes.All(q => q.C.Key == null)) Show("phone");
+                await Task.WhenAll(Pipes.Select(Loop));
             };
         }
 
@@ -292,16 +273,27 @@ namespace Skan3D
 
         static string Get(string n) { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k?.GetValue(n) as string; }
         /// Ключ зашифровано для твого облікового запису Windows.
-        static byte[] LoadKey()
+        static byte[] LoadKey(string name)
         {
-            try { var s = Get("key"); return s == null ? null : ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser); }
+            try { var s = Get(name); return s == null ? null : ProtectedData.Unprotect(Convert.FromBase64String(s), null, DataProtectionScope.CurrentUser); }
             catch { return null; }
         }
         static void Set(string n, string v) { using (var k = Registry.CurrentUser.CreateSubKey(Key)) if (v == null) k.DeleteValue(n, false); else k.SetValue(n, v); }
 
         void Restore() { ShowInTaskbar = true; Show(); WindowState = FormWindowState.Normal; Activate(); }
         void ShowFolder() => folderLabel.Text = "Тека: " + client.Folder;
-        void Say(string a, string b, bool needCode = false) { status.Text = a; hint.Text = b; pairing.Visible = needCode; phone.Text = a; }
+        void Say(Pipe p, string a, string b, bool needCode = false)
+        {
+            if (p.Status.Text != a) p.Status.Text = a; if (p.Hint.Text != b) p.Hint.Text = b; p.Row.Visible = needCode; p.Status.ForeColor = p.Online ? Ink.GoodText : Ink.Text; bool live = Pipes.Any(q => q.Online && q.C.Key != null && !q.Ask); string pill = live ? "Телефон на зв'язку" : Pipes.All(q => q.C.Key == null) ? "З'єднати телефон" : "Телефон не поруч"; if (steps.Live != live || steps.Pill != pill) { steps.Live = live; steps.Pill = pill; steps.Invalidate(); }
+        }
+        static string AskFor(Pipe p) => $"На iPhone відкрий {p.Name}, вибери {p.Where}. Код треба ввести лише раз.";
+        /// Картка додатка: що це, стан зв'язку й поле для коду.
+        Control Card(Pipe p)
+        {
+            var c = new CardPanel { Width = (int)(520 * Ink.Scale), Height = (int)(176 * Ink.Scale), Margin = new Padding(0, 0, 12, 6), Padding = new Padding(18, 14, 18, 14) }; int w = c.Width - 44; Label L(float size, bool bold, Color color) => new Label { AutoSize = true, MaximumSize = new Size(w, 0), Font = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size * Ink.Scale), ForeColor = color, BackColor = Color.Transparent, Margin = new Padding(0, 0, 0, 3) };
+            var all = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Ink.Field }; var name = L(13, true, Ink.Text); name.Text = p.Name; var what = L(10, false, Ink.Soft); what.Text = p.What; p.Status = L(11, true, Ink.Text); p.Status.Margin = new Padding(0, 8, 0, 2); p.Hint = L(10, false, Ink.Soft); StyleButton(p.Pair, "З'єднати", true); p.Row.Controls.AddRange(new Control[] { p.Code, p.Pair }); p.Code.Margin = new Padding(0, 3, 8, 0); p.Code.Box.MaxLength = 24; p.Code.Box.AccessibleName = "Код з телефона, " + p.Name; p.Pair.Click += async (s, e) => await DoPair(p); p.Code.Box.KeyDown += async (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await DoPair(p); } };
+            all.Controls.AddRange(new Control[] { name, what, p.Status, p.Hint, p.Row }); c.Controls.Add(all); return c;
+        }
 
         void Show(string id)
         {
@@ -385,7 +377,10 @@ namespace Skan3D
                 f.Show("plan"); { var all = f.Deeds(); int N(string q) => Seeker.Match(all, q).Count; if (all.Count < 90 || N("кошторис") == 0 || N("розетк") < 3 || N("тепла підлога") == 0 || N("щось неіснуюче") != 0 || Seeker.Match(all, "договір")[0].Name != "Договір") throw new Exception("Пошук дій: " + all.Count); foreach (var q in new[] { "договір", "кухня", "план стелі", "люстра", "вимикач" }) { Seeker.Match(all, q)[0].Do(); Application.DoEvents(); } } f.rooms.GoLayer(""); f.rooms.Plan.Tool = null; Save("54"); using (var k = new Seeker(f.Deeds(), f)) { k.Show(); k.Type0("світ"); Wait(300); using (var b = new Bitmap(k.Width, k.Height)) { k.DrawToBitmap(b, new Rectangle(Point.Empty, k.Size)); b.Save(Path.ChangeExtension(path, null) + "55.png"); } }
                 { f.TopMost = true; f.Location = new Point(0, 0); f.Activate(); void Real(string n) { Wait(700); try { using (var b = new Bitmap(f.Width, f.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(f.Location, Point.Empty, f.Size); b.Save(Path.ChangeExtension(path, null) + n + ".png"); } } catch (System.ComponentModel.Win32Exception) { } }
                   f.Show("plan"); Real("56"); { Gpu.Reset0(); f.rooms.Plan.Refresh(); f.Refresh(); if (Gpu.Dead) throw new Exception("Відеокарта не відновилася: " + Gpu.Why); Wait(200); var v = f.rooms.Plan; var at = v.PointToScreen(new Point(6, v.Height - 6)); using (var b = new Bitmap(1, 1)) { bool got = true; try { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(at, Point.Empty, b.Size); } catch (System.ComponentModel.Win32Exception) { got = false; } var q = b.GetPixel(0, 0); if (got && Math.Abs(q.R - Ink.Paper.R) + Math.Abs(q.G - Ink.Paper.G) + Math.Abs(q.B - Ink.Paper.B) > 12) throw new Exception("На екрані лишився старий кадр: " + q); } } f.rooms.GoLayer("top"); Real("59"); f.rooms.GoLayer("3d"); Real("60"); f.rooms.GoLayer(""); f.Show("wall"); Real("61"); f.Show("draw"); Real("62"); f.Show("load"); Real("63"); f.Show("home"); Real("64"); f.Show("plan"); f.Restyle(true); Real("65"); f.Restyle(false); f.Show("docs"); f.rooms.GoDoc("title"); f.rooms.Docs.Finish(); Application.DoEvents(); f.rooms.Docs.Refresh(); f.rooms.Docs.Press0("address"); Real("57"); f.Show("board"); Real("58"); File.AppendAllText(Path.ChangeExtension(path, null) + ".png.txt", Flicker(f)); f.TopMost = false; }
+                // Спільний проєкт із телефоном.
+                f.rooms.Reload(); f.rooms.GoProject("o:будинок, опришівці"); f.rooms.Choose(Path.Combine(root, "Вітальня")); f.Show("plan"); SiteTest.Live(f.rooms, Wait, "o:будинок, опришівці"); f.rooms.Choose(Path.Combine(root, "Вітальня"));
                 Speed(f, Path.ChangeExtension(path, null) + ".png.txt");
+                f.Size = new Size(1500, 950); f.rooms.DemoWork(Path.Combine(root, "Будинок, Опришівці, з об'єкта")); f.Show("work"); Save("70"); f.rooms.WorkView.Go("n:dn" + "Клієнт просить ще одну розетку біля холодильника".Length); Save("71"); f.Show("plan"); Save("72"); f.Show("docs"); f.rooms.GoDoc("hiddenpics"); f.rooms.Docs.Finish(); Save("73"); f.rooms.GoDoc("loop"); f.rooms.Docs.Finish(); Save("74"); { var t0 = Stopwatch.StartNew(); do { f.rooms.Parcels(); Wait(100); } while (f.rooms.PackNow == null && t0.ElapsedMilliseconds < 60000); if (f.rooms.PackNow != null) File.WriteAllBytes(Path.ChangeExtension(path, null) + ".proekt.json", f.rooms.PackNow); }
             }
         }
 
@@ -526,8 +521,7 @@ namespace Skan3D
                 Save("5");
                 f.Show("docs");
                 Save("6");
-                f.Say("Телефона не видно", "Кабель: телефон не під'єднано або на ньому не натиснуто «Довіряти».\r\nWi-Fi: ноутбук у мережі 192.168.0.x.");
-                f.manual.Visible = true;
+                f.why.Text = "Кабель: телефон не під'єднано або на ньому не натиснуто «Довіряти».\r\nWi-Fi: ноутбук у мережі 192.168.0.x."; f.why.Visible = f.manual.Visible = true;
                 f.Show("phone");
                 Save("7");
                 Ink.Scale = 1.3f; f.Restyle(false); f.Show("load"); Save("8");
@@ -592,36 +586,31 @@ namespace Skan3D
 
         void TryAddress()
         {
-            var a = Client.Typed(address.Text);
-            if (a == null) { hint.Text = "Адреса виглядає так: 192.168.0.15. Вона є на телефоні внизу, на вкладці «Ноутбук»."; return; }
-            Remember(a);
-            hurry = true;
-            Say("Пробую " + a + "…", "");
+            var a = Client.Typed(address.Text); why.Visible = true;
+            if (a == null) { why.Text = "Адреса виглядає так: 192.168.0.15. Вона є на телефоні, на екрані зв'язку."; return; }
+            Remember(a); hurry = true; why.Text = "Пробую " + a.Split(':')[0] + "…";
         }
         static string[] Known() => (Get("address") ?? "").Split(';').Where(x => x != "").ToArray();
-        static void Remember(string a) => Set("address", string.Join(";", new[] { a }.Concat(Known()).Distinct().Take(6)));
+        static void Remember(string a) { a = a.Split(':')[0] + ":8080"; Set("address", string.Join(";", new[] { a }.Concat(Known()).Distinct().Take(6))); }
 
         /// Чекає, але одразу прокидається, коли натиснули кнопку.
         async Task Pause(int ms) { for (int i = 0; i < ms / 100 && !hurry && !IsDisposed; i++) await Task.Delay(100); }
 
-        async Task DoPair()
+        async Task DoPair(Pipe p)
         {
-            var c = new string(code.Text.Where(char.IsDigit).ToArray());
-            if (client.Address == null) { hint.Text = "Телефона ще не видно. Під'єднай його кабелем або введи адресу з його екрана."; return; }
-            if (c.Length != 16) { hint.Text = "Код має 16 цифр. Його видно на екрані телефона."; return; }
-            pair.Enabled = false;
+            var c = new string(p.Code.Box.Text.Where(char.IsDigit).ToArray());
+            if (!p.Online) { p.Hint.Text = "Телефона ще не видно. Під'єднай його кабелем або введи адресу з його екрана."; return; }
+            if (c.Length != 16) { p.Hint.Text = "Код має 16 цифр. Його видно на екрані телефона."; return; }
+            p.Pair.Enabled = false;
             try
             {
-                await client.Pair(c);
-                Set("key", Convert.ToBase64String(ProtectedData.Protect(client.Key, null, DataProtectionScope.CurrentUser)));
-                askCode = false;
-                code.Clear();
-                Say("З'єднано", "Отримую скани з телефона…");
-                hurry = true;
+                await p.C.Pair(c);
+                Set(p.Reg, Convert.ToBase64String(ProtectedData.Protect(p.C.Key, null, DataProtectionScope.CurrentUser)));
+                p.Ask = false; p.Code.Box.Clear(); Say(p, "З'єднано", "Обмінююся з телефоном…"); hurry = true;
             }
-            catch (NotPaired) { hint.Text = "Код не підійшов. Перевір його на екрані телефона: щоразу він новий."; }
-            catch { hint.Text = "Телефон не відповів. Перевір, чи відкритий на ньому екран з кодом."; }
-            pair.Enabled = true;
+            catch (NotPaired) { p.Hint.Text = "Код не підійшов. Перевір його на екрані телефона: щоразу він новий."; }
+            catch { p.Hint.Text = "Телефон не відповів. Перевір, чи відкритий на ньому екран з кодом."; }
+            p.Pair.Enabled = true;
         }
 
         /// Шукає записи, для яких ще немає моделі, і складає їх у фоні одну за одною.
@@ -667,69 +656,73 @@ namespace Skan3D
 
         async Task Send(string[] files)
         {
-            if (client.Key == null) { MessageBox.Show(this, "Спершу з'єднай програму з телефоном.", "VOLTUM"); return; }
+            var p = Pipes.FirstOrDefault(q => q.Online && q.C.Key != null); if (p == null) { MessageBox.Show(this, "Телефона зараз немає на зв'язку. Відкрий на ньому VOLTUM або «Скан 3D».", "VOLTUM"); return; }
             foreach (var f in files.Where(File.Exists))
             {
-                Say("Надсилаю на телефон", Path.GetFileName(f));
-                try { await client.Upload(f); Say("Надіслано на телефон", Path.GetFileName(f) + " лежить у «Мої скани» → «З комп'ютера»."); }
-                catch { Say("Не надіслано", Path.GetFileName(f) + ": відкрий «Скан 3D» на телефоні й спробуй ще раз."); return; }
+                Say(p, "Надсилаю на телефон", Path.GetFileName(f));
+                try { await p.C.Upload(f); Say(p, "Надіслано на телефон", Path.GetFileName(f) + " лежить у «З комп'ютера»."); }
+                catch { Say(p, "Не надіслано", Path.GetFileName(f) + ": відкрий додаток на телефоні й спробуй ще раз."); return; }
             }
         }
 
-        async Task Loop()
+        /// Нова кімната стає у свій проєкт, щойно прийшла.
+        void Arrived(Received g) { if (g.File != "kimnata.json") return; rooms.Reload(); rooms.Welcome(Path.GetDirectoryName(g.Path)); bar.Text = "Прийшла нова кімната: вона вже у списку проєктів"; }
+
+        /// Зв'язок з одним додатком. Обидва працюють незалежно: на телефоні відкрито то один, то інший.
+        async Task Loop(Pipe p)
         {
-            bool online = false;
-            int misses = 0;
+            var c = p.C;
             while (!IsDisposed)
             {
-                Build();
+                if (p == scan) Build();
                 hurry = false;
                 try
                 {
                     // Кабель швидший і надійніший, тому переходимо на нього, щойно його під'єднали.
-                    if (online && client.Address != Client.Cable && await Client.IsPhone(Client.Cable)) client.Address = Client.Cable;
-                    if (!online)
+                    if (p.Online && !c.ByCable && await Client.IsPhone(c.Wire)) c.Address = c.Wire;
+                    if (!p.Online)
                     {
-                        if (!manual.Visible) Say("Шукаю телефон…", "Відкрий на iPhone «Скан 3D».");
-                        var found = await Client.Find(Known());
+                        // Перебір усієї мережі – зрідка: телефон зазвичай на відомій адресі або оголошує себе сам.
+                        var found = await Client.Find(Known(), c.Port, c.Service, p.Tries++ % 6 == 0 && !Pipes.Any(q => q.Online));
                         if (found == null)
                         {
-                            Say("Телефона не видно", await Client.Why());
-                            manual.Visible = true;
-                            await Pause(3000);
+                            Say(p, c.Key == null ? "Ще не з'єднано" : "Зараз не на зв'язку", $"Відкрий на iPhone {p.Name}: кабелем, у тій самій мережі Wi-Fi або через точку доступу телефона." + (c.Key == null ? "" : " Зміни передадуться самі."));
+                            if (!Pipes.Any(q => q.Online)) { if (p == site) { why.Text = await Client.Why(); why.Visible = manual.Visible = true; } } await Pause(3000);
                             continue;
                         }
-                        client.Address = found;
-                        if (found != Client.Cable) Remember(found);
-                        online = true;
-                        manual.Visible = false;
+                        c.Address = found;
+                        if (!c.ByCable) Remember(found);
+                        p.Online = true; p.Tries = 0; why.Visible = manual.Visible = false;
                     }
-                    if (client.Key == null || askCode)
+                    if (c.Key == null || p.Ask)
                     {
-                        if (!pairing.Visible) { Say("Знайшов телефон. Введи код", "На iPhone відкрий «Скан 3D» і вибери внизу «Ноутбук».", true); code.Focus(); }
-                        if (!await Client.IsPhone(client.Address, 4000) && ++misses >= 3) { online = false; misses = 0; }
+                        if (!p.Row.Visible) { Say(p, "Знайшов телефон. Введи код", AskFor(p), true); if (filesPage.Visible) p.Code.Box.Focus(); }
+                        if (!await Client.IsPhone(c.Address, 4000) && ++p.Misses >= 3) { p.Online = false; p.Misses = 0; }
                         await Pause(2000);
                         continue;
                     }
-                    var how = client.Address == Client.Cable ? "через кабель" : "через Wi-Fi";
-                    var got = await client.Sync(p => Say("Отримую скани " + how, p), g =>
-                    {
-                        if (g.File == "kimnata.json") { rooms.Reload(); bar.Text = "Прийшла нова кімната: вибери її у списку вгорі"; }
-                    });
-                    misses = 0;
-                    if (got.Count > 0) { FillList(); rooms.Reload(); tray.ShowBalloonTip(4000, "Нові скани на ноутбуці", $"Отримано файлів: {got.Count}", ToolTipIcon.Info); }
-                    if (got.Count > 0 || !status.Text.StartsWith("Надіс")) Say("Телефон на зв'язку " + how, "Обмін зашифровано. Нові скани з'являться тут самі. Двічі клацни скан, щоб відкрити.");
+                    var how = c.ByCable ? "через кабель" : "через Wi-Fi"; void Step(string t) => Say(p, "Обмін " + how, t);
+                    var got = p.Mail != null ? await p.Mail.Round(Step, Arrived) : await c.Sync(Step, Arrived);
+                    p.Misses = 0;
+                    if (got.Count > 0) { FillList(); if (got.Any(g => g.File == "kimnata.json" || g.File == "plan.dxf")) rooms.Reload(); else rooms.Arrived0(); tray.ShowBalloonTip(4000, p == site ? "Нове з об'єкта" : "Нові скани", $"Отримано файлів: {got.Count}", ToolTipIcon.Info); }
+                    Say(p, "На зв'язку " + how, p.Mail?.Last is DateTime t ? $"Передано о {t:HH:mm}: {p.Mail.What}." : "Обмін зашифровано. Усе нове передається саме.");
                 }
-                catch (NotPaired) { askCode = true; }
-                catch (DiskError e) { Say("Не можу записати файл", e.Message + " Вибери іншу теку кнопкою «Змінити теку…»."); }
+                catch (NotPaired) { p.Ask = true; }
+                catch (DiskError e) { Say(p, "Не можу записати файл", e.Message + " Вибери іншу теку кнопкою «Змінити теку…»."); }
                 catch (Exception e) when (!(e is OutOfMemoryException))
                 {
                     // Один обрив ще не означає, що телефон зник.
-                    if (++misses < 3) Say("Зв'язок перервався, відновлюю…", "Те, що вже передано, не пропаде.");
-                    else { online = false; misses = 0; }
+                    if (++p.Misses < 3) Say(p, "Зв'язок перервався, відновлюю…", "Те, що вже передано, не пропаде.");
+                    else { p.Online = false; p.Misses = 0; }
                 }
-                await Pause(misses > 0 ? 1000 : 3000);
+                await Pause(p.Misses > 0 ? 1000 : 3000);
             }
         }
+    }
+
+    /// Один додаток на телефоні: свій порт, код і стан зв'язку.
+    class Pipe
+    {
+        public string Name, Reg, Where, What; public Client C; public Courier Mail; public Label Status, Hint; public readonly Entry Code = new Entry("", new Font("Segoe UI", 13f)) { Width = 240 }; public readonly Button Pair = new FlatBtn(); public readonly FlowLayoutPanel Row = new FlowLayoutPanel { AutoSize = true, Visible = false, Margin = new Padding(0, 4, 0, 0) }; public bool Online, Ask; public int Misses, Tries;
     }
 }

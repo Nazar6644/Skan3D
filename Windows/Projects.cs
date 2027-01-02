@@ -48,18 +48,18 @@ namespace Skan3D
         {
             name = name.Trim(); if (name == "") return false; if (name == Name) return true; string was = Rooms.Count > 0 || Name != "" ? FileIn(root) : null, now = Net.FileOf(root, name);
             bool same = string.Equals(was, now, StringComparison.OrdinalIgnoreCase); if (!same && File.Exists(now)) return false;
-            Set.Title = name; Put(now, Set); foreach (var r in Rooms) r.Edit(() => r.Object = name); if (!same && Name != "" && File.Exists(was)) { File.Delete(was); if (File.Exists(Whole.Of(was))) { if (File.Exists(Whole.Of(now))) File.Delete(Whole.Of(now)); File.Move(Whole.Of(was), Whole.Of(now)); } } Name = name; Key = "o:" + Client.Safe(name).ToLowerInvariant(); return true;
+            Set.Title = name; Put(now, Set); foreach (var r in Rooms) r.Edit(() => r.Object = name); if (!same && Name != "" && File.Exists(was)) { File.Delete(was); if (File.Exists(Whole.Of(was))) { if (File.Exists(Whole.Of(now))) File.Delete(Whole.Of(now)); File.Move(Whole.Of(was), Whole.Of(now)); } Work.Rename(root, Name, name); } Name = name; Key = "o:" + Client.Safe(name).ToLowerInvariant(); return true;
         }
 
         /// Переносить кімнату в інший проєкт разом із її групами, назвами й зібраним щитом. to = null – зробити окремим проєктом.
         public static void Move(string root, Room r, Project from, Project to)
         {
             if (to != null && to.Key == from.Key) return; bool solo = from.Rooms.Count <= 1;
-            // Ключі ліній мають бути нового зразка, інакше щит втратить проводи.
+            var was0 = new Project { Key = from.Key, Name = from.Name, Rooms = from.Rooms.ToList(), Set = from.Set }; var now0 = new Project { Name = to?.Name ?? "", Rooms = new List<Room> { r }, Set = to?.Set }; // Ключі ліній мають бути нового зразка, інакше щит втратить проводи.
             if (!from.Set.Keyed) new Net(from.Rooms, from.Set); if (to != null && to.Rooms.Count > 0 && !to.Set.Keyed) new Net(to.Rooms, to.Set);
             var src = Net.Parse(Net.Text(from.Set)); var dst = to?.Set ?? new NetSettings { Type = from.Set.Type, Phases = src.Phases, Limit = src.Limit, Together = src.Together, Way = src.Way, Topo = src.Topo }; dst.Keyed = true;
             bool blank = dst.Groups.Count == 0 && dst.Names.Count == 0 && dst.Panels.Count == 0 && !dst.Board.Manual && (to == null || to.Rooms.Count == 0);
-            if (solo && blank) { src.Title = dst.Title; src.Type = to == null ? src.Type : dst.Type; src.Client = dst.Client; src.Address = dst.Address; r.Edit(() => r.Object = to?.Name ?? ""); Finish(src); return; }
+            if (solo && blank) { src.Title = dst.Title; src.Type = to == null ? src.Type : dst.Type; src.Client = dst.Client; src.Address = dst.Address; r.Edit(() => r.Object = to?.Name ?? ""); Finish(src); Work.Carry(root, was0, now0, Path.GetFileName(r.Folder), k => k); return; }
             string dir = Path.GetFileName(r.Folder); var groups = new Dictionary<int, int>(); int top = dst.Groups.Select(g => g.Id).Concat((to?.Rooms ?? new List<Room>()).SelectMany(x => x.Marks).Select(m => m.Group)).DefaultIfEmpty(0).Max();
             foreach (int id in r.Marks.Select(m => m.Group).Where(g => g > 0).Distinct()) { var d = src.Groups.FirstOrDefault(g => g.Id == id); if (d == null) continue; groups[id] = ++top; dst.Groups.Add(new GroupDef { Id = top, Name = d.Name, Color = d.Color, Breaker = d.Breaker, Join = d.Join, Light = d.Light }); dst.Named = true; }
             // Щити йдуть за кімнатою, лише коли вона була в проєкті сама: інакше вони спільні.
@@ -78,7 +78,7 @@ namespace Skan3D
             // Накреслена кімната забирає з собою і своє місце на кресленні.
             var drawn = from.Set.Plan?.Rooms.FirstOrDefault(x => x.Dir == dir); if (drawn != null) { from.Set.Plan.Rooms.Remove(drawn); if (dst.Plan == null) dst.Plan = new Draft { Thick = from.Set.Plan.Thick, H = from.Set.Plan.H }; drawn.Id = dst.Plan.Next(); foreach (var h in drawn.Holes) h.Id = dst.Plan.Next(); dst.Plan.Rooms.Add(drawn); }
             foreach (var w in src.Ways.Where(w => w.Key.StartsWith(dir + "|"))) dst.Ways[w.Key] = w.Value; foreach (var w in src.Heights.Where(w => w.Key.StartsWith(dir + "|"))) dst.Heights[w.Key] = w.Value;
-            r.Edit(() => { r.Object = to?.Name ?? ""; foreach (var m in r.Marks) { m.Group = groups.TryGetValue(m.Group, out var g) ? g : 0; if (m.Kind == "Щит") m.Panel = panels.TryGetValue(Math.Max(0, m.Panel), out var p) ? p : -1; } }); Finish(dst);
+            r.Edit(() => { r.Object = to?.Name ?? ""; foreach (var m in r.Marks) { m.Group = groups.TryGetValue(m.Group, out var g) ? g : 0; if (m.Kind == "Щит") m.Panel = panels.TryGetValue(Math.Max(0, m.Panel), out var p) ? p : -1; } }); Finish(dst); Work.Carry(root, was0, now0, dir, Key);
             void Finish(NetSettings s) { if (to != null) { to.Set = s; to.Set.Title = to.Name; to.Rooms.Add(r); to.Save(root); } else Put(Path.Combine(r.Folder, "elektryka.json"), s); from.Rooms.RemoveAll(x => x.Folder == r.Folder); if (from.Name != "") { from.Set.Title = from.Name; from.Save(root); } }
         }
     }

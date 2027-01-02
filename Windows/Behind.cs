@@ -20,14 +20,15 @@ namespace Skan3D
     partial class RoomPage
     {
         /// Знімок проєкту текстом. Робиться миттєво, у потоці вікна.
-        class Shot { public string Folder, Pack, Set; public List<(string dir, string state)> Rooms; public int Panel; public List<Project> All; public string Key => Pack + Panel + "|" + Folder + "|" + Set + string.Concat(Rooms.Select(r => r.dir + r.state)); }
-        Shot Snap() => new Shot { Folder = Folder, Pack = Pack, Set = Net.Text(set), Rooms = new[] { room }.Concat(mates).Select(r => (r.Folder, r.State())).ToList(), Panel = panelId, All = projects.ToList() };
+        class Shot { /// Журнал робіт: потрібен документам, а на пакунок для телефона не впливає.
+            public string Work = ""; public string Full => Key + "|" + Work; public string Folder, Pack, Set; public List<(string dir, string state)> Rooms; public int Panel; public List<Project> All; public string Key => Pack + Panel + "|" + Folder + "|" + Set + string.Concat(Rooms.Select(r => r.dir + r.state)); }
+        Shot Snap() => new Shot { Folder = Folder, Pack = Pack, Set = Net.Text(set), Rooms = new[] { room }.Concat(mates).Select(r => (r.Folder, r.State())).ToList(), Panel = panelId, All = projects.ToList(), Work = Work0?.Text() ?? "" };
         RoomPage(Shot s)
         {
-            Folder = s.Folder; Pack = s.Pack; set = Net.Parse(s.Set); panelId = s.Panel; projects = s.All; var l = s.Rooms.Select(r => Room.Twin(r.dir, r.state)).ToList(); room = l[0]; mates.AddRange(l.Skip(1)); net = new Net(l, set); net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; Plan.Net = net; Around0();
+            Folder = s.Folder; Pack = s.Pack; set = Net.Parse(s.Set); panelId = s.Panel; projects = s.All; var l = s.Rooms.Select(r => Room.Twin(r.dir, r.state)).ToList(); room = l[0]; mates.AddRange(l.Skip(1)); net = new Net(l, set); net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; Plan.Net = net; Around0(); if (s.Work != "" && Cur != null) works[Cur.Key] = Work.Parse(s.Work);
         }
         static RoomPage twin; static string twinKey;
-        static RoomPage Twin(Shot s) { string k = s.Key; if (twin != null && twinKey == k) return twin; twin?.Dispose(); twin = null; twin = new RoomPage(s); twinKey = k; return twin; }
+        static RoomPage Twin(Shot s) { string k = s.Full; if (twin != null && twinKey == k) return twin; twin?.Dispose(); twin = null; twin = new RoomPage(s); twinKey = k; return twin; }
         Doc DocOf(string id) => DocList().First(d => d.Id == id);
         /// Виконує роботу на копії й повертає відповідь у потік вікна. Помилка приходить як Exception.
         bool Behind0(Func<RoomPage, object> work, Action<object> done)

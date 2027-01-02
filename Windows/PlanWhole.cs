@@ -17,8 +17,8 @@ namespace Skan3D
         public Func<Room, double> Band; public Func<Room, Wall, Hole, double> Deep;
         public bool All => Around.Count > 0 && !Small; public Func<Room, bool> Enter;
         RectangleF? pinned; Room live0;
-        public static P2 Out(Room r, P2 p, P2 at) => r.Drawn ? r.Back(p) : p + at;
-        public static P2 Into(Room r, P2 q, P2 at) { if (!r.Drawn) return q - at; var x = r.Back(new P2(1, 0)); var y = r.Back(new P2(0, 1)); return new P2(q.Dot(x), q.Dot(y)); }
+        public static P2 Out(Room r, P2 p, P2 at) => r.Fixed ? r.Back(p) + at : p + at;
+        public static P2 Into(Room r, P2 q, P2 at) { q = q - at; if (!r.Fixed) return q; var x = r.Back(new P2(1, 0)); var y = r.Back(new P2(0, 1)); return new P2(q.Dot(x), q.Dot(y)); }
         P2 Place(Room r) => Places.TryGetValue(r, out var p) ? p : new P2(); P2 Carry(Room from, Room to, P2 p) => Into(to, Out(from, p, Place(from)), Place(to));
         IEnumerable<Room> Every => Around.Concat(new[] { Room });
         RectangleF Bounds0()
@@ -44,7 +44,7 @@ namespace Skan3D
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Lit(null, null); }
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (All && Room != null && Wire == null && !spaceOn && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right) && !OnTip(e.Location) && Under(At(e.Location)) is Room r) Step(r); base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && Room != null && Wire == null && !spaceOn && !OnTip(e.Location) && HitPin(e.Location)) return; if (All && Room != null && Wire == null && !spaceOn && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right) && !OnTip(e.Location) && Under(At(e.Location)) is Room r) Step(r); base.OnMouseDown(e);
         }
         /// Робить кімнату робочою, не рухаючи плану.
         public void Step(Room r) { var c = Carry(Room, r, new P2()); var was = At(new Point(Width / 2, H0 / 2)); float z = S; var tool = Tool; if (Enter?.Invoke(r) != true) return; Tool = tool; var now = Carry0(was, r, c); Zoom = Math.Max(1, z / Scale0); var p = Px(now.X, now.Y); Dx += Width / 2 - p.X; Dy += H0 / 2 - p.Y; if (Zoom <= 1.001f) { Zoom = 1; Dx = Dy = 0; } Invalidate(); }

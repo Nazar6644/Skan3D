@@ -137,7 +137,8 @@ namespace Skan3D
     /// Верхня смуга: кроки роботи, скасування й вигляд.
     class TopBar : Control
     {
-        public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo; public Func<string, string> Hint;
+        public (string id, string name)[] Steps = new (string, string)[0]; public string On; public bool CanUndo, CanRedo; public Func<string, string> Hint; /// Стан зв'язку з телефоном – у правому кутку.
+        public string Pill = ""; public bool Live;
         public event Action<string> Go; readonly List<(RectangleF r, string id)> hits = new List<(RectangleF, string)>(); string hot; float need;
         public TopBar() { DoubleBuffered = true; Gpu.Take(this); ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Розділи"; }
         float U => DeviceDpi / 96f * Ink.Scale;
@@ -156,7 +157,7 @@ namespace Skan3D
             using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
             using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
             {
-                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 5 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
+                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float pw = Pill == "" ? 0 : Width > 1000 * u ? g.MeasureString(Pill, f).Width + 40 * u : 44 * u, right = Width - 5 * 40 * u - 10 * u - (pw > 0 ? pw + 8 * u : 0), left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
                 bool tight = need > right - left; var mid = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
                 g.DrawString("VOLTUM", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
                 foreach (var s in Steps)
@@ -168,6 +169,7 @@ namespace Skan3D
                     if (sel && Focused && ShowFocusCues) using (var p = Ink.Round(RectangleF.Inflate(r, 2 * u, 2 * u), h / 2)) using (var pen = new Pen(Ink.Tape, 2 * u)) g.DrawPath(pen, p);
                     x += w;
                 }
+                if (pw > 0) { var r = new RectangleF(right, y + 3 * u, pw, h - 6 * u); hits.Add((r, "phone")); bool sel = On == "phone"; using (var p = Ink.Round(r, r.Height / 2)) g.FillPath(sel ? on : hv, p); if (hot == "phone" && !sel) using (var p = Ink.Round(r, r.Height / 2)) g.FillPath(hv, p); using (var b0 = new SolidBrush(Live ? Color.FromArgb(70, 200, 130) : Color.FromArgb(170, 150, 165, 165))) g.FillEllipse(b0, r.X + 12 * u, Height / 2f - 4 * u, 8 * u, 8 * u); if (pw > 50 * u) g.DrawString(Pill, f, sel ? dark : t, new RectangleF(r.X + 26 * u, 0, pw, Height), mid); else Ink.Icon(g, "phone", r.X + 22 * u, Height / 2f - 8 * u, 16 * u, sel ? dark.Color : Ink.RailText); right += pw + 8 * u; }
                 x = right; foreach (var id in new[] { "find", "undo", "redo", "hist", "look" })
                 {
                     var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || id == "find" || (id == "undo" ? CanUndo : id == "redo" ? CanRedo : CanUndo || CanRedo); if (can && (hot == id || id != "look" && id != "find")) g.FillEllipse(hv, r); if (hot == id && can) g.FillEllipse(hv, r);

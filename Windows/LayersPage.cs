@@ -152,8 +152,16 @@ namespace Skan3D
     {
         /// Чи показувати на плані весь поверх.
         public bool WholePlan = true;
-        /// Кімнати без спільного креслення лягають поруч у ряд.
-        public static Dictionary<Room, P2> Spread(IEnumerable<Room> rooms) { var l = rooms.ToList(); var at = new Dictionary<Room, P2>(); var drawn = l.Where(r => r.Drawn).ToList(); double next = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).X)).DefaultIfEmpty(0).Max() + 1.2 : 0; double top = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).Y)).DefaultIfEmpty(0).Min() : 0; foreach (var r in l.Where(r => !r.Drawn && r.Walls.Count > 0).OrderBy(r => r.Folder)) { var b = r.Box(); at[r] = new P2(next - b.lo.X, top - b.lo.Y); next += b.size.X + 0.8; } return at; }
+        /// Кімнати одного креслення чи одного обходу стоять на своїх місцях, решта лягає поруч у ряд.
+        public static Dictionary<Room, P2> Spread(IEnumerable<Room> rooms)
+        {
+            var at = new Dictionary<Room, P2>(); double? next = null, top = null; foreach (var g in rooms.Where(r => r.Walls.Count > 0 || r.Drawn).GroupBy(r => r.Drawn ? " " : r.Walk != "" ? "w" + r.Walk : "x" + r.Folder).OrderBy(g => g.Key == " " ? 0 : g.Key[0] == 'w' ? 1 : 2).ThenBy(g => g.Min(r => r.Folder), StringComparer.Ordinal))
+            {
+                var p = g.SelectMany(r => r.Walls.SelectMany(w => new[] { w.A, w.B }).Select(q => r.Fixed ? r.Back(q) : q)).ToList(); if (p.Count == 0) { foreach (var r in g) at[r] = new P2(); continue; } double x0 = p.Min(q => q.X), y0 = p.Min(q => q.Y); bool stay = g.Key == " " || next == null && g.Key[0] == 'w'; var by = stay ? new P2() : new P2((next ?? 0) - x0, (top ?? 0) - y0);
+                foreach (var r in g) at[r] = by; next = p.Max(q => q.X) + by.X + (stay ? 1.2 : 0.8); if (top == null) top = y0 + by.Y;
+            }
+            return at;
+        }
         List<Room> Storey0 => room == null ? new List<Room>() : mates.Where(r => r.Storey == room.Storey && r.Walls.Any(w => w.Real)).OrderBy(r => r.Folder).ToList();
         DraftRoom Plan0(Room r) => r.Drawn ? set.Plan?.Rooms.FirstOrDefault(d => d.Dir == Path.GetFileName(r.Folder)) : null;
         void Around0()
