@@ -19,7 +19,7 @@ namespace Skan3D
         public static IntPtr Draw, Write; static bool tried; /// Вимкнено: немає відеокарти або вона відмовила.
         public static bool Dead; static readonly List<WeakReference<Control>> taken = new List<WeakReference<Control>>(); static readonly ConditionalWeakTable<Control, Face> faces = new ConditionalWeakTable<Control, Face>();
         /// Скільки кадрів намалювала відеокарта і чому вимкнулася.
-        public static long Frames; public static string Why = "";
+        public static double Code, Card; public static long Frames; public static string Why = "";
         public static bool Ready { get { if (tried) return !Dead; tried = true; try { var a = new Guid("06152247-6f50-465a-9245-118bfd3b6007"); var b = new Guid("b859ee5a-d838-4b5b-a2e8-1adc7d93db48"); int x = D2D1CreateFactory(1, ref a, IntPtr.Zero, out Draw), y = x < 0 ? x : DWriteCreateFactory(0, ref b, out Write); if (x < 0 || y < 0) Stop("фабрика 0x" + Math.Min(x, y).ToString("X8")); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { Stop(e.GetType().Name); } return !Dead; } }
         static void Style(Control c, bool buffer) => typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { ControlStyles.OptimizedDoubleBuffer, buffer });
         /// Поле малює відеокарта: власний буфер Windows йому не потрібен.
@@ -81,14 +81,14 @@ namespace Skan3D
     /// Кадр на відеокарті.
     unsafe sealed class Sharp : Graphics
     {
-        readonly Face face; readonly IntPtr T; readonly int w, h; readonly float per; public Action Done; F6 m = F6.One, sent = F6.One; readonly List<IntPtr> trash = new List<IntPtr>(); static readonly Dictionary<(int, int, int, int, float, string), IntPtr> strokes = new Dictionary<(int, int, int, int, float, string), IntPtr>(); static readonly Dictionary<string, IntPtr> glyphs = new Dictionary<string, IntPtr>(); bool over;
+        readonly Face face; readonly IntPtr T; readonly int w, h; readonly float per; public Action Done; F6 m = F6.One, sent = F6.One; readonly List<IntPtr> trash = new List<IntPtr>(); static readonly Dictionary<(int, int, int, int, float, string), IntPtr> strokes = new Dictionary<(int, int, int, int, float, string), IntPtr>(); static readonly Dictionary<string, IntPtr> glyphs = new Dictionary<string, IntPtr>(); bool over; readonly System.Diagnostics.Stopwatch lap = System.Diagnostics.Stopwatch.StartNew();
         class Clip { public Clip Up; public int Deep; public RectangleF R; public IntPtr G; } Clip clip, real; SmoothingMode smooth = SmoothingMode.None; int aa = -1, ta = -1; TextRenderingHint hint; InterpolationMode inter; PixelOffsetMode offset; CompositingMode comp;
         public Sharp(Face f, int w, int h, int dpi) { face = f; T = f.T; this.w = w; this.h = h; per = dpi / 72f; var i = F6.One; ((delegate* unmanaged[Stdcall]<IntPtr, F6*, void>)Gpu.Slot(T, 30))(T, &i); }
         public override bool Fast => true;
         public override SmoothingMode SmoothingMode { get => smooth; set => smooth = value; } public override TextRenderingHint TextRenderingHint { get => hint; set => hint = value; } public override InterpolationMode InterpolationMode { get => inter; set => inter = value; } public override PixelOffsetMode PixelOffsetMode { get => offset; set => offset = value; } public override CompositingMode CompositingMode { get => comp; set => comp = value; }
         public override void Dispose()
         {
-            if (over) return; over = true; clip = null; Cut(); int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)Gpu.Slot(T, 49))(T, IntPtr.Zero, IntPtr.Zero); foreach (var g in trash) Gpu.Free(g); if (hr < 0) { face.Dispose(); if (hr != unchecked((int)0x8899000C)) { if (Gpu.Why == "") Gpu.Why = "кадр 0x" + hr.ToString("X8"); if (++bad > 3) Gpu.Stop("кадр 0x" + hr.ToString("X8")); } } else bad = 0; Done?.Invoke();
+            if (over) return; over = true; clip = null; Cut(); double t0 = lap.Elapsed.TotalMilliseconds; Gpu.Code += t0; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)Gpu.Slot(T, 49))(T, IntPtr.Zero, IntPtr.Zero); Gpu.Card += lap.Elapsed.TotalMilliseconds - t0; foreach (var g in trash) Gpu.Free(g); if (hr < 0) { face.Dispose(); if (hr != unchecked((int)0x8899000C)) { if (Gpu.Why == "") Gpu.Why = "кадр 0x" + hr.ToString("X8"); if (++bad > 3) Gpu.Stop("кадр 0x" + hr.ToString("X8")); } } else bad = 0; Done?.Invoke();
         }
         static int bad;
         void Send(F6 x) { if (x.A == sent.A && x.B == sent.B && x.C == sent.C && x.D == sent.D && x.X == sent.X && x.Y == sent.Y) return; sent = x; ((delegate* unmanaged[Stdcall]<IntPtr, F6*, void>)Gpu.Slot(T, 30))(T, &x); }
