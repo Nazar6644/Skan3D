@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -365,9 +366,19 @@ namespace Skan3D
                 // Версія 4: помічник, коробки, картки груп, живий щит, графік відключень, наліпки.
                 f.rooms.Arrange("live"); Save("34"); f.rooms.GoProject("o:будинок, опришівці"); f.rooms.Choose(Path.Combine(root, "Вітальня")); f.rooms.Try0(s => { s.Topo = "box"; s.Brand = "vvgls"; s.LayAll = "gofrw"; s.Outage = Energy.Plans[3].mask; }); f.Show("plan"); f.rooms.PutBoxes(); var jb = f.rooms.Room.Marks.FirstOrDefault(m => m.Kind == Net.BoxKind); if (jb != null) { f.rooms.Plan.SelMark = jb; f.rooms.Plan.Settle0(); } Save("35");
                 f.Show("board"); f.rooms.ShowPanel(0); Save("36"); f.rooms.Board.GoLive(true); var hit = f.rooms.Board.Net.Root.Lines.First(l => !l.Feeder && !l.Lit); f.rooms.Board.SelLine = hit.Key; f.rooms.Board.Live.Short(hit); f.rooms.ShowPanel(0); f.rooms.Board.SelLine = hit.Key; Save("37"); f.rooms.Board.GoLive(false); f.Show("load"); f.rooms.SideEnd(900); Save("38"); f.Show("docs"); f.rooms.Docs.Go("labels"); Save("39"); f.Show("plan"); f.rooms.Plan.SelMark = null; f.rooms.Plan.SelLine = f.rooms.Board.Net.Lines.First(l => l.Key.StartsWith("sock")); f.rooms.Plan.Settle0(); Save("40");
+                Speed(f, Path.ChangeExtension(path, null) + ".png.txt");
             }
         }
 
+        /// Скільки триває кадр і кожен крок після клацання.
+        static void Speed(MainForm f, string to)
+        {
+            var o = new System.Text.StringBuilder(); var F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.FlattenHierarchy; double T(int n, Action a) { a(); var all = new List<double>(); for (int i = 0; i < n; i++) { var t = Stopwatch.StartNew(); a(); all.Add(t.Elapsed.TotalMilliseconds); } all.Sort(); return all[all.Count / 2]; } void P(string n, double ms) => o.AppendLine($"FRAME {n}: {ms:0.0} ms"); var p = f.rooms; var b = p.Board; void Call(string m) => typeof(RoomPage).GetMethod(m, F, null, Type.EmptyTypes, null).Invoke(p, null);
+            foreach (var z in new[] { new Size(1100, 800), new Size(1920, 1080), new Size(2560, 1440) }) { f.WindowState = FormWindowState.Normal; f.Size = z; Application.DoEvents();
+                foreach (var tab in new[] { "board", "live", "plan", "wall" }) { f.Show(tab == "live" ? "board" : tab); if (tab == "board" || tab == "live") b.GoLive(tab == "live"); Control c = tab == "plan" ? p.Plan : tab == "wall" ? (Control)p.Wall : b; Application.DoEvents(); using (var bm = new Bitmap(c.Width, c.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) using (var g = Graphics.FromImage(bm)) { var paint = c.GetType().GetMethod("OnPaint", F, null, new[] { typeof(PaintEventArgs) }, null); double one = T(15, () => paint.Invoke(c, new object[] { new PaintEventArgs(g, c.ClientRectangle) })); P($"{tab} {c.Width}x{c.Height}", one); } P($"  {tab} on screen", T(10, () => c.Refresh())); b.GoLive(false); } }
+            f.Show("board"); P("Side()", T(10, () => Call("Side"))); P("Tools()", T(10, () => Call("Tools"))); P("Recalc()", T(10, () => Call("Recalc"))); P("Fresh()", T(10, () => Call("Fresh"))); P("Keep() disk", T(10, () => Call("Keep"))); P("board Lay", T(10, () => { b.Stale(); typeof(BoardView).GetMethod("Lay", F).Invoke(b, null); })); P("1000 Font", T(10, () => { for (int i = 0; i < 1000; i++) using (new Font("Segoe UI Semibold", 13.5f, GraphicsUnit.Pixel)) { } })); P("1000 Pen", T(10, () => { for (int i = 0; i < 1000; i++) using (new Pen(Color.Red, 2)) { } })); P("1000 Brush", T(10, () => { for (int i = 0; i < 1000; i++) using (new SolidBrush(Color.Red)) { } }));
+            File.AppendAllText(to, o.ToString());
+        }
         /// Знімки вікна для перевірки: план, стіна, телефон.
         public static void Shots(string path)
         {
