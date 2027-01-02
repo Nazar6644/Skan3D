@@ -288,13 +288,15 @@ namespace Skan3D
         /// Дошки в кімнатах, плитка на кухні та у вологих приміщеннях.
         void Floor(Graphics g, PointF[] loop)
         {
-            if (Layer == "top") { using (var b = new SolidBrush(Ink.Field)) g.FillPolygon(b, loop); return; } bool tile = Room.IsWet || Net.Kitchen(Room); float x0 = loop.Min(p => p.X), x1 = loop.Max(p => p.X), y0 = loop.Min(p => p.Y), y1 = loop.Max(p => p.Y); var st = g.Save();
+            if (Layer == "top") { using (var b = new SolidBrush(Ink.Field)) g.FillPolygon(b, loop); return; } bool tile = Room.Tiled; float x0 = loop.Min(p => p.X), x1 = loop.Max(p => p.X), y0 = loop.Min(p => p.Y), y1 = loop.Max(p => p.Y); var st = g.Save();
             using (var path = new GraphicsPath()) using (var fill = new SolidBrush(tile ? Ink.Tile : Ink.Wood)) using (var pen = new Pen(tile ? Ink.Tile2 : Ink.Wood2, Math.Max(U * 0.8f, 0.007f * S)))
             {
                 path.AddPolygon(loop); g.FillPath(fill, path); g.SetClip(path, CombineMode.Intersect); g.SmoothingMode = SmoothingMode.None; float a = (tile ? 0.33f : 0.16f) * S; int row = 0;
                 for (float y = y0; y < y1; y += a, row++) { g.DrawLine(pen, x0, y, x1, y); if (!tile) for (float x = x0 + (row * 0.43f % 1.2f) * S; x < x1; x += 1.2f * S) g.DrawLine(pen, x, y, x, y + a); }
                 if (tile) for (float x = x0; x < x1; x += a) g.DrawLine(pen, x, y0, x, y1);
             }
+            // Ділянки плитки серед іншого покриття: шви спільні, тож сусідні ділянки зливаються в одну підлогу.
+            if (!tile) foreach (var p in Room.Down.Where(p => p.Kind == "tile")) { var r = RectangleF.Intersect(Area0(p), RectangleF.FromLTRB(x0, y0, x1, y1)); if (r.Width < 1 || r.Height < 1) continue; float a = 0.33f * S; using (var b = new SolidBrush(Ink.Tile)) g.FillRectangle(b, r); using (var pen = new Pen(Ink.Tile2, Math.Max(U * 0.8f, 0.007f * S))) { for (float x = x0 + (float)Math.Ceiling((r.X - x0) / a) * a; x < r.Right; x += a) g.DrawLine(pen, x, r.Y, x, r.Bottom); for (float y = y0 + (float)Math.Ceiling((r.Y - y0) / a) * a; y < r.Bottom; y += a) g.DrawLine(pen, r.X, y, r.Right, y); } }
             g.Restore(st);
         }
         void Glow(Graphics g, PointF[] loop)
@@ -529,6 +531,7 @@ namespace Skan3D
         void Paint(Graphics g, RectangleF box)
         {
             using (var b = new SolidBrush(Ink.Plaster)) g.FillRectangle(b, box);
+            if (Wall.Tile) { using (var b = new SolidBrush(Ink.Tile)) g.FillRectangle(b, box); float z = 0.3f * S; using (var pen = new Pen(Ink.Tile2, Math.Max(U * 0.8f, 0.005f * S))) { for (float x = box.X + z; x < box.Right; x += z) g.DrawLine(pen, x, box.Y, x, box.Bottom); for (float y = box.Bottom - z; y > box.Y; y -= z) g.DrawLine(pen, box.X, y, box.Right, y); } }
             foreach (var h in Wall.Holes)
             {
                 var p = Px(h.X * Wall.K, Hh - (h.Bottom + h.H) * Room.Hk); var q = new RectangleF(p.X, p.Y, (float)(h.W * Wall.K * S), (float)(h.H * Room.Hk * S)); float e = 0.05f * S; using (var pen = new Pen(Ink.Edge, U)) using (var frame = new SolidBrush(Ink.Field))

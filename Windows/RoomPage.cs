@@ -46,7 +46,7 @@ namespace Skan3D
             {
                 Item(m, "Назвати…", room != null, Rename);
                 Item(m, "Відкрити теку", room != null, () => System.Diagnostics.Process.Start("explorer.exe", "\"" + room.Folder + "\""));
-                Item(m, "Показати приклад", Folder != null, Example);
+                Item(m, "Забрати меблі й плитку з Blender…", set.Plan != null && set.Plan.Rooms.Count > 0, GearFromBlender); Item(m, "Показати приклад", Folder != null, Example);
             }));
             top.Controls.Add(Menu("Зберегти ▾", m =>
             {

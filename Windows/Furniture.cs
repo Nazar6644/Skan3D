@@ -19,6 +19,8 @@ namespace Skan3D
             int back = Enumerable.Range(0, 4).Where(i => b - a < 0.1 * b || (bed ? Len(i) < (a + b) / 2 : Len(i) > (a + b) / 2)).OrderBy(i => Near(r, (c[i] + c[(i + 1) % 4]) * 0.5)).First();
             float w = (float)Len(back), d = (float)Len(back + 1); if (w < 0.02 || d < 0.02) return true;
             PointF p0 = px(c[back]), p1 = px(c[(back + 1) % 4]), p3 = px(c[(back + 3) % 4]);
+            // Те, що висить на стіні над стільницею, – лише штриховий контур: під ним має бути видно нижні тумби.
+            if (t.Low > 0.5 && t.Name == "Верхня шафа" || t.Low > 1.25 && t.Name != "Телевізор" && t.Name != "Котел") { using (var dash = new Pen(Ink.Edge, 1.2f * unit) { DashPattern = new[] { 5f, 3f } }) g.DrawPolygon(dash, c.Select(px).ToArray()); return true; }
             using (var sh = new SolidBrush(Ink.Shadow)) g.FillPolygon(sh, c.Select(px).Select(p => new PointF(p.X + 3 * unit, p.Y + 4 * unit)).ToArray());
             var st = g.Save(); bool known = true;
             using (var m = new Matrix(new RectangleF(0, 0, w, d), new[] { p0, p1, p3 })) g.MultiplyTransform(m);
@@ -37,6 +39,9 @@ namespace Skan3D
                     case "Стіл": Box(wood, 0, 0, w, d); if (s > 0.35f) using (var q = Ink.Round(new RectangleF(0.06f, 0.06f, w - 0.12f, d - 0.12f), 0.03f)) g.DrawPath(e, q); break;
                     case "Стілець": Box(soft, w * 0.06f, d * 0.1f, w * 0.88f, d * 0.88f, s * 0.25f); Box(wood, 0, 0, w, d * 0.2f, 0.05f); break;
                     case "Шафа": Box(wood, 0, 0, w, d, 0.02f); int doors = Math.Max(1, (int)Math.Round(w / 0.5f)); for (int i = 1; i < doors; i++) g.DrawLine(e, w * i / doors, 0, w * i / doors, d); g.DrawLine(e, 0, d * 0.86f, w, d * 0.86f); break;
+                    case "Верхня шафа": Box(wood, 0, 0, w, d, 0.02f); g.DrawLine(e, 0, 0, w, d); g.DrawLine(e, 0, d, w, 0); break;
+                    case "Тумба": Box(wood, 0, 0, w, d, 0.02f); Box(soft, 0, 0, w, d * 0.94f, 0.02f); for (int i = 1, k = (int)Math.Round(w / 0.6f); i < k; i++) g.DrawLine(e, w * i / k, d * 0.94f, w * i / k, d); break;
+                    case "Барна стійка": Box(wood, 0, 0, w, d, 0.04f); using (var q = Ink.Round(new RectangleF(0.05f, 0.05f, w - 0.1f, d - 0.1f), 0.03f)) g.DrawPath(e, q); g.DrawLine(e, 0.05f, d / 2, w - 0.05f, d / 2); break;
                     case "Ванна": Box(white, 0, 0, w, d, 0.06f); Box(card, 0.07f, 0.07f, w - 0.14f, d - 0.14f, s * 0.4f); Ring(0.25f, d / 2, 0.03f); break;
                     case "Унітаз": Box(white, 0, 0, w, d * 0.28f, 0.04f); g.FillEllipse(white, w * 0.08f, d * 0.25f, w * 0.84f, d * 0.74f); g.DrawEllipse(e, w * 0.08f, d * 0.25f, w * 0.84f, d * 0.74f); g.DrawEllipse(e, w * 0.24f, d * 0.38f, w * 0.52f, d * 0.48f); break;
                     case "Мийка": Box(white, 0, 0, w, d); g.FillEllipse(card, w * 0.14f, d * 0.24f, w * 0.72f, d * 0.64f); g.DrawEllipse(e, w * 0.14f, d * 0.24f, w * 0.72f, d * 0.64f); g.DrawLine(e, w / 2, d * 0.08f, w / 2, d * 0.45f); break;

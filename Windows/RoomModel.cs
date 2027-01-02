@@ -40,7 +40,8 @@ namespace Skan3D
     }
     class Thing
     {
-        public string Name; public P2[] Corners; public double Height;
+        public string Name; public P2[] Corners; public double Height; /// Від підлоги до низу: верхні шафи, телевізор, котел.
+        public double Low;
         /// Відстань від точки до речі на плані, 0 – усередині.
         public double Near(P2 p)
         {
@@ -102,6 +103,8 @@ namespace Skan3D
         public static string FloorName(int f) => f < 0 ? f == -1 ? "Підвал" : $"Підвал, рівень {-f}" : f + " поверх";
         public bool? Wet; /// Drawn – накреслена в програмі, а не знята телефоном; Yard – двір.
         /// Стеля: вид, відступ від плити в сантиметрах, ділянки. Підлога: покриття, зони підігріву.
+        /// Підлога з плитки по всій кімнаті: так вказано або так заведено для кухні й мокрих кімнат.
+        public bool Tiled => Cover == "tile" || Cover == "" && (IsWet || Net.Kitchen(this));
         public string Ceil = "conc", Cover = ""; public double Drop; public List<Piece> Up = new List<Piece>(), Down = new List<Piece>();
         public bool Drawn, Yard;
         public bool IsWet => Wet ?? (Yard || new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
@@ -165,7 +168,7 @@ namespace Skan3D
             {
                 double[] m = Nums(t["center"]), a = Nums(t["axis"]), s = Nums(t["size"]);
                 var u = new P2(a[0], a[2]).Unit; var v = new P2(-u.Y, u.X); var o = new P2(m[0], m[2]);
-                r.Things.Add(new Thing { Name = (string)t["name"], Height = s[1], Corners = new[] { o - u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) + v * (s[2] / 2), o - u * (s[0] / 2) + v * (s[2] / 2) } });
+                double low = m[1] - s[1] / 2 - r.FloorY; r.Things.Add(new Thing { Name = (string)t["name"], Height = s[1], Low = low > 0.3 ? Math.Round(low, 3) : 0, Corners = new[] { o - u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) - v * (s[2] / 2), o + u * (s[0] / 2) + v * (s[2] / 2), o - u * (s[0] / 2) + v * (s[2] / 2) } });
             }
             return r.Finish();
         }
@@ -558,7 +561,7 @@ namespace Skan3D
         {
             var c = (t.Corners[0] + t.Corners[2]) * 0.5; var w = Walls.Where(x => x.Real).OrderBy(x => Off(x, c)).FirstOrDefault(); if (w == null) return t;
             P2 u = (w.Sb - w.Sa).Unit, v = new P2(-u.Y, u.X), x1 = (w.B - w.A).Unit, y1 = new P2(-x1.Y, x1.X); double shift = (c - w.Sa).Dot(u) * (w.K - 1);
-            return new Thing { Name = t.Name, Height = t.Height, Corners = t.Corners.Select(p => w.A + x1 * ((p - w.Sa).Dot(u) + shift) + y1 * (p - w.Sa).Dot(v)).ToArray() };
+            return new Thing { Name = t.Name, Height = t.Height, Low = t.Low, Corners = t.Corners.Select(p => w.A + x1 * ((p - w.Sa).Dot(u) + shift) + y1 * (p - w.Sa).Dot(v)).ToArray() };
         }
 
         /// Місце позначки на плані, трохи всередину кімнати.

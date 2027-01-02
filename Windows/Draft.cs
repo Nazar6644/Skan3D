@@ -16,7 +16,7 @@ namespace Skan3D
     class DraftHole { public int Id, Edge, Side; public double X, W, H, Bottom; public string Kind = "doors"; public bool Slave; public DraftHole Copy() => (DraftHole)MemberwiseClone(); }
 
     /// Меблі чи техніка, прийняті з тривимірної сцени: центр, розміри й напрям довшого боку.
-    class DraftThing { public string Name = ""; public double X, Y, W, D, H, Ux = 1, Uy; }
+    class DraftThing { public string Name = ""; public double X, Y, W, D, H, Low, Ux = 1, Uy; }
 
     /// Кімната чи двір, накреслені вручну. Pts – внутрішні кути за годинниковою стрілкою, пари x, y у метрах, спільні для всього проєкту.
     class DraftRoom
@@ -103,7 +103,7 @@ namespace Skan3D
         static string Text(DraftRoom d, string project)
         {
             object[] Holes(string kind) => d.Holes.Where(h => h.Kind == kind).Select(h => { var a = d.P(h.Edge) + d.U(h.Edge) * h.X; return Plane(a, a + d.U(h.Edge) * h.W, h.H, h.Bottom); }).ToArray();
-            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["split"] = d.Split, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = d.Things.Select(t => new Dictionary<string, object> { ["name"] = t.Name, ["center"] = new[] { t.X, t.H / 2, t.Y }, ["axis"] = new[] { t.Ux, 0, t.Uy }, ["size"] = new[] { t.W, t.H, t.D } }).ToArray() });
+            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["split"] = d.Split, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = d.Things.Select(t => new Dictionary<string, object> { ["name"] = t.Name, ["center"] = new[] { t.X, t.Low + t.H / 2, t.Y }, ["axis"] = new[] { t.Ux, 0, t.Uy }, ["size"] = new[] { t.W, t.H, t.D } }).ToArray() });
         }
         static int SplitOf(string dir) { var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(dir, "kimnata.json"), Encoding.UTF8), "\"split\":(\\d+)"); return m.Success ? int.Parse(m.Groups[1].Value) : 0; }
         static string Bin(string root) => Path.Combine(root, "Прибрані кімнати");
