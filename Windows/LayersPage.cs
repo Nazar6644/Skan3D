@@ -155,7 +155,7 @@ namespace Skan3D
         /// Кімнати одного креслення чи одного обходу стоять на своїх місцях, решта лягає поруч у ряд.
         public static Dictionary<Room, P2> Spread(IEnumerable<Room> rooms)
         {
-            var at = new Dictionary<Room, P2>(); double? next = null, top = null; foreach (var g in rooms.Where(r => r.Walls.Count > 0 || r.Drawn).GroupBy(r => r.Drawn ? " " : r.Walk != "" ? "w" + r.Walk : "x" + r.Folder).OrderBy(g => g.Key == " " ? 0 : g.Key[0] == 'w' ? 1 : 2).ThenBy(g => g.Min(r => r.Folder), StringComparer.Ordinal))
+            var at = new Dictionary<Room, P2>(); double? next = null, top = null; foreach (var g in rooms.Where(r => r.Walls.Count > 0 || r.Drawn).GroupBy(r => r.Group == " " ? " " : r.Walk != "" ? "w" + r.Walk : "x" + r.Folder).OrderBy(g => g.Key == " " ? 0 : g.Key[0] == 'w' ? 1 : 2).ThenBy(g => g.Min(r => r.Folder), StringComparer.Ordinal))
             {
                 var p = g.SelectMany(r => r.Walls.SelectMany(w => new[] { w.A, w.B }).Select(q => r.Fixed ? r.Back(q) : q)).ToList(); if (p.Count == 0) { foreach (var r in g) at[r] = new P2(); continue; } double x0 = p.Min(q => q.X), y0 = p.Min(q => q.Y); bool stay = g.Key == " " || next == null && g.Key[0] == 'w'; var by = stay ? new P2() : new P2((next ?? 0) - x0, (top ?? 0) - y0);
                 foreach (var r in g) at[r] = by; next = p.Max(q => q.X) + by.X + (stay ? 1.2 : 0.8); if (top == null) top = y0 + by.Y;

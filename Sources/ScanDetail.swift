@@ -59,8 +59,10 @@ enum ModelLoader {
 
 struct LibraryView: View {
     let goScan: () -> Void
+    let link: () -> Void
     @State private var scans: [Scan] = []
     @State private var doomed: Scan?
+    @State private var failure: String?
 
     var body: some View {
         NavigationStack {
@@ -84,16 +86,18 @@ struct LibraryView: View {
             }
             .background(Ink.paper.ignoresSafeArea())
             .navigationTitle("Мої скани")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { LinkPill(open: link) } }
         }
         .onAppear(perform: reload)
         .onReceive(NotificationCenter.default.publisher(for: .scansChanged)) { _ in reload() }
         .confirmationDialog("Видалити скан із телефона?", isPresented: Binding(get: { doomed != nil }, set: { if !$0 { doomed = nil } }),
                             titleVisibility: .visible) {
             Button("Видалити", role: .destructive) {
-                if let d = doomed { try? FileManager.default.removeItem(at: d.folder) }
+                do { if let d = doomed { try FileManager.default.removeItem(at: d.folder) } } catch { failure = error.localizedDescription }
                 reload()
             }
-        } message: { Text("Копія на ноутбуці залишиться, якщо її вже передано.") }
+        } message: { Text("Копія на комп'ютері залишиться, якщо її вже передано.") }
+        .alert("Скан не видалено", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("Зрозуміло") {} } message: { Text(failure ?? "") }
     }
     private func reload() { scans = ScanStore.all() }
 }
@@ -101,6 +105,7 @@ struct LibraryView: View {
 struct ScanCard: View {
     let scan: Scan
     @State private var image: UIImage?
+    @State private var size: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
@@ -108,15 +113,15 @@ struct ScanCard: View {
                 if let image { Image(uiImage: image).resizable().scaledToFit().padding(scan.picture == nil ? 6 : 0) }
                 else { Image(systemName: scan.kind == WebServer.inbox ? "tray.and.arrow.down" : "doc").font(.title).foregroundStyle(Ink.soft) }
             }
-            .aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 6))
+            .aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 1) {
                 Text(scan.kind).font(.headline).foregroundStyle(Ink.ink).lineLimit(1)
-                Text(scan.date, format: .dateTime.day().month().hour().minute()).font(.subheadline).foregroundStyle(Ink.soft)
+                Text(size ?? scan.date.formatted(.dateTime.day().month().hour().minute().locale(Locale(identifier: "uk")))).font(.subheadline).foregroundStyle(Ink.soft).lineLimit(1)
             }
         }
         .task(id: scan.id) {
             let s = scan
-            image = await Task.detached(priority: .utility) { ModelLoader.thumbnail(s) }.value
+            (image, size) = await Task.detached(priority: .utility) { (ModelLoader.thumbnail(s), ModelSize.read(s).map { ModelSize.text($0) }) }.value
         }
     }
 }
@@ -139,13 +144,17 @@ struct PhotoThumb: View {
 }
 
 struct ScanDetailView: View {
-    let scan: Scan
+    @State var scan: Scan
     @State private var preview: URL?
     @State private var scene: SCNScene?
+    @State private var size: SIMD3<Float>?
+    @State private var naming = false
+    @State private var name = ""
+    @State private var failure: String?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 if scan.model != nil {
                     ZStack {
                         GraphPaper()
@@ -153,10 +162,11 @@ struct ScanDetailView: View {
                             SceneView(scene: scene, pointOfView: scene.rootNode.childNode(withName: "camera", recursively: false),
                                       options: [.allowsCameraControl, .autoenablesDefaultLighting])
                         } else { ProgressView() }
-                    }.frame(height: 340)
+                    }.frame(height: 320)
                 } else if let p = scan.picture, let i = UIImage(contentsOfFile: p.path) {
                     Image(uiImage: i).resizable().scaledToFit()
                 }
+                if let size { PrintCard(scan: scan, raw: size) }
                 VStack(spacing: 0) {
                     let shots = scan.files.filter { $0.lastPathComponent.hasPrefix("foto-") }
                     if !shots.isEmpty {
@@ -187,11 +197,29 @@ struct ScanDetailView: View {
         }
         .background(Ink.paper.ignoresSafeArea())
         .navigationTitle(scan.kind).navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Назвати", systemImage: "pencil") { name = scan.kind; naming = true } } }
+        .alert("Назва", isPresented: $naming) {
+            TextField("Наприклад, Кухоль", text: $name)
+            Button("Зберегти") { rename() }
+            Button("Скасувати", role: .cancel) {}
+        }
+        .alert("Не вийшло", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { Button("Зрозуміло") {} } message: { Text(failure ?? "") }
         .quickLookPreview($preview)
-        .task {
-            guard let u = scan.model else { return }
+        .task(id: scan.id) {
+            let s = scan
+            size = await Task.detached(priority: .userInitiated) { ModelSize.read(s) }.value
+            guard let u = scan.model, scene == nil else { return }
             scene = await Task.detached { ModelLoader.scene(u) }.value
         }
+    }
+
+    private func rename() {
+        let stamp = scan.folder.lastPathComponent.suffix(20)
+        do {
+            try ScanStore.rename(scan, name)
+            if let s = ScanStore.all().first(where: { $0.folder.lastPathComponent.hasSuffix(stamp) }) { scan = s }
+            NotificationCenter.default.post(name: .scansChanged, object: nil)
+        } catch { failure = error.localizedDescription }
     }
 
     static func purpose(_ f: URL) -> String {
@@ -211,7 +239,7 @@ struct ScanDetailView: View {
         case "usdz": return "Модель у кольорі"
         case "obj": return "Модель для Blender"
         case "zip": return "Архів фото"
-        case "s3d": return "Запис для ноутбука"
+        case "s3d": return "Запис для комп'ютера"
         default: return "Файл"
         }
     }

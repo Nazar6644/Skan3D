@@ -3,11 +3,22 @@ import Network
 
 extension Notification.Name { static let scansChanged = Notification.Name("scansChanged") }
 
+/// Чим сервер одного додатка відрізняється від іншого.
+struct ServerKind {
+    var port: UInt16 = 8080, service = "_skan3d._tcp", title = "Скан 3D"
+    var scans: () -> [Scan] = { ScanStore.all().filter { $0.name != WebServer.inbox } }
+    /// Власні адреси додатка: прочитати коротку відповідь або прийняти файл. nil і false – такої адреси немає.
+    var get: (([String]) -> Data?)?
+    var put: (([String], URL) -> Bool)?
+}
+
 /// Сервер додатка. Ноутбук говорить із ним через зашифрований канал: по Wi-Fi, точці доступу або кабелю.
 /// Звичайний браузер працює без шифрування, тому вмикається окремо й лише на час показу екрана.
 final class WebServer: ObservableObject {
     static let shared = WebServer()
     static let inbox = "З комп'ютера"
+    /// Задається на старті додатка, до першого звертання до shared.
+    static var kind = ServerKind()
 
     @Published var address: String?
     @Published var error: String?
@@ -24,7 +35,7 @@ final class WebServer: ObservableObject {
     private var listener: NWListener?
     private var wanted = false
     private var bonjour = true
-    private var port: UInt16 = 8080
+    private var port: UInt16 = WebServer.kind.port
     private var sharing = false
     private let queue = DispatchQueue(label: "ua.skan3d.web")
     private let store: KeyStore
@@ -72,7 +83,7 @@ final class WebServer: ObservableObject {
     /// Після повернення в додаток: зв'язок потрібен і тоді, коли ноутбук ще лише з'єднують.
     func resume() { if paired || sharing { start(port: port) } }
 
-    func start(port: UInt16 = 8080) {
+    func start(port: UInt16 = WebServer.kind.port) {
         self.port = port
         wanted = true
         guard listener == nil else { address = Self.localIP().map { "http://\($0):\(port)/" }; return }
@@ -86,7 +97,7 @@ final class WebServer: ObservableObject {
             }
             let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!)
             // Ноутбук знаходить телефон за цим оголошенням, без перебору адрес.
-            if bonjour { l.service = NWListener.Service(name: nil, type: "_skan3d._tcp") }
+            if bonjour { l.service = NWListener.Service(name: nil, type: Self.kind.service) }
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
             l.stateUpdateHandler = { [weak self, weak l] state in
                 DispatchQueue.main.async {
@@ -235,7 +246,7 @@ final class WebServer: ObservableObject {
             return send(c, "404 Not Found", "Перевір адресу та чи ввімкнено на телефоні доступ через браузер.")
         }
         if r.path.count == 1 { return send(c, "200 OK", page(given)) }
-        if r.path[1] == "zip", r.path.count == 3, let scan = ScanStore.all().first(where: { $0.name == r.path[2] }) {
+        if r.path[1] == "zip", r.path.count == 3, let scan = Self.kind.scans().first(where: { $0.name == r.path[2] }) {
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".zip")
             do {
                 try ScanStore.zip(scan.folder, to: tmp)
@@ -252,7 +263,7 @@ final class WebServer: ObservableObject {
 
     /// Шукаємо лише серед справжніх сканів, тому вийти за межі теки неможливо.
     private func find(_ scan: String, _ file: String) -> URL? {
-        ScanStore.all().first { $0.name == scan }?.files.first { $0.lastPathComponent == file }
+        Self.kind.scans().first { $0.name == scan }?.files.first { $0.lastPathComponent == file }
     }
 
     // MARK: - Програма для Windows
@@ -263,12 +274,17 @@ final class WebServer: ObservableObject {
             return sendFile(c, file, as: r.path[2], deleteAfter: false, from: UInt64(r.headers["x-from"] ?? "") ?? 0)
         }
         if r.path.count == 2, r.path[0] == "upload", r.method == "PUT" { return upload(c, r) }
+        if r.path.first == "v" {
+            let path = Array(r.path.dropFirst())
+            if r.method == "PUT", let put = Self.kind.put { return receive(c, r) { put(path, $0) } }
+            if r.method == "GET", let d = Self.kind.get?(path) { return reply(c, "200 OK", "application/json", d) }
+        }
         plain(c, "404 Not Found", "")
     }
 
     /// Рядок на файл: скан, файл, розмір, час. Імена закодовано, тому табуляція безпечна.
     private func list() -> String {
-        ScanStore.all().filter { $0.name != Self.inbox }.map { s -> String in
+        Self.kind.scans().map { s -> String in
             var out = ""
             for f in s.files {
                 // Новий URL, бо старий пам'ятає попередній розмір файлу.
@@ -288,8 +304,23 @@ final class WebServer: ObservableObject {
 
     private func upload(_ c: Link, _ r: Request) {
         let name = (r.path[1] as NSString).lastPathComponent
-        guard !name.isEmpty, !name.hasPrefix("."), name != "/", let size = Int(r.headers["content-length"] ?? ""),
-              size > 0, size <= 1_000_000_000 else { return plain(c, "400 Bad Request", "") }
+        guard !name.isEmpty, !name.hasPrefix("."), name != "/" else { return plain(c, "400 Bad Request", "") }
+        receive(c, r) { tmp in
+            do {
+                let folder = ScanStore.documents.appendingPathComponent(Self.inbox, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let target = folder.appendingPathComponent(name)
+                if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+                try FileManager.default.moveItem(at: tmp, to: target)
+                DispatchQueue.main.async { NotificationCenter.default.post(name: .scansChanged, object: nil) }
+                return true
+            } catch { return false }
+        }
+    }
+
+    /// Складає тіло запиту в тимчасовий файл і віддає його додатку.
+    private func receive(_ c: Link, _ r: Request, _ done: @escaping (URL) -> Bool) {
+        guard let size = Int(r.headers["content-length"] ?? ""), size > 0, size <= 1_000_000_000 else { return plain(c, "400 Bad Request", "") }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         FileManager.default.createFile(atPath: tmp.path, contents: nil)
         guard let handle = try? FileHandle(forWritingTo: tmp) else { return plain(c, "500 Internal Server Error", "") }
@@ -311,19 +342,12 @@ final class WebServer: ObservableObject {
                 }
                 return
             }
-            do {
-                try handle.close()
-                let folder = ScanStore.root.appendingPathComponent(Self.inbox, isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let target = folder.appendingPathComponent(name)
-                if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
-                try FileManager.default.moveItem(at: tmp, to: target)
-                DispatchQueue.main.async { NotificationCenter.default.post(name: .scansChanged, object: nil) }
-                plain(c, "200 OK", "")
-            } catch {
+            guard (try? handle.close()) != nil, done(tmp) else {
                 fail()
-                plain(c, "500 Internal Server Error", "")
+                return plain(c, "500 Internal Server Error", "")
             }
+            try? FileManager.default.removeItem(at: tmp)
+            plain(c, "200 OK", "")
         }
         write(r.body, size)
     }
@@ -371,12 +395,15 @@ final class WebServer: ObservableObject {
         }
     }
 
+    /// Чи є зв'язок із комп'ютером просто зараз.
+    var live: Bool { lastSeen.map { Date().timeIntervalSince($0) < 12 } ?? false }
+
     // MARK: - Сторінка
 
     private func page(_ code: String) -> String {
-        let scans = ScanStore.all()
-        guard !scans.isEmpty else { return "<h1>Скан 3D</h1><p>Сканів поки немає.</p>" }
-        var out = "<h1>Скан 3D</h1>"
+        let scans = Self.kind.scans()
+        guard !scans.isEmpty else { return "<h1>\(Self.kind.title)</h1><p>Поки нічого немає.</p>" }
+        var out = "<h1>\(Self.kind.title)</h1>"
         for s in scans {
             let scan = Self.encode(s.name)
             out += "<section><h2>\(Self.escape(s.name))</h2><ul>"
@@ -394,7 +421,7 @@ final class WebServer: ObservableObject {
     private static func wrap(_ body: String) -> String {
         """
         <!DOCTYPE html><html lang="uk"><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width"><title>Скан 3D</title><style>
+        <meta name="viewport" content="width=device-width"><title>\(Self.kind.title)</title><style>
         :root{color-scheme:light dark}
         body{font:17px/1.5 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px}
         section{border-top:1px solid #8886;padding:16px 0}h2{font-size:19px;margin:0 0 8px}

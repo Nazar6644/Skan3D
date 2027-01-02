@@ -148,7 +148,7 @@ namespace Skan3D
         public static async Task<string> Find(IEnumerable<string> known, int port = 8080, string service = "_skan3d", bool sweep = true)
         {
             if (await IsPhone(Cable + ":" + port)) return Cable + ":" + port;
-            var old = known.Where(k => !string.IsNullOrEmpty(k) && !k.StartsWith(Cable)).Select(k => k.Split(':')[0] + ":" + port).ToList();
+            var old = known.Where(k => !string.IsNullOrEmpty(k) && !k.StartsWith(Cable)).Select(k => k.EndsWith(":8080") || k.EndsWith(":8081") ? k.Split(':')[0] + ":" + port : k).ToList();
             var nets = Networks();
             var quick = First(old, 2500, 16);
             var told = Announced(nets, 1500, port, service);

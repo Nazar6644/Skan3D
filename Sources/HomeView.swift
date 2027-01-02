@@ -2,39 +2,31 @@ import SwiftUI
 
 struct RootView: View {
     @State var tab = 0
+    @State var linking = false
     @ObservedObject private var server = WebServer.shared
     var body: some View {
         TabView(selection: $tab) {
-            StartView().tabItem { Label("Сканувати", systemImage: "viewfinder") }.tag(0)
-            LibraryView(goScan: { tab = 0 }).tabItem { Label("Мої скани", systemImage: "square.grid.2x2") }.tag(1)
-            TransferView().tabItem { Label("Ноутбук", systemImage: "laptopcomputer") }.tag(2)
+            StartView(link: { linking = true }).tabItem { Label("Сканувати", systemImage: "viewfinder") }.tag(0)
+            LibraryView(goScan: { tab = 0 }, link: { linking = true }).tabItem { Label("Мої скани", systemImage: "square.grid.2x2") }.tag(1)
         }
         .tint(Ink.petrol)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let f = server.sending {
-                Label("Передаю на ноутбук: \(f)", systemImage: "arrow.up.circle.fill")
-                    .font(.subheadline).lineLimit(1).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8).padding(.horizontal, 16).background(Ink.petrol)
-            }
-        }
+        .sheet(isPresented: $linking) { TransferView() }
         // Доки йде передача, екран не гасне: інакше iOS обірве зв'язок.
         .onChange(of: server.sending == nil) { _, idle in Awake.set("send", !idle) }
     }
 }
 
 struct StartView: View {
+    let link: () -> Void
     @State private var mode: ScanMode?
     var body: some View {
-        NavigationStack {
-            // Усе вміщається на екран; гортання вмикається лише з дуже великим шрифтом.
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Ink.paper.ignoresSafeArea())
-            .navigationTitle("Скан 3D").navigationBarTitleDisplayMode(.inline)
+        // Усе вміщається на екран; гортання вмикається лише з дуже великим шрифтом.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Ink.paper.ignoresSafeArea())
         .fullScreenCover(item: $mode) { ScanFlow(mode: $0) }
         .onChange(of: mode) { _, now in
             if now == nil { NotificationCenter.default.post(name: .scansChanged, object: nil) }
@@ -42,39 +34,45 @@ struct StartView: View {
     }
 
     private var content: some View {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Якого розміру річ?").font(.title2.bold()).foregroundStyle(Ink.ink).padding(.horizontal, 20)
-                    TapePicker { mode = $0 }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Лише виміряти").font(.headline).foregroundStyle(Ink.ink)
-                        HStack(spacing: 12) {
-                            measure(.measureRoom)
-                            measure(.measureObject)
-                        }
-                    }.padding(.horizontal, 20)
-                    Button { mode = .photos } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: ScanMode.photos.icon).foregroundStyle(Ink.petrol)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ScanMode.photos.title).foregroundStyle(Ink.ink)
-                                Text(ScanMode.photos.detail).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading)
-                            }
-                        }
-                    }.padding(.horizontal, 20)
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Скан 3D").font(.largeTitle.bold()).foregroundStyle(Ink.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                LinkPill(open: link)
+            }.padding(.horizontal, 20)
+            Text("Якого розміру річ?").font(.title3.bold()).foregroundStyle(Ink.ink).padding(.horizontal, 20)
+            TapePicker { mode = $0 }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Лише виміряти").font(.title3.bold()).foregroundStyle(Ink.ink)
+                HStack(spacing: 12) {
+                    measure(.measureObject)
+                    measure(.measureRoom)
                 }
-                .padding(.vertical, 8)
+            }.padding(.horizontal, 20)
+            Button { mode = .photos } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: ScanMode.photos.icon).foregroundStyle(Ink.petrol)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ScanMode.photos.title).foregroundStyle(Ink.ink)
+                        Text(ScanMode.photos.detail).font(.subheadline).foregroundStyle(Ink.soft).multilineTextAlignment(.leading)
+                    }
+                }
+            }.padding(.horizontal, 20)
+        }
+        .padding(.vertical, 14)
     }
 
     private func measure(_ m: ScanMode) -> some View {
         Button { mode = m } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: m.icon).font(.title2).foregroundStyle(Ink.petrol)
                 Text(m.title).font(.headline).foregroundStyle(Ink.ink)
             }
-            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).padding(12)
-            .background(Ink.sheet, in: RoundedRectangle(cornerRadius: 6))
+            .frame(maxWidth: .infinity, minHeight: 36).padding(12)
+            .background(Ink.sheet, in: RoundedRectangle(cornerRadius: 12))
         }
         .disabled(!m.isAvailable).opacity(m.isAvailable ? 1 : 0.5)
+        .accessibilityLabel("Виміряти: \(m.title)")
     }
 }
 

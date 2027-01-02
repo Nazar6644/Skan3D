@@ -110,7 +110,7 @@ final class MeasureObjectModel: ObservableObject {
             }
             let l = mm(mid(\.length)), w = mm(mid(\.width)), h = mm(mid(\.height))
             title = "\(l) × \(w) × \(h) мм"
-            detail = String(format: "Довжина × ширина × висота. Площа зверху %.1f см²", mid(\.area) * 10_000)
+            detail = "Довжина × ширина × висота. Площа зверху " + RoomReport.comma("%.1f см²", mid(\.area) * 10_000)
             let p = r.corners.map { c -> SIMD3<Float> in
                 let v = pose * SIMD4<Float>(c.x, -c.y, -c.z, 1)
                 return SIMD3<Float>(v.x, v.y, v.z)

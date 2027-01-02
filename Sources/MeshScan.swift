@@ -29,7 +29,7 @@ final class MeshScanModel: ObservableObject {
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    let mesh = Self.merge(anchors)
+                    let mesh = LidarMesh.merge(anchors)
                     guard !mesh.indices.isEmpty else { throw ScanError.emptyMesh }
                     let folder = try ScanStore.newFolder("Вільний скан")
                     try mesh.writeSTL(to: folder.appendingPathComponent("scan.stl"), millimetersPerUnit: 1000)
@@ -40,26 +40,6 @@ final class MeshScanModel: ObservableObject {
             }
             saving = false
         }
-    }
-
-    nonisolated static func merge(_ anchors: [ARMeshAnchor]) -> TriangleMesh {
-        var out = TriangleMesh()
-        for a in anchors {
-            let g = a.geometry
-            let base = UInt32(out.positions.count)
-            let vp = g.vertices.buffer.contents().advanced(by: g.vertices.offset)
-            for i in 0..<g.vertices.count {
-                let f = vp.advanced(by: i * g.vertices.stride).assumingMemoryBound(to: Float.self)
-                let w = a.transform * SIMD4<Float>(f[0], f[1], f[2], 1)
-                out.positions.append(SIMD3<Float>(w.x, w.y, w.z))
-            }
-            guard g.faces.bytesPerIndex == 4 else { continue }
-            let ip = g.faces.buffer.contents().assumingMemoryBound(to: UInt32.self)
-            for i in 0..<(g.faces.count * g.faces.indexCountPerPrimitive) {
-                out.indices.append(base + ip[i])
-            }
-        }
-        return out
     }
 }
 

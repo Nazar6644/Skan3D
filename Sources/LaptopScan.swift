@@ -65,7 +65,7 @@ final class LaptopScanModel: NSObject, ObservableObject, ARSessionDelegate {
             let ci = CIImage(cvPixelBuffer: image).transformed(by: CGAffineTransform(scaleX: s, y: s))
             var failure: Error?
             if let jpeg = self.context.jpegRepresentation(of: ci, colorSpace: CGColorSpaceCreateDeviceRGB()) {
-                let (d, w, h) = Self.depth(map)
+                let (d, w, h) = LidarMesh.depth(map)
                 do {
                     try writer.add(pose: pose, k: SIMD4<Float>(k[0][0], k[1][1], k[2][0], k[2][1]) * Float(s),
                                    width: Int(ci.extent.width), height: Int(ci.extent.height), jpeg: jpeg,
@@ -81,18 +81,6 @@ final class LaptopScanModel: NSObject, ObservableObject, ARSessionDelegate {
                 if self.frames >= Self.limit, self.recording { self.finish() }
             }
         }
-    }
-
-    nonisolated static func depth(_ b: CVPixelBuffer) -> ([UInt16], Int, Int) {
-        CVPixelBufferLockBaseAddress(b, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
-        let w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b), row = CVPixelBufferGetBytesPerRow(b)
-        var out = [UInt16](repeating: 0, count: w * h)
-        for y in 0..<h {
-            let line = CVPixelBufferGetBaseAddress(b)!.advanced(by: y * row).assumingMemoryBound(to: Float.self)
-            for x in 0..<w where line[x].isFinite && line[x] > 0 && line[x] < 60 { out[y * w + x] = UInt16(line[x] * 1000) }
-        }
-        return (out, w, h)
     }
 
     nonisolated private static func bytes(_ b: CVPixelBuffer) -> [UInt8] {

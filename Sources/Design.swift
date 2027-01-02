@@ -14,6 +14,10 @@ enum Ink {
     static let soft = dyn(0x4A666E, 0x9DB8B9)
     static let petrol = dyn(0x0A5E68, 0x6CCBC8)
     static let line = dyn(0xB9CBC9, 0x2A4A53)
+    static let good = dyn(0x1F8A52, 0x4CC38A)
+    static let goodText = dyn(0x145636, 0x8AD3A8)
+    static let goodBack = dyn(0xDFF1E6, 0x1D3B2C)
+    static let bad = dyn(0xA63A1C, 0xF0A184)
     static let tape = Color(red: 0.965, green: 0.745, blue: 0.13)
     static let onTape = Color(red: 0.07, green: 0.19, blue: 0.23)
 }

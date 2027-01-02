@@ -1,31 +1,29 @@
 import SwiftUI
 
 enum ScanMode: String, Identifiable, CaseIterable {
-    case small, object, laptop, mesh, room, photos, measureRoom, measureObject
+    case small, object, laptop, mesh, photos, measureRoom, measureObject
     var id: String { rawValue }
     /// Порядок на стрічці: від найменшого до найбільшого.
-    static let tape: [ScanMode] = [.small, .object, .laptop, .mesh, .room]
+    static let tape: [ScanMode] = [.small, .object, .laptop, .mesh]
 
     var title: String {
         switch self {
-        case .small: return "Дрібний предмет"
+        case .small: return "Дрібна деталь"
         case .object: return "Предмет"
-        case .laptop: return "Скан для ноутбука"
-        case .mesh: return "Вільний скан"
-        case .room: return "Приміщення"
-        case .photos: return "Фото для комп'ютера"
+        case .laptop: return "Крісло чи стіл"
+        case .mesh: return "Велика річ"
+        case .photos: return "Серія фото для комп'ютера"
         case .measureRoom: return "Кімнату"
-        case .measureObject: return "Предмет"
+        case .measureObject: return "Річ"
         }
     }
     var detail: String {
         switch self {
-        case .small: return "Деталь чи фігурка. Крутиш її перед камерою"
-        case .object: return "Кухоль, іграшка, ваза. Обходиш навколо"
-        case .laptop: return "Крісло, стіл. Детально, модель складе ноутбук"
+        case .small: return "Крутиш її перед камерою"
+        case .object: return "Обходиш навколо: кухоль, іграшка"
+        case .laptop: return "Детально, модель складе комп'ютер"
         case .mesh: return "Авто, меблі, двір. Швидко, груба форма"
-        case .room: return "Стіни з фото, вікна, меблі та план із розмірами"
-        case .photos: return "Серія фото в архіві для Meshroom чи RealityScan"
+        case .photos: return "Архів для Meshroom чи RealityScan"
         case .measureRoom: return "Стіни, вікна, площа"
         case .measureObject: return "До міліметрів"
         }
@@ -37,7 +35,6 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .object: return "15 см"
         case .laptop: return "50 см"
         case .mesh: return "1 м"
-        case .room: return "3 м"
         default: return ""
         }
     }
@@ -61,21 +58,18 @@ enum ScanMode: String, Identifiable, CaseIterable {
         case .laptop: return [
             ("record.circle", "Натисни запис і повільно веди камерою за 0,5–1,5 м від речі."),
             ("arrow.triangle.2.circlepath", "Зроби два кола на різній висоті, щоб не лишилося дірок."),
-            ("laptopcomputer", "Не закривай додаток, доки запис передається. Модель складе ноутбук.")]
+            ("laptopcomputer", "Не закривай додаток, доки запис передається. Модель складе комп'ютер.")]
         case .mesh: return [
             ("viewfinder", "Води камерою, доки кольорова сітка не вкриє річ."),
             ("tortoise", "Рухайся повільно: так форма точніша."),
             ("scissors", "Зайве довкола потім обріжеш у Blender.")]
-        case .room: return [
-            ("figure.walk", "Іди колом за крок-два від стін і тримай телефон на протилежну стіну. Фото зробляться самі."),
-            ("map", "Жовте на мініплані ще без фото: наведи туди камеру. Щит чи стояк зніми кнопкою «Фото місця»."),
-            ("curtains.closed", "Дзеркала завісь: крізь них сканер бачить зайву кімнату.")]
         case .photos: return [
             ("photo.stack", "Обходь предмет: сусідні фото мають перекриватися на дві третини."),
             ("lock.open.rotation", "Зроби 40–80 знімків з різної висоти.")]
         case .measureRoom: return [
             ("arrow.left.and.right", "Повільно веди камерою вздовж стін: розміри з'являться самі."),
-            ("plus", "Наведи хрестик на стіну чи вікно, щоб побачити площу.")]
+            ("plus", "Наведи хрестик на стіну чи вікно, щоб побачити площу."),
+            ("square.and.arrow.up", "Збережеться план у PDF і DXF. Проєкт електрики роби у VOLTUM.")]
         case .measureObject: return [
             ("arrow.down.to.line", "Тримай телефон прямо над предметом, за 25–50 см."),
             ("square.dashed", "Предмет має лежати на рівній однотонній поверхні.")]

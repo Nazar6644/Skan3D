@@ -3,6 +3,10 @@ options:
   bundleIdPrefix: ua.skan3d
   deploymentTarget:
     iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
 targets:
   Skan3D:
     type: application
@@ -12,9 +16,9 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Скан 3D
-        CFBundleShortVersionString: "1.9"
-        CFBundleVersion: "10"
-        NSCameraUsageDescription: Камера потрібна, щоб сканувати предмети й приміщення.
+        CFBundleShortVersionString: "2.0"
+        CFBundleVersion: "11"
+        NSCameraUsageDescription: Камера потрібна, щоб сканувати й вимірювати речі та кімнати.
         NSLocalNetworkUsageDescription: Потрібно, щоб передавати скани на комп'ютер по Wi-Fi.
         NSBonjourServices: [_skan3d._tcp]
         UIFileSharingEnabled: true
@@ -24,8 +28,46 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ua.skan3d.app
-        SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  Voltum:
+    type: application
+    platform: iOS
+    sources:
+      - Voltum
+      - Sources/CameraParts.swift
+      - Sources/Design.swift
+      - Sources/LidarMesh.swift
+      - Sources/Linger.swift
+      - Sources/LinkPill.swift
+      - Sources/MiniMap.swift
+      - Sources/Plan2D.swift
+      - Sources/RoomDetail.swift
+      - Sources/RoomExport.swift
+      - Sources/RoomPhotos.swift
+      - Sources/RoomReport.swift
+      - Sources/RoomVision.swift
+      - Sources/ScanStore.swift
+      - Sources/SecureLink.swift
+      - Sources/STL.swift
+      - Sources/TransferView.swift
+      - Sources/WebServer.swift
+    info:
+      path: Generated/Voltum.plist
+      properties:
+        CFBundleDisplayName: VOLTUM
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSCameraUsageDescription: Камера показує точки й кабелі на стіні, обмірює кімнати та знімає приховані роботи.
+        NSMicrophoneUsageDescription: Мікрофон записує голосові нотатки до плану.
+        NSLocalNetworkUsageDescription: Потрібно, щоб обмінюватися проєктами з програмою VOLTUM на комп'ютері.
+        NSBonjourServices: [_voltum._tcp]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.skan3d.voltum
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   Preview:
     type: application
@@ -34,26 +76,43 @@ targets:
       - Tests/preview
       - Tests/plan/Demo.swift
       - Sources/Assets.xcassets
+      - Sources/CameraParts.swift
       - Sources/Design.swift
-      - Sources/Modes.swift
       - Sources/HomeView.swift
+      - Sources/Linger.swift
+      - Sources/LinkPill.swift
+      - Sources/ModelSize.swift
+      - Sources/Modes.swift
+      - Sources/Plan2D.swift
       - Sources/ScanDetail.swift
       - Sources/ScanStore.swift
+      - Sources/SecureLink.swift
+      - Sources/STL.swift
       - Sources/TransferView.swift
       - Sources/WebServer.swift
-      - Sources/SecureLink.swift
-      - Sources/CameraParts.swift
-      - Sources/RoomReview.swift
-      - Sources/RoomDetail.swift
-      - Sources/RoomScene.swift
-      - Sources/RoomPhotos.swift
-      - Sources/MiniMap.swift
-      - Sources/Plan2D.swift
-      - Sources/STL.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ua.skan3d.preview
-        SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  PreviewV:
+    type: application
+    platform: iOS
+    sources:
+      - Tests/previewV
+      - path: Voltum
+        excludes: [VoltumApp.swift, Walk.swift, WalkScreen.swift]
+      - Sources/CameraParts.swift
+      - Sources/Design.swift
+      - Sources/Linger.swift
+      - Sources/LinkPill.swift
+      - Sources/ScanStore.swift
+      - Sources/SecureLink.swift
+      - Sources/TransferView.swift
+      - Sources/WebServer.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ua.skan3d.previewv
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

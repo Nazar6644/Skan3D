@@ -109,7 +109,8 @@ namespace Skan3D
         public bool Drawn, Yard; /// Обхід, у якому кімнату зняли разом з іншими: їхні координати спільні. Site – номер об'єкта в телефоні.
         public string Walk = "", Site = "";
         /// Кімната знає своє місце серед інших.
-        public bool Fixed => Drawn || Walk != ""; public bool With(Room r) => Drawn && r.Drawn || Walk != "" && Walk == r.Walk;
+        /// Спільне місце: пробіл – креслення, інакше обхід. Кімнату, дозняту з прив'язкою до креслення, телефон позначає пробілом.
+        public string Group => Drawn ? " " : Walk; public bool Fixed => Group != ""; public bool With(Room r) => Fixed && Group == r.Group;
         public bool IsWet => Wet ?? (Yard || new[] { "ванн", "санв", "душ", "туал", "пральн" }.Any(w => (Name ?? "").ToLower().Contains(w)) || Things.Any(t => t.Name == "Ванна" || t.Name == "Унітаз"));
         public double? TapeHeight;
         public List<Thing> Things = new List<Thing>();
@@ -206,11 +207,11 @@ namespace Skan3D
             var high = new Dictionary<string, List<double>>(); string part = ""; double all = 2.7; var names = new List<string>(); var txt = Path.Combine(folder, "rozmiry.txt");
             if (File.Exists(txt)) foreach (var s in File.ReadAllLines(txt, Encoding.UTF8))
                 {
-                    var h = System.Text.RegularExpressions.Regex.Match(s, @"висота:? (\d+\.\d+) м", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                    var thing = System.Text.RegularExpressions.Regex.Match(s, @"^(.+): \d+\.\d+ м × \d+\.\d+ м × ");
+                    var h = System.Text.RegularExpressions.Regex.Match(s, @"висота:? (\d+[.,]\d+) м", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    var thing = System.Text.RegularExpressions.Regex.Match(s, @"^(.+): \d+[.,]\d+ м × \d+[.,]\d+ м × ");
                     if (thing.Success) { names.Add(thing.Groups[1].Value); continue; }
-                    if (s.StartsWith("Висота") && h.Success) all = double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture);
-                    else if (h.Success && s.Length > 0 && char.IsDigit(s[0])) { if (!high.ContainsKey(part)) high[part] = new List<double>(); high[part].Add(double.Parse(h.Groups[1].Value, CultureInfo.InvariantCulture)); }
+                    if (s.StartsWith("Висота") && h.Success) all = double.Parse(h.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
+                    else if (h.Success && s.Length > 0 && char.IsDigit(s[0])) { if (!high.ContainsKey(part)) high[part] = new List<double>(); high[part].Add(double.Parse(h.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture)); }
                     else if (s.Trim() != "") part = s.Trim();
                 }
             double High(string p, int k, double other) => high.TryGetValue(p, out var l) && k < l.Count ? l[k] : other;

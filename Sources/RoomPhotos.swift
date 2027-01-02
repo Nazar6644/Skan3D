@@ -159,6 +159,8 @@ struct RoomFile: Codable {
     }
     var format = "skan3d-room", version = 1
     var object = "", name = "", created = ""
+    /// Обхід зі спільними координатами та об'єкт у телефоні; nil – кімнату знято окремо.
+    var walk: String?, site: String?, floor: Int?
     var floorY: Float = 0
     var walls: [Surface] = [], doors: [Surface] = [], windows: [Surface] = [], openings: [Surface] = []
     var things: [Thing] = []
