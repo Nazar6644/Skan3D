@@ -148,6 +148,8 @@ namespace Skan3D
         }
         /// Один вибраний – це звичайний вибір, кілька – група.
         public void Settle() { SelLine = null; SelMark = Many.Count == 1 ? Many.First() : null; Sel = SelMark?.Wall >= 0 ? Room.Walls[SelMark.Wall] : null; if (Many.Count < 2) Many.Clear(); Invalidate(); Changed?.Invoke(); }
+        /// Вибір поставлено з програми, а не мишею.
+        public void Settle0() { Invalidate(); Changed?.Invoke(); }
         public override string Ask => SelMark == null || SelMark.Wall < 0 ? null : "Від: " + Room.Ref(SelMark, !Second).name;
         protected override void Exact(double cm)
         {

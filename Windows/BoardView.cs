@@ -195,7 +195,7 @@ namespace Skan3D
         }
         (string key, Line l, float x, bool top) GlandAt(PointF p) => glands.FirstOrDefault(q => { var a = Tag(q); return RectangleF.Inflate(a, 0.05f, 0.05f).Contains(p); });
         RectangleF Tag((string key, Line l, float x, bool top) q) { float w = q.key.StartsWith("e:") ? chip : (Cores(q.key).Length * Core0(q.top) + 0.12f); return new RectangleF(q.x - w / 2, q.top ? head - 1.25f : body + 0.45f, w, 0.8f); }
-        string NodeAt(PointF p) { float k = Math.Max(0.17f, 8 * U / S); return nodes.Select(n => (n.id, d: Math.Max(Math.Abs(n.p.X - p.X), Math.Abs(n.p.Y - p.Y)))).Where(n => n.d < k).OrderBy(n => n.d).FirstOrDefault().id; }
+        string NodeAt(PointF p) { float k = Math.Max(0.17f, Math.Min(0.38f, 8 * U / S)); return nodes.Select(n => (n.id, d: Math.Max(Math.Abs(n.p.X - p.X), Math.Abs(n.p.Y - p.Y)))).Where(n => n.d < k).OrderBy(n => n.d).FirstOrDefault().id; }
         Mod ModAt(PointF p) => B.Mods.FirstOrDefault(m => p.X >= ModX(m) && p.X < ModX(m) + m.K.W && p.Y >= RailY(m.Rail) && p.Y < RailY(m.Rail) + MH);
         bool Seen(Wire w) => w.Pole == "L" ? ShowL : w.Pole == "N" ? ShowN : w.Pole == "PE" ? ShowPe : true;
         Wire WireAt(PointF p) => SegAt(p).r?.W;

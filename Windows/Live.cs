@@ -23,11 +23,11 @@ namespace Skan3D
             var b = l.Home.Board.Feeds.TryGetValue(l.Key, out var f) ? f.Breaker : null; string c = b == null ? l.Curve.Substring(0, 1) : CurveOf(n, l.Home, b); int a = b?.A ?? l.Breaker; var top = l.Home.Board.Spec.Mods.FirstOrDefault(m => m.Kind.StartsWith("main")); double upto = top == null ? 0 : Jump(CurveOf(n, l.Home, top)).lo * top.A;
             return (c, a, Jump(c).hi * a, Min(n, l), upto);
         }
-        /// Втрати модуля на полюс за повного струму, Вт (найбільше за IEC 60898-1).
+        /// Втрати на полюс за повного струму, Вт: межа IEC 60898-1; типові модулі гріються приблизно на третину менше.
         static double Loss(int a) => a <= 10 ? 3 : a <= 16 ? 3.5 : a <= 25 ? 4.5 : a <= 32 ? 6 : a <= 40 ? 7.5 : a <= 50 ? 9 : a <= 63 ? 13 : 15;
         public static (double w, double rise) Heat(Net n, PanelNode p)
         {
-            double w = 0; foreach (var m in p.Board.Spec.Mods) { if (m.A <= 0 || m.K.Psu) { if (m.K.Psu) w += 5; continue; } var l = p.Lines.FirstOrDefault(x => x.Key == m.Line); double i = l != null ? l.I : p.Current; int poles = m.K.Terms.Count(t => t.Top && (t.Pole == "L" || t.Pole == "N")); if (!m.K.Breaks && !m.K.Rcd && !m.K.Selects && !m.Kind.StartsWith("volt")) continue; if (m.K.Rcd && l == null) i = p.Current * 0.7; w += Loss(m.A) * Math.Pow(Math.Min(1.2, i / m.A), 2) * Math.Max(1, poles); }
+            double w = 0; foreach (var m in p.Board.Spec.Mods) { if (m.A <= 0 || m.K.Psu) { if (m.K.Psu) w += 5; continue; } var l = p.Lines.FirstOrDefault(x => x.Key == m.Line); double i = l != null ? l.I : p.Current; int poles = m.K.Terms.Count(t => t.Top && (t.Pole == "L" || t.Pole == "N")); if (!m.K.Breaks && !m.K.Rcd && !m.K.Selects && !m.Kind.StartsWith("volt")) continue; if (m.K.Rcd && l == null) i = p.Current * 0.7; w += 0.65 * Loss(m.A) * Math.Pow(Math.Min(1.2, i / m.A), 2) * Math.Max(1, poles); }
             var s = p.Board.Spec; double d = s.Depth / 1000.0, front = s.Width * s.High, side = 2 * s.High * d + 2 * s.Width * d, area = front + (s.Mount == "in" ? 0.25 : 0.9) * side; return (w, area > 0 ? w / (5.5 * area) : 0);
         }
     }

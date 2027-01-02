@@ -362,6 +362,9 @@ namespace Skan3D
                 File.WriteAllBytes(Path.ChangeExtension(path, null) + "3.pdf", f.rooms.PackPdf(f.rooms.Docs.All.Select(d => d.Id)));
                 // Креслення з нуля: так, як це робить людина.
                 Project.New(root, "Новий дім", "house", "", ""); f.rooms.Reload(); f.rooms.GoProject("o:новий дім"); f.Show("draw"); Save("31"); f.rooms.Sketch(); Save("32"); f.Show("plan"); Save("33");
+                // Версія 4: помічник, коробки, картки груп, живий щит, графік відключень, наліпки.
+                f.rooms.Arrange("live"); Save("34"); f.rooms.GoProject("o:будинок, опришівці"); f.rooms.Choose(Path.Combine(root, "Вітальня")); f.rooms.Try0(s => { s.Topo = "box"; s.Brand = "vvgls"; s.LayAll = "gofrw"; s.Outage = Energy.Plans[3].mask; }); f.Show("plan"); f.rooms.PutBoxes(); var jb = f.rooms.Room.Marks.FirstOrDefault(m => m.Kind == Net.BoxKind); if (jb != null) { f.rooms.Plan.SelMark = jb; f.rooms.Plan.Settle0(); } Save("35");
+                f.Show("board"); f.rooms.ShowPanel(0); Save("36"); f.rooms.Board.GoLive(true); var hit = f.rooms.Board.Net.Root.Lines.First(l => !l.Feeder && !l.Lit); f.rooms.Board.SelLine = hit.Key; f.rooms.Board.Live.Short(hit); f.rooms.ShowPanel(0); f.rooms.Board.SelLine = hit.Key; Save("37"); f.rooms.Board.GoLive(false); f.Show("load"); f.rooms.SideEnd(900); Save("38"); f.Show("docs"); f.rooms.Docs.Go("labels"); Save("39"); f.Show("plan"); f.rooms.Plan.SelMark = null; f.rooms.Plan.SelLine = f.rooms.Board.Net.Lines.First(l => l.Key.StartsWith("sock")); f.rooms.Plan.Settle0(); Save("40");
             }
         }
 
