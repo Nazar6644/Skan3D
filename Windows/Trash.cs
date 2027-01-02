@@ -15,7 +15,7 @@ namespace Skan3D
         public static void Put(string root, string title, IEnumerable<string> dirs, string file)
         {
             string name = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss ") + Client.Safe(title), to = Path.Combine(Home(root), name); for (int i = 2; Directory.Exists(to); i++) to = Path.Combine(Home(root), name + " (" + i + ")"); Directory.CreateDirectory(to); File.WriteAllText(Path.Combine(to, Mark), title);
-            foreach (var d in dirs.Where(Directory.Exists)) Directory.Move(d, Path.Combine(to, Path.GetFileName(d))); if (file != null && File.Exists(file)) File.Move(file, Path.Combine(to, Path.GetFileName(file)));
+            foreach (var d in dirs.Where(Directory.Exists)) Directory.Move(d, Path.Combine(to, Path.GetFileName(d))); if (file != null) foreach (var f in new[] { file, Whole.Of(file) }.Where(File.Exists)) File.Move(f, Path.Combine(to, Path.GetFileName(f)));
         }
         public static List<(string dir, string title, DateTime at, int rooms)> All(string root) => !Directory.Exists(Home(root)) ? new List<(string, string, DateTime, int)>() : Directory.GetDirectories(Home(root)).Where(d => File.Exists(Path.Combine(d, Mark))).Select(d => (d, File.ReadAllText(Path.Combine(d, Mark)), DateTime.TryParseExact(Path.GetFileName(d).Substring(0, Math.Min(19, Path.GetFileName(d).Length)), "yyyy-MM-dd HH-mm-ss", null, System.Globalization.DateTimeStyles.None, out var t) ? t : Directory.GetCreationTime(d), Directory.GetDirectories(d).Length)).OrderByDescending(x => x.Item3).ToList();
         /// Повертає на місце. null – вдалося, інакше причина.

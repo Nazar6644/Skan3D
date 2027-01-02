@@ -374,7 +374,7 @@ void EditBoard(Action<BoardSpec> a)
         void Bind()
         {
             set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Draw.D = set.Plan ?? new Draft(); Draw.SelRoom = Draw.SelEdge = Draw.SelHole = -1; Draw.Tool = null; Draw.Forget(); synced = new HashSet<string>(Draw.D.Rooms.Select(r => r.Dir)); Draw.Whole(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc(); Recall();
-            Plan.Room = Wall.Room = room; Around0(); Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
+            Plan.Room = Wall.Room = room; Real1(); Around0(); Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
             Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (tab == "docs") { Docs.Visible = room != null; if (room != null) FillDocs(); } if (walls) LoadPhoto(); Tools(); Side();
         }
 
@@ -473,7 +473,7 @@ void EditBoard(Action<BoardSpec> a)
 
         void Whole0(bool all) { if (WholePlan == all) return; WholePlan = all; Around0(); Plan.Fit(); Tools(); }
         string toolsKey; /// Від чого залежать кнопки над кресленням: поки це те саме, їх не чіпаємо.
-        string ToolsKey() => string.Join("|", tab, room?.Folder, room == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(room), plan ? Plan.Layer : "", Storey0.Count > 0, walls ? room?.Walls.Where(w => w.Real).Count() + "/" + Wall.Wall?.Id : "", Ink.Dark, Ink.Scale, Font.Size, net?.Problems.Count, Board.Live != null, Board.Whole, board && net != null ? string.Join(",", net.Nodes.Select(n => n.Id + n.Name + n.Depth)) + net.Cur?.Id : "", plan && Solid3 ? "" + CutWalls + Space.Gear + oneFloor + Space.Only + net?.Rooms.Select(r => r.Storey).Distinct().Count() + net?.Lines.FirstOrDefault(l => l.No == Space.Only)?.Name : "", net == null);
+        string ToolsKey() => string.Join("|", tab, room?.Folder, room == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(room), plan ? Plan.Layer : "", Storey0.Count > 0, walls ? room?.Walls.Where(w => w.Real).Count() + "/" + Wall.Wall?.Id : "", Ink.Dark, Ink.Scale, Font.Size, net?.Problems.Count, Board.Live != null, Board.Whole, board && net != null ? string.Join(",", net.Nodes.Select(n => n.Id + n.Name + n.Depth)) + net.Cur?.Id : "", model != null, UseModel, plan && Solid3 ? "" + CutWalls + Space.Gear + oneFloor + Space.Only + net?.Rooms.Select(r => r.Storey).Distinct().Count() + net?.Lines.FirstOrDefault(l => l.No == Space.Only)?.Name : "", net == null);
         void Tools()
         {
             var tk = ToolsKey(); if (tk == toolsKey && tools.Controls.Count > 0) { Plan.Invalidate(); Wall.Invalidate(); Changed?.Invoke(); return; } toolsKey = tk;
@@ -497,7 +497,7 @@ void EditBoard(Action<BoardSpec> a)
                     tools.Controls.Add(Menu("Розставити ▾", m => { MenuColors.Head(m, "Розетки, світло, вимикачі за нормами"); string g = Assist.Guess(room); foreach (var t in Assist.Types) Item(m, t.name, true, () => Arrange(t.id), t.id == g); m.Items.Add(new ToolStripSeparator()); Item(m, "Разом зі слабкострумовими точками", true, () => { ArrangeLow = !ArrangeLow; }, ArrangeLow); Item(m, "Розподільчі коробки", net.Suggest(room).Count > 0, PutBoxes); })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Програма сама пропонує місця. Наявне не чіпає, Ctrl+Z скасовує");
                     tools.Controls.Add(Menu("Вигляд ▾", m =>
                     {
-                        void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on); if (Storey0.Count > 0) { Item(m, "Увесь поверх", true, () => Whole0(true), WholePlan); Item(m, "Лише ця кімната", true, () => Whole0(false), !WholePlan); } MenuColors.Head(m, "Що показувати");
+                        void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on); if (Storey0.Count > 0) { Item(m, "Увесь поверх", true, () => Whole0(true), WholePlan); Item(m, "Лише ця кімната", true, () => Whole0(false), !WholePlan); } if (model != null) { MenuColors.Head(m, "Меблі й підлога"); Item(m, "Як у Blender", true, () => Real0(true), UseModel); Item(m, "Умовними знаками", true, () => Real0(false), !UseModel); } MenuColors.Head(m, "Що показувати");
                         L("Розетки", Plan.ShowPower, () => Plan.ShowPower = !Plan.ShowPower); L("Світло", Plan.ShowLight, () => Plan.ShowLight = !Plan.ShowLight); L("Слабкострумові системи", Plan.ShowLow, () => Plan.ShowLow = !Plan.ShowLow); L("Траси кабелю", Plan.ShowCables, () => Plan.ShowCables = !Plan.ShowCables);
                         L("Розміри", Plan.ShowDims, () => Plan.ShowDims = !Plan.ShowDims); L("Меблі", Plan.ShowThings, () => Plan.ShowThings = !Plan.ShowThings); MenuColors.Head(m, "Кімната"); Item(m, "Прямі кути стін", true, () => Change(() => room.Square = !room.Square), room.Square);
                     })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Увесь поверх чи одна кімната, що показувати на плані, прямі кути"); }
@@ -543,7 +543,7 @@ void EditBoard(Action<BoardSpec> a)
         }
         void Fresh()
         {
-            if (room == null) { Draw.Invalidate(); Remember(); if (IsHandleCreated) BeginInvoke(new Action(Rebuild)); return; }
+            Real1(); if (room == null) { Draw.Invalidate(); Remember(); if (IsHandleCreated) BeginInvoke(new Action(Rebuild)); return; }
             if (tab == "docs" && IsHandleCreated) BeginInvoke(new Action(() => { if (tab == "docs" && room != null) FillDocs(); })); if (!room.Marks.Contains(Plan.SelMark)) Plan.SelMark = null; Plan.Many.RemoveWhere(m => !room.Marks.Contains(m)); if (!room.Marks.Contains(Wall.Sel)) Wall.Sel = null;
             Recalc(); Remember(); Wall.Invalidate(); if (IsHandleCreated) BeginInvoke(new Action(() => { Rebuild(); }));
         }

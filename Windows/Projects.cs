@@ -48,7 +48,7 @@ namespace Skan3D
         {
             name = name.Trim(); if (name == "") return false; if (name == Name) return true; string was = Rooms.Count > 0 || Name != "" ? FileIn(root) : null, now = Net.FileOf(root, name);
             bool same = string.Equals(was, now, StringComparison.OrdinalIgnoreCase); if (!same && File.Exists(now)) return false;
-            Set.Title = name; Put(now, Set); foreach (var r in Rooms) r.Edit(() => r.Object = name); if (!same && Name != "" && File.Exists(was)) File.Delete(was); Name = name; Key = "o:" + Client.Safe(name).ToLowerInvariant(); return true;
+            Set.Title = name; Put(now, Set); foreach (var r in Rooms) r.Edit(() => r.Object = name); if (!same && Name != "" && File.Exists(was)) { File.Delete(was); if (File.Exists(Whole.Of(was))) { if (File.Exists(Whole.Of(now))) File.Delete(Whole.Of(now)); File.Move(Whole.Of(was), Whole.Of(now)); } } Name = name; Key = "o:" + Client.Safe(name).ToLowerInvariant(); return true;
         }
 
         /// Переносить кімнату в інший проєкт разом із її групами, назвами й зібраним щитом. to = null – зробити окремим проєктом.

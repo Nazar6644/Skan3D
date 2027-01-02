@@ -51,6 +51,21 @@ namespace Skan3D
         Room stepped; PointF Carry0(PointF m, Room r, P2 c) { var from = stepped; if (from == null) return m; var p = Into(r, Out(from, new P2(m.X, m.Y), Place(from)), Place(r)); return new PointF((float)p.X, (float)p.Y); }
         public void Leave(Room r) => stepped = r;
 
+        /// Вид згори на модель із Blender для кожного поверху: картинка й місце в координатах креслення. null – малюємо умовні меблі.
+        public Func<int, (Bitmap b, RectangleF at)> Photo; public bool UsePhoto = true; /// Чи є кімната в моделі.
+        public Func<Room, bool> Covered;
+        /// Кладе модель на підлогу кімнат. Повертає кімнати, які вона накрила.
+        HashSet<Room> Real(Graphics g, List<Room> rooms)
+        {
+            var done = new HashSet<Room>(); if (Photo == null || !UsePhoto || !ShowThings || Layer == "top" || Paper || Small || !Room.Drawn) return done; var (b, at) = Photo(Room.Floor); if (b == null) return done; var me = Room; var st = g.Save(); using (var area = new GraphicsPath { FillMode = FillMode.Winding })
+            {
+                foreach (var r in rooms.Where(r => r.Drawn && r.Loop > 2 && Covered?.Invoke(r) != false)) { var l = r.Walls.Take(r.Loop).Select(w => w.A).ToList(); var c = l.Aggregate(new P2(), (x, y) => x + y) * (1.0 / l.Count); var q = Out(r, c, Place(r)); if (!at.Contains((float)q.X, (float)q.Y)) continue; var ring = l.Select(p => { var z = Carry(r, me, p); return Px(z.X, z.Y); }).ToArray(); area.AddPolygon(ring); using (var fl = new SolidBrush(Ink.Floor)) g.FillPolygon(fl, ring); done.Add(r); } if (done.Count > 0)
+                {
+                    g.SetClip(area, CombineMode.Intersect); P2 o = Into(me, new P2(at.X, at.Y), Place(me)), u = Into(me, new P2(at.X + 1, at.Y), Place(me)) - o; var p0 = Px(o.X, o.Y); g.TranslateTransform(p0.X, p0.Y); g.RotateTransform((float)(Math.Atan2(u.Y, u.X) * 180 / Math.PI)); g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(b, new RectangleF(0, 0, at.Width * S, at.Height * S)); /* Поки видно електрику, модель трохи світліша: лінії й номери груп мають читатися на темних меблях. */ if (ShowCables || ShowPower || ShowLight || ShowLow) using (var veil = new SolidBrush(Color.FromArgb(Ink.Dark ? 90 : 105, Ink.Field))) g.FillRectangle(veil, 0, 0, at.Width * S, at.Height * S);
+                }
+            }
+            g.Restore(st); return done;
+        }
         float BandOf(Room r) => Math.Max(3.5f * U, (float)(Band?.Invoke(r) ?? 0.12) * S);
         void DrawAll(Graphics g)
         {
@@ -58,7 +73,7 @@ namespace Skan3D
             foreach (bool shade in new[] { true, false }) foreach (var r in all) With(g, r, () => { var l = Loop(); float b = BandOf(r); if (shade && r.Yard) return; using (var pen = new Pen(shade ? Ink.Shadow : Ink.Wall, 2 * b) { LineJoin = LineJoin.Miter, MiterLimit = 4, StartCap = LineCap.Square, EndCap = LineCap.Square }) { var st = g.Save(); if (shade) g.TranslateTransform(4 * U, 6 * U); if (l.Length > 2) { if (!r.Yard) g.DrawPolygon(pen, l); } else foreach (var w in r.Walls.Where(w => w.Real)) g.DrawLine(pen, P(w.A), P(w.B)); g.Restore(st); } });
             using (var small = F(8.5f * Fine)) using (var name = F(10f * Fine, true))
             {
-                foreach (var r in all) With(g, r, () => { var l = Loop(); if (l.Length > 2) Floor(g, l); if (ShowThings && Layer != "top") foreach (var t in r.Things.Select(r.Placed)) Furniture.Draw(g, r, t, P, U); if (Layer != "") Zones(g, r == me); if (ShowLight && l.Length > 2 && Layer != "floor" && !Paper) Glow(g, l); if (r.Yard && l.Length > 2) using (var p = new Pen(Ink.Edge, 1.5f * U) { DashStyle = DashStyle.Dash }) g.DrawPolygon(p, l); });
+                var seen = Real(g, all); foreach (var r in all) With(g, r, () => { var l = Loop(); bool pic = seen.Contains(r); if (!pic && l.Length > 2) Floor(g, l); if (!pic && ShowThings && Layer != "top") foreach (var t in r.Things.Select(r.Placed)) Furniture.Draw(g, r, t, P, U); if (Layer != "") Zones(g, r == me); if (ShowLight && l.Length > 2 && Layer != "floor" && !Paper && !pic) Glow(g, l); if (r.Yard && l.Length > 2) using (var p = new Pen(Ink.Edge, 1.5f * U) { DashStyle = DashStyle.Dash }) g.DrawPolygon(p, l); });
                 foreach (var r in all) With(g, r, () => Openings(g, r, all));
                 var loop = Loop(); if (loop.Length > 2 && !Paper) using (var p = new Pen(Ink.Petrol, 2.4f * U) { LineJoin = LineJoin.Miter }) g.DrawPolygon(p, loop); if (Sel != null && Room.Walls.Contains(Sel)) using (var p = new Pen(Ink.Tape, 5 * U)) g.DrawLine(p, P(Sel.A), P(Sel.B));
                 var busy = new List<RectangleF>(); using (var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })

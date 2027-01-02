@@ -225,16 +225,16 @@ namespace Skan3D
         public void Draw(Graphics g)
         {
             using var calm = Still(); if (All) { DrawAll(g); return; } PointF P(P2 p) => Px(p.X, p.Y);
-            var loop = Room.Walls.Take(Room.Loop).Select(w => P(w.A)).ToArray(); float th = Math.Max(5 * U, 0.13f * S);
+            var loop = Room.Walls.Take(Room.Loop).Select(w => P(w.A)).ToArray(); float th = Math.Max(5 * U, 0.13f * S); bool pic = false;
             if (loop.Length > 2)
             {
                 using (var sh = new SolidBrush(Ink.Shadow)) using (var pen = new Pen(Ink.Shadow, th) { LineJoin = LineJoin.Round }) { var q = loop.Select(p => new PointF(p.X + 5 * U, p.Y + 7 * U)).ToArray(); g.DrawPolygon(pen, q); }
-                Floor(g, loop);
+                pic = Real(g, new List<Room> { Room }).Contains(Room); if (!pic) Floor(g, loop);
             }
             using (var small = F(9.5f)) using (var dim = F(11, true))
             {
-                if (ShowThings && Layer != "top") foreach (var t in Room.Things.Select(Room.Placed)) if (!Furniture.Draw(g, Room, t, P, U)) Label(g, t.Name, small, Ink.Soft, P((t.Corners[0] + t.Corners[2]) * 0.5), 0, false);
-                if (Layer != "") Zones(g, true); if (ShowLight && loop.Length > 2 && Layer != "floor" && !(Paper && Layer != "")) Glow(g, loop);
+                if (!pic && ShowThings && Layer != "top") foreach (var t in Room.Things.Select(Room.Placed)) if (!Furniture.Draw(g, Room, t, P, U)) Label(g, t.Name, small, Ink.Soft, P((t.Corners[0] + t.Corners[2]) * 0.5), 0, false);
+                if (Layer != "") Zones(g, true); if (ShowLight && loop.Length > 2 && Layer != "floor" && !pic && !(Paper && Layer != "")) Glow(g, loop);
                 foreach (var w in Room.Walls)
                 {
                     if (!w.Real) { using (var p = new Pen(Ink.Soft, U) { DashStyle = DashStyle.Dash }) g.DrawLine(p, P(w.A), P(w.B)); continue; }

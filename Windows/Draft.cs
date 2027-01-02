@@ -22,14 +22,18 @@ namespace Skan3D
     class DraftRoom
     {
         /// Товщина зовнішніх стін цього приміщення; 0 – як у проєкті.
-        public double Outer; public int Id, Floor = 1, Split; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>(); public List<DraftThing> Things = new List<DraftThing>();
+        public double Outer; /// Source – номер кімнати в моделі Blender, з якої прийшла ця; 0 – накреслена тут. Pose – як її відтоді посунуто, повернуто чи віддзеркалено: x' = a·x + b·y + e, y' = c·x + d·y + f.
+        public int Source; public double[] Pose; internal void Posed(double a, double b, double c, double d, double e, double f) { if (Source == 0) return; var p = Pose ?? new double[] { 1, 0, 0, 1, 0, 0 }; var q = new[] { a * p[0] + b * p[2], a * p[1] + b * p[3], c * p[0] + d * p[2], c * p[1] + d * p[3], a * p[4] + b * p[5] + e, c * p[4] + d * p[5] + f }; Pose = Math.Abs(q[0] - 1) + Math.Abs(q[1]) + Math.Abs(q[2]) + Math.Abs(q[3] - 1) < 1e-9 && Math.Abs(q[4]) < 1e-4 && Math.Abs(q[5]) < 1e-4 ? null : q; }
+        internal P2 Posed(P2 p) => Pose == null ? p : new P2(Pose[0] * p.X + Pose[1] * p.Y + Pose[4], Pose[2] * p.X + Pose[3] * p.Y + Pose[5]);
+        internal P2 Unposed(P2 p) { if (Pose == null) return p; double x = p.X - Pose[4], y = p.Y - Pose[5], d = Pose[0] * Pose[3] - Pose[1] * Pose[2]; return new P2((Pose[3] * x - Pose[1] * y) / d, (Pose[0] * y - Pose[2] * x) / d); }
+        public int Id, Floor = 1, Split; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>(); public List<DraftThing> Things = new List<DraftThing>();
         internal int N => Pts.Count / 2; internal P2 P(int i) { i = (i % N + N) % N; return new P2(Pts[2 * i], Pts[2 * i + 1]); } internal void Put(int i, P2 p) { i = (i % N + N) % N; Pts[2 * i] = Math.Round(p.X, 4); Pts[2 * i + 1] = Math.Round(p.Y, 4); }
         internal int First => Room.First(Enumerable.Range(0, N).Select(i => (P(i), P(i + 1))).ToList()); internal int No(int e) => (e - First + N) % N + 1;
         internal double Len(int i) => (P(i + 1) - P(i)).Length; internal P2 U(int i) => (P(i + 1) - P(i)).Unit; internal double Signed { get { double s = 0; for (int i = 0; i < N; i++) s += P(i).Cross(P(i + 1)); return s / 2; } } internal double Area => Math.Abs(Signed);
         internal P2 Mid { get { double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (int i = 0; i < N; i++) { var p = P(i); x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y); } return new P2((x0 + x1) / 2, (y0 + y1) / 2); } }
         internal bool Inside(P2 q) { bool o = false; for (int i = 0, j = N - 1; i < N; j = i++) { P2 a = P(i), b = P(j); if (a.Y > q.Y != b.Y > q.Y && q.X < (b.X - a.X) * (q.Y - a.Y) / (b.Y - a.Y) + a.X) o = !o; } return o; }
         internal string Title => Name != "" ? Name : Yard ? "Двір" : "Кімната " + Id;
-        internal void Move(P2 d) { for (int i = 0; i < N; i++) Put(i, P(i) + d); foreach (var t in Things) { t.X += d.X; t.Y += d.Y; } }
+        internal void Move(P2 d) { for (int i = 0; i < N; i++) Put(i, P(i) + d); foreach (var t in Things) { t.X += d.X; t.Y += d.Y; } Posed(1, 0, 0, 1, d.X, d.Y); }
         /// Стіна зсувається вбік; якщо сусідня лежить на тій самій прямій, між ними з'являється уступ.
         internal int Push(int e, double d)
         {
@@ -45,11 +49,11 @@ namespace Skan3D
         internal void Remove(int v) { if (N <= 3) return; v = (v % N + N) % N; int e = (v - 1 + N) % N; double add = Len(e); foreach (var h in Holes.Where(h => h.Edge == v)) { h.Edge = e; h.X += add; } Pts.RemoveRange(2 * v, 2); foreach (var h in Holes) if (h.Edge > v || h.Edge >= N) h.Edge = (h.Edge - 1 + N) % N; Trim(); }
         /// Довжина стіни: далі за годинниковою стрілкою зсуваються два кути, тож прямі кути лишаються прямими.
         internal void Resize(int e, double len) { var d = U(e) * (len - Len(e)); bool square = Math.Abs(U(e).Dot(U(e + 1))) < 0.05; Put(e + 1, P(e + 1) + d); if (square && N > 3) Put(e + 2, P(e + 2) + d); Trim(); }
-        internal void Turn() { var c = Mid; for (int i = 0; i < N; i++) { var q = P(i) - c; Put(i, c + new P2(-q.Y, q.X)); } foreach (var t in Things) { var q = new P2(t.X, t.Y) - c; t.X = c.X - q.Y; t.Y = c.Y + q.X; double k = t.Ux; t.Ux = -t.Uy; t.Uy = k; } }
+        internal void Turn() { var c = Mid; for (int i = 0; i < N; i++) { var q = P(i) - c; Put(i, c + new P2(-q.Y, q.X)); } foreach (var t in Things) { var q = new P2(t.X, t.Y) - c; t.X = c.X - q.Y; t.Y = c.Y + q.X; double k = t.Ux; t.Ux = -t.Uy; t.Uy = k; } Posed(0, -1, 1, 0, c.X + c.Y, c.Y - c.X); }
         internal void Mirror()
         {
             var c = Mid; var p = Enumerable.Range(0, N).Select(i => new P2(2 * c.X - P(i).X, P(i).Y)).Reverse().ToList(); var len = Enumerable.Range(0, N).Select(Len).ToArray(); int n = N; for (int i = 0; i < n; i++) Put(i, p[i]);
-            foreach (var h in Holes) { h.X = len[h.Edge] - h.X - h.W; h.Edge = (2 * n - 2 - h.Edge) % n; h.Side ^= 1; } foreach (var t in Things) { t.X = 2 * c.X - t.X; t.Ux = -t.Ux; }
+            foreach (var h in Holes) { h.X = len[h.Edge] - h.X - h.W; h.Edge = (2 * n - 2 - h.Edge) % n; h.Side ^= 1; } foreach (var t in Things) { t.X = 2 * c.X - t.X; t.Ux = -t.Ux; } Posed(-1, 0, 0, 1, 2 * c.X, 0);
         }
         /// Отвори не вилазять за стіну.
         internal void Trim() { foreach (var h in Holes) { h.Edge = Math.Min(h.Edge, N - 1); double l = Len(h.Edge); h.W = Math.Max(0.3, Math.Min(h.W, Math.Max(0.3, l - 0.02))); h.X = Math.Round(Math.Max(0, Math.Min(l - h.W, h.X)), 4); } }
@@ -80,7 +84,7 @@ namespace Skan3D
             r.Holes.RemoveAll(h => h.Slave); double xa = (a - r.P(ea)).Dot(r.U(ea)), xb = (b - r.P(eb)).Dot(r.U(eb)); var dir = (b - a).Unit; double sa = Thick / 2 / Math.Max(0.2, Math.Abs(r.U(ea).Cross(dir))), sb = Thick / 2 / Math.Max(0.2, Math.Abs(r.U(eb).Cross(dir))); if (xa - sa < 0.05 || xa + sa > r.Len(ea) - 0.05 || xb - sb < 0.05 || xb + sb > r.Len(eb) - 0.05 || r.Holes.Any(h => h.Edge == ea && h.X < xa + sa && h.X + h.W > xa - sa || h.Edge == eb && h.X < xb + sb && h.X + h.W > xb - sb)) return null;
             int n = r.N; DraftRoom Half(int from, double x0, int to, double x1)
             {
-                var q = new DraftRoom { Id = r.Id, Floor = r.Floor, H = r.H, Name = r.Name, Dir = r.Dir, At = r.At, Split = r.Split + 1 }; void Dot(P2 p) { q.Pts.Add(0); q.Pts.Add(0); q.Put(q.N - 1, p); } Dot(r.P(from) + r.U(from) * x0); var edge = new List<int> { from }; for (int i = (from + 1) % n; ; i = (i + 1) % n) { Dot(r.P(i)); edge.Add(i); if (i == to) break; } Dot(r.P(to) + r.U(to) * x1); foreach (var h in r.Holes) { int k = edge.IndexOf(h.Edge); if (k < 0 || h.Edge == from && h.X < x0 || h.Edge == to && h.X > x1) continue; var c = h.Copy(); c.Edge = k; if (h.Edge == from) c.X -= x0; q.Holes.Add(c); } q.Things = r.Things.Where(t => q.Inside(new P2(t.X, t.Y))).ToList(); return q;
+                var q = new DraftRoom { Id = r.Id, Floor = r.Floor, H = r.H, Name = r.Name, Dir = r.Dir, At = r.At, Split = r.Split + 1, Source = r.Source, Pose = (double[])r.Pose?.Clone() }; void Dot(P2 p) { q.Pts.Add(0); q.Pts.Add(0); q.Put(q.N - 1, p); } Dot(r.P(from) + r.U(from) * x0); var edge = new List<int> { from }; for (int i = (from + 1) % n; ; i = (i + 1) % n) { Dot(r.P(i)); edge.Add(i); if (i == to) break; } Dot(r.P(to) + r.U(to) * x1); foreach (var h in r.Holes) { int k = edge.IndexOf(h.Edge); if (k < 0 || h.Edge == from && h.X < x0 || h.Edge == to && h.X > x1) continue; var c = h.Copy(); c.Edge = k; if (h.Edge == from) c.X -= x0; q.Holes.Add(c); } q.Things = r.Things.Where(t => q.Inside(new P2(t.X, t.Y))).ToList(); return q;
             }
             var one = Half(ea, xa + sa, eb, xb - sb); var two = Half(eb, xb + sb, ea, xa - sa); if (one.Area < 0.4 || two.Area < 0.4) return null; if (two.Area > one.Area) { var t = one; one = two; two = t; } two.Id = Next(); two.Split = 0; int no = 1; while (Rooms.Any(z => z.Title == "Кімната " + no)) no++; two.Name = "Кімната " + no; Rooms[Rooms.IndexOf(r)] = one; Rooms.Insert(Rooms.IndexOf(one) + 1, two); return two;
         }
@@ -153,7 +157,8 @@ namespace Skan3D
     /// Аркуш креслення: кімнати тягнуться мишею, точні розміри вводяться з клавіатури.
     class DraftView : Sheet
     {
-        public Draft D = new Draft(); Draft temp; Draft Now => temp ?? D; public int Floor = 1; public Action<Draft> Commit; public event Action Changed; public event Action<string> Say; public Func<Bitmap> Under;
+        public Draft D = new Draft(); Draft temp; Draft Now => temp ?? D; public int Floor = 1; public Action<Draft> Commit; public event Action Changed; public event Action<string> Say; public Func<Bitmap> Under; /// Вид згори на модель із Blender.
+        public Func<int, (Bitmap b, RectangleF at)> Photo; public bool UsePhoto = true;
         /// room, yard, poly, cut, doors, windows, openings, scale; null – вибір.
         string tool; public string Tool { get => tool; set { tool = value; poly.Clear(); start = null; rule = null; Typed = ""; Invalidate(); } }
         public int SelRoom = -1, SelEdge = -1, SelHole = -1; P2? start; P2 here; double fixW, fixH; readonly List<P2> poly = new List<P2>(); (P2 a, P2 b)? rule; RectangleF world = new RectangleF(-1, -1, 14, 9); string grip; P2 from0; int vertex = -1;
@@ -273,6 +278,11 @@ namespace Skan3D
             PointF Q(P2 p) => Px(p.X, p.Y); float band = Math.Max(3 * u, (float)Now.Thick * S); var wide = all.ToDictionary(r => r, r => Math.Max(3 * u, (float)Now.Band(r) * S)); var wall = Ink.Dark ? Color.FromArgb(132, 148, 148) : Color.FromArgb(70, 84, 81);
             foreach (var r in all) using (var pen = new Pen(r.Yard ? Color.FromArgb(120, 150, 96) : wall, r.Yard ? 2 * u : 2 * wide[r]) { LineJoin = LineJoin.Miter, MiterLimit = 4, DashStyle = r.Yard ? DashStyle.Dash : DashStyle.Solid }) g.DrawPolygon(pen, Enumerable.Range(0, r.N).Select(i => Q(r.P(i))).ToArray());
             foreach (var r in all) using (var b = new SolidBrush(r.Yard ? Ink.Dark ? Color.FromArgb(40, 54, 42) : Color.FromArgb(234, 241, 226) : Ink.Field)) g.FillPolygon(b, Enumerable.Range(0, r.N).Select(i => Q(r.P(i))).ToArray());
+            if (Photo != null && UsePhoto && Photo(Floor) is var (top, where) && top != null)
+            {
+                // Кімнату, яку саме тягнуть, малюємо без моделі: вона стане на місце разом з нею.
+                var calm0 = all.Where(r => !r.Yard && r.Source != 0 && (temp == null || D.Rooms.FirstOrDefault(q => q.Id == r.Id) is DraftRoom q0 && q0.Pts.SequenceEqual(r.Pts))).ToList(); if (calm0.Count > 0) { var st = g.Save(); using (var area = new GraphicsPath { FillMode = FillMode.Winding }) { foreach (var r in calm0) area.AddPolygon(Enumerable.Range(0, r.N).Select(i => Q(r.P(i))).ToArray()); g.SetClip(area, CombineMode.Intersect); var a = Px(where.X, where.Y); g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.Shade(top, new RectangleF(a.X, a.Y, where.Width * S, where.Height * S), new RectangleF(0, 0, top.Width, top.Height), 0.55f); } g.Restore(st); }
+            }
             var s0 = R0; if (s0 != null && s0.Floor == Floor) using (var b = new SolidBrush(Color.FromArgb(26, Ink.Petrol))) using (var pen = new Pen(Ink.Petrol, 2 * u)) { var pts = Enumerable.Range(0, s0.N).Select(i => Q(s0.P(i))).ToArray(); g.FillPolygon(b, pts); g.DrawPolygon(pen, pts); if (SelEdge >= 0 && SelHole < 0 && SelEdge < s0.N) using (var hot = new Pen(Ink.Tape, 5 * u)) g.DrawLine(hot, pts[SelEdge], pts[(SelEdge + 1) % s0.N]); }
             foreach (var r in all) foreach (var h in r.Holes)
                 {
