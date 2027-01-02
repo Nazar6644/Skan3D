@@ -115,7 +115,8 @@ namespace Skan3D
         {
             GoProject(key); h.Plan.Last = Math.Max(h.Plan.Last, 1); foreach (var r in h.Plan.Rooms) { DraftView.Fresh(r); for (int i = 2; Directory.Exists(Path.Combine(Folder, r.Dir)); i++) { DraftView.Fresh(r); r.Dir += "-" + i; } } Settings(() => { set.Plan = h.Plan; if (h.Floors > 1) set.Type = "house"; }); SyncDraft(); int put = 0;
             foreach (var g in h.Marks.GroupBy(m => m.r.Dir)) { var dir = Path.Combine(Folder, g.Key); if (!Directory.Exists(dir)) continue; var r = Room.Load(dir); foreach (var (_, at, high, note, _) in g) { var m = Model3.Read(note); if (m == null) continue; var p = Forth(r, at); if (m.Wall < 0) { var b = r.Box(); m.X = Math.Round((p.X - b.lo.X) / b.size.X, 3); m.Y = Math.Round((p.Y - b.lo.Y) / b.size.Y, 3); } else { var w = r.Closest(p); if (w == null) continue; m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3); m.Y = Math.Round(Math.Max(0, high) / r.Hk, 3); } m.Id = ++put; r.Marks.Add(m); } r.Save(); }
-            Reload(); GoProject(key); WantDraw?.Invoke(); Say?.Invoke($"Будинок прийнято: кімнат {h.Plan.Rooms.Count}, дверей {h.Doors}, вікон {h.Windows}{(put > 0 ? $", точок електрики {put}" : "")}. Розміри можна правити в кресленні");
+            // Відкрита кімната ще без точок: перечитуємо її, інакше перша ж правка стерла б їх із файлу.
+            Reload0(Path.Combine(Folder, h.Plan.Rooms.OrderBy(r => r.Floor < 1 ? 99 : r.Floor).First().Dir)); GoProject(key); WantDraw?.Invoke(); Say?.Invoke($"Будинок прийнято: кімнат {h.Plan.Rooms.Count}, дверей {h.Doors}, вікон {h.Windows}{(put > 0 ? $", точок електрики {put}" : "")}. Розміри можна правити в кресленні");
         }
         /// Зворотне до Room.Back: спільні координати проєкту в координати кімнати.
         static P2 Forth(Room r, P2 p) { var x = r.Back(new P2(1, 0)); var y = r.Back(new P2(0, 1)); return new P2(p.Dot(x), p.Dot(y)); }
