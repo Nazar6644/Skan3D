@@ -23,12 +23,14 @@ namespace Skan3D
         public static bool Ready { get { if (tried) return !Dead; tried = true; try { var a = new Guid("06152247-6f50-465a-9245-118bfd3b6007"); var b = new Guid("b859ee5a-d838-4b5b-a2e8-1adc7d93db48"); int x = D2D1CreateFactory(1, ref a, IntPtr.Zero, out Draw), y = x < 0 ? x : DWriteCreateFactory(0, ref b, out Write); if (x < 0 || y < 0) Stop("фабрика 0x" + Math.Min(x, y).ToString("X8")); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { Stop(e.GetType().Name); } return !Dead; } }
         static void Style(Control c, bool buffer) => typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { ControlStyles.OptimizedDoubleBuffer, buffer });
         /// Поле малює відеокарта: власний буфер Windows йому не потрібен.
-        public static void Take(Control c) { if (!Ready) return; Style(c, false); lock (taken) taken.Add(new WeakReference<Control>(c)); c.HandleDestroyed += (s, e) => { if (faces.TryGetValue(c, out var f)) { faces.Remove(c); f.Dispose(); } }; }
+        public static void Take(Control c) { if (!Ready) return; Style(c, false); lock (taken) { if (taken.Count > 300) taken.RemoveAll(w => !w.TryGetTarget(out var x) || x.IsDisposed); } lock (taken) taken.Add(new WeakReference<Control>(c)); c.HandleDestroyed += (s, e) => { if (faces.TryGetValue(c, out var f)) { faces.Remove(c); f.Dispose(); } }; }
+        /// Ніби відеокарта перезапустилася: поверхні всіх вікон створяться наново.
+        public static void Reset0() { lock (taken) foreach (var w in taken) if (w.TryGetTarget(out var c) && faces.TryGetValue(c, out var f)) f.Dispose(); }
         public static void Stop(string why) { Dead = true; Why = why; lock (taken) { foreach (var w in taken) if (w.TryGetTarget(out var c) && !c.IsDisposed) { Style(c, true); if (c.IsHandleCreated) c.BeginInvoke(new Action(c.Invalidate)); } taken.Clear(); } }
         /// Починає кадр. Для друку вікна в картинку малюємо у її контекст, для екрана – просто у вікно.
         public static Graphics Begin(Control c, PaintEventArgs e)
         {
-            if (!Ready || c.Width < 1 || c.Height < 1) return e.Graphics; var dc = e.Graphics.GetHdc(); bool screen = WindowFromDC(dc) != IntPtr.Zero; if (screen) { e.Graphics.ReleaseHdc(dc); var f = faces.GetValue(c, q => new Face()); var g = f.Open(c.Handle, IntPtr.Zero, c.Width, c.Height, c.DeviceDpi); if (g == null) return e.Graphics; g.Clear(Back(c)); return g; }
+            if (!Ready || c.Width < 1 || c.Height < 1) return e.Graphics; var dc = e.Graphics.GetHdc(); bool screen = WindowFromDC(dc) != IntPtr.Zero; if (screen) { e.Graphics.ReleaseHdc(dc); var f = faces.GetValue(c, q => new Face()); var g = f.Open(c.Handle, IntPtr.Zero, c.Width, c.Height, c.DeviceDpi); if (g == null) return e.Graphics; g.Lost = () => { if (c.IsHandleCreated && !c.IsDisposed) c.BeginInvoke(new Action(c.Invalidate)); }; g.Clear(Back(c)); return g; }
             var one = new Face(); var p = one.Open(IntPtr.Zero, dc, c.Width, c.Height, c.DeviceDpi); if (p == null) { e.Graphics.ReleaseHdc(dc); return e.Graphics; } p.Done = () => { one.Dispose(); e.Graphics.ReleaseHdc(dc); }; p.Clear(Back(c)); return p;
         }
         /// Відеокарта лишає попередній кадр, тому кожен новий починається з тла.
@@ -44,7 +46,7 @@ namespace Skan3D
     /// Поверхня одного вікна разом із пензлями, картинками й написами, які лежать у відеопам'яті.
     unsafe sealed class Face : IDisposable
     {
-        public IntPtr T; int w, h; bool window; public readonly Dictionary<int, IntPtr> Solid = new Dictionary<int, IntPtr>(); public readonly ConditionalWeakTable<Image, Pic> Pics = new ConditionalWeakTable<Image, Pic>();
+        public IntPtr T; int w, h; bool window; public readonly Dictionary<int, IntPtr> Solid = new Dictionary<int, IntPtr>(); public ConditionalWeakTable<Image, Pic> Pics = new ConditionalWeakTable<Image, Pic>();
         public sealed class Pic { public IntPtr P; ~Pic() { if (P != IntPtr.Zero) Gpu.Free(ref P); } }
         [StructLayout(LayoutKind.Sequential)] struct Props { public int Type, Format, Alpha; public float DpiX, DpiY; public int Usage, Level; } [StructLayout(LayoutKind.Sequential)] struct WndProps { public IntPtr Wnd; public int W, H, Present; }
         public Sharp Open(IntPtr wnd, IntPtr dc, int ww, int hh, int dpi)
@@ -56,7 +58,7 @@ namespace Skan3D
             if (window && (w != ww || h != hh)) { var z = stackalloc int[2] { ww, hh }; hr = ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)Gpu.Slot(T, 58))(T, z); if (hr < 0) { Dispose(); return Open(wnd, dc, ww, hh, dpi); } w = ww; h = hh; } if (dc != IntPtr.Zero) { var r = stackalloc int[4] { 0, 0, ww, hh }; hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int*, int>)Gpu.Slot(T, 57))(T, dc, r); if (hr < 0) { Dispose(); return null; } }
             ((delegate* unmanaged[Stdcall]<IntPtr, void>)Gpu.Slot(T, 48))(T); Gpu.Frames++; return new Sharp(this, ww, hh, dpi);
         }
-        public void Dispose() { foreach (var b in Solid.Values) Gpu.Free(b); Solid.Clear(); Gpu.Free(ref T); }
+        public void Dispose() { foreach (var b in Solid.Values) Gpu.Free(b); Solid.Clear(); Pics = new ConditionalWeakTable<Image, Pic>(); Gpu.Free(ref T); }
         public IntPtr Brush(Color c) { int k = c.ToArgb(); if (Solid.TryGetValue(k, out var b)) return b; if (Solid.Count > 600) { foreach (var x in Solid.Values) Gpu.Free(x); Solid.Clear(); } var f = F4.Of(c); IntPtr o; ((delegate* unmanaged[Stdcall]<IntPtr, F4*, IntPtr, IntPtr*, int>)Gpu.Slot(T, 8))(T, &f, IntPtr.Zero, &o); return Solid[k] = o; }
         [StructLayout(LayoutKind.Sequential)] struct BmpProps { public int Format, Alpha; public float DpiX, DpiY; }
         /// Картинка один раз копіюється у відеопам'ять; далі її малювання майже безкоштовне.
@@ -83,14 +85,14 @@ namespace Skan3D
     /// Кадр на відеокарті.
     unsafe sealed class Sharp : Graphics
     {
-        readonly Face face; readonly IntPtr T; readonly int w, h; readonly float per; public Action Done; F6 m = F6.One, sent = F6.One; readonly List<IntPtr> trash = new List<IntPtr>(); static readonly Dictionary<(int, int, int, int, float, string), IntPtr> strokes = new Dictionary<(int, int, int, int, float, string), IntPtr>(); static readonly Dictionary<string, IntPtr> glyphs = new Dictionary<string, IntPtr>(); bool over; readonly System.Diagnostics.Stopwatch lap = System.Diagnostics.Stopwatch.StartNew();
+        readonly Face face; readonly IntPtr T; readonly int w, h; readonly float per; public Action Done, Lost; F6 m = F6.One, sent = F6.One; readonly List<IntPtr> trash = new List<IntPtr>(); static readonly Dictionary<(int, int, int, int, float, string), IntPtr> strokes = new Dictionary<(int, int, int, int, float, string), IntPtr>(); static readonly Dictionary<string, IntPtr> glyphs = new Dictionary<string, IntPtr>(); bool over; readonly System.Diagnostics.Stopwatch lap = System.Diagnostics.Stopwatch.StartNew();
         class Clip { public Clip Up; public int Deep; public RectangleF R; public IntPtr G; } Clip clip, real; SmoothingMode smooth = SmoothingMode.None; int aa = -1, ta = -1; TextRenderingHint hint; InterpolationMode inter; PixelOffsetMode offset; CompositingMode comp;
         public Sharp(Face f, int w, int h, int dpi) { face = f; T = f.T; this.w = w; this.h = h; per = dpi / 72f; var i = F6.One; ((delegate* unmanaged[Stdcall]<IntPtr, F6*, void>)Gpu.Slot(T, 30))(T, &i); }
         public override bool Fast => true;
         public override SmoothingMode SmoothingMode { get => smooth; set => smooth = value; } public override TextRenderingHint TextRenderingHint { get => hint; set => hint = value; } public override InterpolationMode InterpolationMode { get => inter; set => inter = value; } public override PixelOffsetMode PixelOffsetMode { get => offset; set => offset = value; } public override CompositingMode CompositingMode { get => comp; set => comp = value; }
         public override void Dispose()
         {
-            if (over) return; over = true; clip = null; Cut(); double t0 = lap.Elapsed.TotalMilliseconds; Gpu.Code += t0; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)Gpu.Slot(T, 49))(T, IntPtr.Zero, IntPtr.Zero); Gpu.Card += lap.Elapsed.TotalMilliseconds - t0; foreach (var g in trash) Gpu.Free(g); if (hr < 0) { face.Dispose(); if (hr != unchecked((int)0x8899000C)) { if (Gpu.Why == "") Gpu.Why = "кадр 0x" + hr.ToString("X8"); if (++bad > 3) Gpu.Stop("кадр 0x" + hr.ToString("X8")); } } else bad = 0; Done?.Invoke();
+            if (over) return; over = true; clip = null; Cut(); double t0 = lap.Elapsed.TotalMilliseconds; Gpu.Code += t0; int hr = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)Gpu.Slot(T, 49))(T, IntPtr.Zero, IntPtr.Zero); Gpu.Card += lap.Elapsed.TotalMilliseconds - t0; foreach (var g in trash) Gpu.Free(g); if (hr < 0) { face.Dispose(); Lost?.Invoke(); if (hr != unchecked((int)0x8899000C)) { if (Gpu.Why == "") Gpu.Why = "кадр 0x" + hr.ToString("X8"); if (++bad > 3) Gpu.Stop("кадр 0x" + hr.ToString("X8")); } } else bad = 0; Done?.Invoke();
         }
         static int bad;
         void Send(F6 x) { if (x.A == sent.A && x.B == sent.B && x.C == sent.C && x.D == sent.D && x.X == sent.X && x.Y == sent.Y) return; sent = x; ((delegate* unmanaged[Stdcall]<IntPtr, F6*, void>)Gpu.Slot(T, 30))(T, &x); }
