@@ -174,7 +174,7 @@ namespace Skan3D
         float Fine => Paper && Around.Count > 0 ? 0.68f : 1;
         /// Мініатюра: дрібні значки без слабкого струму.
         public bool Small;
-        bool Shown(Mark m) { if (Layer != "") return OnLayer(m); var k = Kind.Of(m.Kind); return k.Low || m.Kind == "Слабкострумова шафа" ? ShowLow : m.Kind == "Вимикач" || m.Kind == "Світильник" || m.Kind == "Вивід світла" ? ShowLight : k.Name == "Розетка" ? ShowPower : m.Kind == Net.BoxKind ? ShowLight || ShowPower : true; }
+        bool Shown(Mark m) { if (Layer == "top" || Layer == "floor") return OnLayer(m); var k = Kind.Of(m.Kind); return k.Low || m.Kind == "Слабкострумова шафа" ? ShowLow : m.Kind == "Вимикач" || m.Kind == "Світильник" || m.Kind == "Вивід світла" ? ShowLight : k.Name == "Розетка" ? ShowPower : m.Kind == Net.BoxKind ? ShowLight || ShowPower : true; }
         /// Позначки стоять трохи всередині кімнати, щоб не ховатися за стіною.
         PointF Icon(Mark m) { var c = Px(Room.Place(m).X, Room.Place(m).Y); if (m.Wall < 0) return c; var w = Room.Walls[m.Wall]; var u = (w.B - w.A).Unit; return new PointF(c.X - (float)u.Y * (R + 2 * U), c.Y + (float)u.X * (R + 2 * U)); }
         Mark Near(PointF m)
@@ -187,7 +187,7 @@ namespace Skan3D
         {
             if (grip != null) { DropPiece(true); return; } if (bend != null) { var b = bend; bend = null; var p = Net.Plain(shape); Lay?.Invoke(b.To.M, b.From, p.Skip(1).Take(Math.Max(0, p.Length - 2)).ToList()); Invalidate(); return; }
             if (drag == null) return; var now = held.Keys.Select(x => (i: Room.Marks.IndexOf(x), m: x.Copy())).Where(x => x.i >= 0).ToList(); bool one = held.Count == 1; Back(); drag = null; if (now.Count == 0) return;
-            Room.Edit(() => { foreach (var n in now) { var x = Room.Marks[n.i]; x.Wall = n.m.Wall; x.X = n.m.X; x.Y = n.m.Y; } }); if (one) Sel = now[0].m.Wall < 0 ? null : Room.Walls[now[0].m.Wall]; Invalidate(); Changed?.Invoke();
+            Room.Edit(() => { foreach (var n in now) { var x = Room.Marks[n.i]; x.Wall = n.m.Wall; x.X = n.m.X; x.Y = n.m.Y; } if (now.Any(n => n.m.Kind == "Колектор")) Heat.Follow(Room); }); if (one) Sel = now[0].m.Wall < 0 ? null : Room.Walls[now[0].m.Wall]; Invalidate(); Changed?.Invoke();
         }
         protected override void Menu(PointF m, Point at) { var k = Near(m); if (k == null || Many.Contains(k)) { WantMenu?.Invoke(k, at); return; } Many.Clear(); SelMark = k; Sel = k.Wall < 0 ? null : Room.Walls[k.Wall]; Invalidate(); Changed?.Invoke(); WantMenu?.Invoke(k, at); }
         protected override void Pick(PointF m)

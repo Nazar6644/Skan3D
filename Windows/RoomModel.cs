@@ -60,7 +60,8 @@ namespace Skan3D
         public int Id; public P2 A, B; public double Height;
         public P2 Sa, Sb;                                                    // як у скані, до правок
         public bool Real = true;                                             // false – розрив контуру без стіни
-        public double? Tape;
+        public double? Tape; /// З чого стіна, чи несуча, чи з плиткою: від цього залежать підрозетники, штроби й ціна роботи.
+        public string Stuff = ""; public bool Bearing, Tile; public static readonly (string id, string name)[] Stuffs = { ("", "Не вказано"), ("conc", "Бетон"), ("brick", "Цегла"), ("block", "Газоблок, піноблок"), ("gyp", "Гіпсокартон"), ("wood", "Дерево") };
         public List<Hole> Holes = new List<Hole>();
         public double Scan => (Sb - Sa).Length;
         public double Length => (B - A).Length;
@@ -391,6 +392,7 @@ namespace Skan3D
         public string State() => Json().Serialize(new Dictionary<string, object> {
             ["name"] = Name, ["object"] = Object, ["square"] = Square, ["height"] = TapeHeight, ["feed"] = Feed, ["wet"] = Wet, ["floor"] = Floor,
             ["tape"] = Walls.Where(w => w.Tape.HasValue).Select(w => new[] { w.Id, w.Tape.Value }).ToArray(),
+            ["walls"] = Walls.Where(w => w.Stuff != "" || w.Bearing || w.Tile).Select(w => new Dictionary<string, object> { ["id"] = w.Id, ["stuff"] = w.Stuff, ["bear"] = w.Bearing, ["tile"] = w.Tile }).ToArray(),
             ["marks"] = Marks.Select(m => new Dictionary<string, object> { ["wall"] = m.Wall, ["x"] = m.X, ["y"] = m.Y, ["kind"] = m.Kind, ["note"] = m.Note, ["load"] = m.Load, ["watts"] = m.Watts, ["group"] = m.Group, ["smart"] = m.Smart, ["backup"] = m.Backup, ["id"] = m.Id, ["rx"] = m.Rx, ["ry"] = m.Ry, ["mount"] = m.Mount, ["sw"] = m.Switch, ["sort"] = m.Sort, ["lamp"] = m.Lamp, ["places"] = m.Places, ["ip"] = m.Ip, ["count"] = m.Count, ["ox"] = m.Ox, ["oy"] = m.Oy, ["wide"] = m.Wide, ["tall"] = m.Tall, ["panel"] = m.Panel, ["tap"] = m.Tap, ["day"] = m.Day, ["fit"] = m.Fit, ["ctl"] = m.Ctl, ["temp"] = m.Temp, ["lm"] = m.Lumen, ["len"] = m.Len, ["turn"] = m.Turn }).ToArray(),
             ["ceil"] = Ceil, ["drop"] = Drop, ["cover"] = Cover, ["up"] = Up.Select(p => p.Json()).ToArray(), ["down"] = Down.Select(p => p.Json()).ToArray() });
 
@@ -436,7 +438,7 @@ namespace Skan3D
             var tape = ((System.Collections.IEnumerable)j["tape"]).Cast<object>().Select(Nums).ToList();
             Name = (string)j["name"]; Object = (string)j["object"]; Square = (bool)j["square"]; TapeHeight = j["height"] == null ? (double?)null : Convert.ToDouble(j["height"]);
             Feed = j.TryGetValue("feed", out var fd) ? Convert.ToDouble(fd) : 6; Wet = j.TryGetValue("wet", out var we) ? (bool?)we : null; Floor = I(j, "floor", 1); if (Floor == 0) Floor = 1;
-            Ceil = T(j, "ceil", "conc"); Drop = D(j, "drop") ?? 0; Cover = T(j, "cover", ""); Up = Piece.List(j, "up"); Down = Piece.List(j, "down"); foreach (var w in Walls) w.Tape = null;
+            Ceil = T(j, "ceil", "conc"); Drop = D(j, "drop") ?? 0; Cover = T(j, "cover", ""); Up = Piece.List(j, "up"); Down = Piece.List(j, "down"); foreach (var w in Walls) { w.Tape = null; w.Stuff = ""; w.Bearing = w.Tile = false; } if (j.TryGetValue("walls", out var wl) && wl is System.Collections.IEnumerable wi) foreach (var q in wi.OfType<Dictionary<string, object>>()) { var w = Walls.FirstOrDefault(x => x.Id == I(q, "id", -1)); if (w == null) continue; w.Stuff = T(q, "stuff", ""); w.Bearing = q.TryGetValue("bear", out var b1) && b1 is bool b2 && b2; w.Tile = q.TryGetValue("tile", out var t1) && t1 is bool t2 && t2; }
             foreach (var t in tape) if (t[0] >= 0 && t[0] < Walls.Count) Walls[(int)t[0]].Tape = t[1];
             Marks = marks; Number();
         }
@@ -515,7 +517,7 @@ namespace Skan3D
             if (m.Kind == "Світильник" || (m.Kind == Net.BoxKind || Kind.Of(m.Kind).Top) && Loop > 2 && Inside(p) && Closest(p) is Wall near && Away(near, p) > 0.45) { var b = Box(); m.Wall = -1; m.X = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.X - b.lo.X) / b.size.X)), 3); m.Y = Math.Round(Math.Max(0.02, Math.Min(0.98, (p.Y - b.lo.Y) / b.size.Y)), 3); return; }
             var w = Closest(p); if (w == null) return;
             if (m.Kind == Net.BoxKind && (m.Y <= 0.01 || m.Wall < 0 || m.Y * Hk > Math.Min(Height, w.Height * Hk) - 0.1)) { m.Y = Math.Round((Math.Min(Height, w.Height * Hk) - 0.25) / Hk, 3); m.Ry = "C"; }
-            m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3);
+            if (m.Mount == "con" && (w.Stuff == "gyp" || w.Stuff == "wood")) m.Mount = "gyp"; else if (m.Mount == "gyp" && w.Stuff != "" && w.Stuff != "gyp" && w.Stuff != "wood") m.Mount = "con"; m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3);
         }
         static double Away(Wall w, P2 p) { var u = (w.B - w.A).Unit; double t = Math.Max(0, Math.Min(w.Length, (p - w.A).Dot(u))); return (w.A + u * t - p).Length; }
         public Wall Closest(P2 p) => Walls.Where(w => w.Real).OrderBy(w => Away(w, p)).FirstOrDefault();

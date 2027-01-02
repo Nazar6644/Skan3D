@@ -13,9 +13,9 @@ namespace Skan3D
     partial class RoomPage
     {
         static readonly (string id, string name)[] Ips = { ("20", "IP20"), ("44", "IP44"), ("54", "IP54"), ("65", "IP65"), ("67", "IP67") }, Temps = { ("0", "Не вказано"), ("2700", "2700 К, теплий"), ("3000", "3000 К, теплий"), ("4000", "4000 К, нейтральний"), ("5000", "5000 К, холодний"), ("1", "Змінний") };
-        public void GoLayer(string layer) { Plan.Tool = null; Plan.SelPiece = null; Plan.Sel = null; if (Plan.Layer != layer) { Plan.SelMark = null; Plan.Many.Clear(); } Plan.Layer = layer; if (!plan) WantPlan?.Invoke(); Plan.Invalidate(); Tools(); Side(); }
+        public void GoLayer(string layer) { Plan.Tool = null; Plan.SelPiece = null; Plan.Sel = null; if (Plan.Layer != layer) { Plan.SelMark = null; Plan.Many.Clear(); } Plan.Layer = layer; if (!plan) WantPlan?.Invoke(); Space0(); Plan.Invalidate(); Tools(); Side(); }
         /// Кнопки виглядів: план, стеля, підлога.
-        void Layers0() { foreach (var (id, name, tip) in new[] { ("", "План", "Розетки, світло, кабелі"), ("top", "Стеля", "Світильники, короби, карнизи й що чим вмикається"), ("floor", "Підлога", "Тепла підлога, колектор, люки") }) { var b = Btn(name, () => GoLayer(id), plan && Plan.Layer == id); Ink.Tip(b, tip); tools.Controls.Add(b); } }
+        void Layers0() { foreach (var (id, name, tip) in new[] { ("", "План", "Розетки, світло, кабелі"), ("top", "Стеля", "Світильники, короби, карнизи й що чим вмикається"), ("floor", "Підлога", "Тепла підлога, колектор, люки"), ("3d", "3D", "Об'ємний вигляд: покрутити, зрізати стіни, показати одну групу") }) { var b = Btn(name, () => GoLayer(id), plan && Plan.Layer == id); Ink.Tip(b, tip); tools.Controls.Add(b); } }
 
         List<Tip> LayerKit(Action<string> take)
         {
@@ -45,7 +45,7 @@ namespace Skan3D
         /// Панель стелі й підлоги. Повертає false, якщо показувати звичайну.
         bool LayerSide(Fields f, Mark mark)
         {
-            if (!plan || Plan.Layer == "" || room == null) return false; var p = Plan.SelPiece; if (p != null && !Pieces0.Contains(p)) p = Plan.SelPiece = null;
+            if (!plan || Plan.Layer == "" || room == null) return false; if (Solid3) { f.Text("Об'ємний вигляд", true, null); f.Text("Так це виглядатиме в кімнатах: стіни, меблі, прилади й кабелі під стелею. Клацни прилад, щоб відкрити його на плані.", false, null); f.Row("Кімнат", net.Rooms.Count.ToString()); f.Row("Приладів", net.Dots.Count.ToString()); f.Add(Btn("Відкрити у Blender…", () => ToBlend(true))); return true; } var p = Plan.SelPiece; if (p != null && !Pieces0.Contains(p)) p = Plan.SelPiece = null;
             if (Plan.Tool != null && mark == null) { string t = Plan.Tool; bool piece = t.StartsWith("p:"); f.Text(piece ? Piece.Title(t.Substring(2)) : t.StartsWith("f:") ? Fixture.All.First(q => q.Id == t.Substring(2)).Name : t, true, null); f.Text(t == "p:heat" ? "Клацни в кімнаті, щоб закрити всю підлогу, або розтягни прямокутник. Під меблями труб і кабелю не буде." : piece ? "Розтягни прямокутник або клацни, щоб поставити звичайний розмір." : "Клацни в кімнаті. Сусідні світильники самі стають в один ряд. Esc завершує.", false, null); return true; }
             if (p != null) { PieceSide(f, p); return true; } if (mark != null || Plan.Many.Count > 1) return false; if (Plan.Layer == "top") CeilSide(f); else FloorSide(f); return true;
         }
@@ -61,8 +61,13 @@ namespace Skan3D
             if (h.Ps.Count > 1) f.Add(Btn("Окремий термостат для ділянки", () => EditPiece(p, q => q.Stat = -1))); var all = Heat.All(net.Rooms).ToList(); if (all.Count > 1) { f.Add(Btn(h.Water ? "Усі зони зробити електричними" : "Усі зони зробити водяними", () => AllHeat(h.Water ? "mat" : "water"))); }
         }
         /// Переводить усі зони проєкту на воду або струм.
-        void AllHeat(string way) { Plan.HeatWay = way; foreach (var r in net.Rooms.Where(r => r.Down.Any(p => p.Kind == "heat")).ToList()) r.Edit(() => { foreach (var p in r.Down.Where(p => p.Kind == "heat")) { p.Way = way; p.Power = p.Step = 0; } Heat.Sync(r); }); Fresh(); Tools(); Later(); }
+        void AllHeat(string way) { Plan.HeatWay = way; foreach (var r in net.Rooms.Where(r => r.Down.Any(p => p.Kind == "heat")).ToList()) r.Edit(() => { foreach (var p in r.Down.Where(p => p.Kind == "heat")) { p.Way = way; p.Power = p.Step = 0; } Heat.Sync(r); }); Manifold(); Fresh(); Tools(); Later(); }
 
+        /// Водяна підлога потребує колектора: ставимо біля котла або дверей, далі його можна перетягнути будь-куди.
+        bool Manifold()
+        {
+            if (net.Rooms.Any(r => r.Marks.Any(m => m.Kind == "Колектор")) || !Heat.All(net.Rooms).Any(h => h.Water)) return false; var at = net.Rooms.SelectMany(r => r.Marks.Where(m => m.Load == "gas" && m.Wall >= 0).Select(m => (r, m))).FirstOrDefault(); var home = at.r ?? Heat.All(net.Rooms).First(h => h.Water).R; home.Edit(() => Heat.PutHome(home, at.m == null ? home.Door() : home.Spot(at.m), at.m?.Group ?? 0)); return true;
+        }
         void CeilSide(Fields f)
         {
             f.Text("Стеля, " + room.Title, true, null); f.Pick("З чого", Ceiling.Kinds.Select(k => (k.id, k.name)).ToArray(), room.Ceil, v => { Change(() => { room.Ceil = v; room.Drop = Ceiling.Kinds.First(k => k.id == v).drop; }); Later(); }); if (room.Ceil != "conc") f.Num("Від плити, см", room.Drop, 0, 100, v => Change(() => room.Drop = v), "0.#"); f.Row("Площа", Dec(room.Area) + " м²"); f.Row("Висота", Ink.M(room.Height) + " м");
@@ -87,7 +92,7 @@ namespace Skan3D
             if (all.Count > 0)
             {
                 f.Text("По всьому проєкту", true, null); var w = all.Where(h => h.Water).ToList(); var e = all.Where(h => !h.Water).ToList(); if (w.Count > 0) { f.Row("Водяна", Dec(w.Sum(h => h.Area)) + " м²"); f.Row("Контурів на колекторі", w.Sum(h => h.Loops).ToString()); f.Row("Труби 16×2", $"{w.Sum(h => h.Len) * 1.05:0} м"); f.Row("Тепло", Dec(w.Sum(h => h.W) / 1000) + " кВт"); f.Row("Приводів", w.Sum(h => h.Loops).ToString()); f.Row("Витрата", Dec(w.Sum(h => h.Flow)) + " л/хв"); } if (e.Count > 0) { f.Row("Електрична", Dec(e.Sum(h => h.Area)) + " м²"); f.Row("Потужність", Net.Kw(e.Sum(h => h.W))); }
-                if (w.Count > 0 && !net.Rooms.Any(r => r.Marks.Any(m => m.Kind == "Колектор"))) f.Text("Колектор ще не поставлено: довжини приблизні.", false, Ink.Alert); f.Add(Btn(w.Count > 0 ? "Порахувати як електричну" : "Порахувати як водяну", () => AllHeat(w.Count > 0 ? "mat" : "water")));
+                if (w.Count > 0 && !net.Rooms.Any(r => r.Marks.Any(m => m.Kind == "Колектор"))) { f.Text("Колектор ще не поставлено: довжини приблизні.", false, Ink.Alert); f.Add(Btn("Поставити колектор", () => { Manifold(); Fresh(); Plan.Invalidate(); Later(); }, true)); } else if (w.Count > 0) f.Text("Колектор можна перетягнути на плані: труби перерахуються.", false, null); f.Add(Btn(w.Count > 0 ? "Порахувати як електричну" : "Порахувати як водяну", () => AllHeat(w.Count > 0 ? "mat" : "water")));
             }
             f.Text("Розетки живлення й термостати рахуються у щиті самі.", false, null);
         }
@@ -114,7 +119,17 @@ namespace Skan3D
         public Bitmap LayerImage(string layer, List<Room> on)
         {
             string t = layer == "top" ? "План світла" : layer == "floor" ? "План теплої підлоги" : "Загальний план електрики"; if (on.Count == 1 && net.Rooms.Count > 1) t += ", " + on[0].Title; string note = layer == "" ? $"Площа {Dec(on.Where(r => !r.Yard).Sum(r => r.Area))} м². Колір лінії – своя група, цифра біля розетки – її номер. " + Draft : layer == "top" ? "Підпис біля світильника – клавіша вимикача. " + (on.Count == 1 ? "Розміри в метрах, від стін і між рядами. " : "") + Draft : "Труби й кабелі показано умовно, розкладку виконують за кроком із таблиці. " + Draft;
-            return Sheet(t + (on.Count > 1 && net.Rooms.Any(r => r.Storey != on[0].Storey) ? ", " + Room.FloorName(on[0].Floor).ToLower() : ""), note, (g, box) => { using (var v = new PlanView { Room = on[0], Net = net, Size = new Size((int)box.Width + 120, (int)box.Height + 40), Boost = 2.2f, Layer = layer, ShowDims = layer == "top" && on.Count == 1 }) { v.Around = on.Skip(1).ToList(); v.Places = Spread(on); v.Band = Plan.Band; v.Deep = Plan.Deep; v.Paper = true; v.Draw(g); } });
+            return Sheet(t + (on.Count > 1 && net.Rooms.Any(r => r.Storey != on[0].Storey) ? ", " + Room.FloorName(on[0].Floor).ToLower() : ""), note, (g, box) => { using (var v = new PlanView { Room = on[0], Net = net, Size = new Size((int)box.Width + 120, (int)box.Height + 40), Boost = 2.2f, Layer = layer, ShowDims = layer == "top" && on.Count == 1 }) { v.Around = on.Skip(1).ToList(); v.Places = Spread(on); v.Band = Plan.Band; v.Deep = Plan.Deep; v.Paper = true; v.Draw(g); } }, on.Count == 1 ? null : layer == "" ? (Action<Graphics, RectangleF>)Groups0 : layer == "top" ? Keys0 : (Action<Graphics, RectangleF>)null);
+        }
+        /// Праворуч від плану: групи з автоматами або клавіші з тим, що вони вмикають.
+        void Groups0(Graphics g, RectangleF r) => Legend0(g, r, "Групи", net.Lines.Where(l => !l.Feeder).Select(l => (l.No.ToString(), l.Name, l.Curve, Ink.Of(l))).ToList(), "суцільна й довгий пунктир – розетки; короткий пунктир – світло; крапки – слабкий струм");
+        void Keys0(Graphics g, RectangleF r) => Legend0(g, r, "Що чим вмикається", Control0.All(net.Rooms).Select(k => (k, What(k).TrimStart(',', ' '), "", Color.FromArgb(150, 100, 0))).Where(q => q.Item2 != "").ToList(), "кружок із крапкою – спот, хрестик – підвісний або бра, промені – люстра, пунктир – LED-стрічка");
+        void Legend0(Graphics g, RectangleF r, string title, List<(string no, string name, string right, Color c)> rows, string note)
+        {
+            using (var head = new Font("Segoe UI Semibold", 26, GraphicsUnit.Pixel)) using (var line = new Pen(Color.FromArgb(195, 206, 202), 1.5f)) using (var ink = new SolidBrush(Color.FromArgb(29, 43, 43))) using (var soft = new SolidBrush(Color.FromArgb(93, 109, 106))) using (var far = new StringFormat { Alignment = StringAlignment.Far })
+            {
+                float size = Math.Min(21, Math.Max(12, (r.Height - 210) / Math.Max(1, rows.Count) / 1.75f)); using (var f = new Font("Segoe UI", size, GraphicsUnit.Pixel)) using (var b = new Font("Segoe UI Semibold", size, GraphicsUnit.Pixel)) { g.DrawString(title, head, ink, r.X, r.Y); float y = r.Y + 46, nw = Math.Max(44, rows.Select(q => g.MeasureString(q.no, b).Width).DefaultIfEmpty(0).Max() + 8), rw = rows.Any(q => q.right != "") ? 62 : 0; foreach (var q in rows) { var z = g.MeasureString(q.name, f, (int)(r.Width - nw - rw)); float h = Math.Max(size * 1.7f, z.Height + 6); if (y + h > r.Bottom - 120) { g.DrawString("решта – у таблиці навантажень", f, soft, r.X, y + 3); break; } using (var c = new SolidBrush(q.c)) g.DrawString(q.no, b, c, r.X, y + 3); g.DrawString(q.name, f, ink, new RectangleF(r.X + nw, y + 3, r.Width - nw - rw, z.Height + 4)); g.DrawString(q.right, f, ink, new RectangleF(r.X, y + 3, r.Width, z.Height + 4), far); y += h; g.DrawLine(line, r.X, y, r.Right, y); } using (var s = new Font("Segoe UI", 18, GraphicsUnit.Pixel)) g.DrawString(note, s, soft, new RectangleF(r.X, y + 16, r.Width, 110)); }
+            }
         }
         /// Кімнати кожного поверху.
         IEnumerable<List<Room>> Storeys => net.Rooms.Where(r => r.Walls.Any(w => w.Real)).GroupBy(r => r.Storey).OrderBy(g => g.Key).Select(g => g.OrderBy(r => r.Folder).ToList());

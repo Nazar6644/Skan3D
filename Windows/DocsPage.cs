@@ -11,47 +11,8 @@ using System.Windows.Forms;
 
 namespace Skan3D
 {
-    /// Документ у списку. Text – текстовий, його можна відкрити у Word; Sheets – креслення.
-    class Doc { public string Id, Group, Name, What; public Func<Pages> Text; public Func<List<Bitmap>> Sheets; public bool Measured; }
-
-    /// Сторінка «Документи»: ліворуч перелік із галочками, праворуч вибраний документ.
-    class DocsView : Control
-    {
-        public List<Doc> All = new List<Doc>(); public HashSet<string> On = new HashSet<string>(); public string Sel = "title"; public event Action Changed; public event Action<string> Tick; public Func<Doc, List<Bitmap>> Make; List<Bitmap> pages; string made; float listY, pageY, listH, pageH; readonly List<(RectangleF r, string id, bool tick)> hits = new List<(RectangleF, string, bool)>();
-        public DocsView() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; }
-        public Doc Now => All.FirstOrDefault(d => d.Id == Sel) ?? All.FirstOrDefault(); float U => DeviceDpi / 96f; float ListW => Math.Min(330 * U * Ink.Scale, Width * 0.42f);
-        public void Stale() { if (pages != null) foreach (var p in pages) p.Dispose(); pages = null; made = null; Invalidate(); }
-        protected override void Dispose(bool d) { if (d && pages != null) foreach (var p in pages) p.Dispose(); base.Dispose(d); }
-        protected override void OnMouseWheel(MouseEventArgs e) { if (e.X < ListW) listY = Math.Max(0, Math.Min(Math.Max(0, listH - Height + 20 * U), listY - e.Delta * 0.6f)); else pageY = Math.Max(0, Math.Min(Math.Max(0, pageH - Height + 20 * U), pageY - e.Delta * 0.9f)); Invalidate(); }
-        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); var h = hits.LastOrDefault(x => x.r.Contains(e.Location)); if (h.id == null) return; if (h.tick) Tick?.Invoke(h.id); else Go(h.id); }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); Cursor = hits.Any(x => x.r.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; }
-        protected override bool IsInputKey(Keys k) => k == Keys.Up || k == Keys.Down || base.IsInputKey(k);
-        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); int i = All.FindIndex(d => d.Id == Sel), d0 = e.KeyCode == Keys.Down ? 1 : e.KeyCode == Keys.Up ? -1 : 0; if (d0 != 0 && All.Count > 0) Go(All[Math.Max(0, Math.Min(All.Count - 1, i + d0))].Id); else if (e.KeyCode == Keys.Space) Tick?.Invoke(Sel); }
-        public void Go(string id) { Sel = id; pageY = 0; Stale(); Changed?.Invoke(); }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; g.Clear(Ink.Paper); hits.Clear(); float u = U, w = ListW, y = 12 * u - listY;
-            using (var bold = new Font("Segoe UI Semibold", Font.Size)) using (var t = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var cut = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap, LineAlignment = StringAlignment.Center })
-            {
-                string group = null; float h = Font.Height * 1.75f; foreach (var d in All)
-                {
-                    if (d.Group != group) { group = d.Group; y += group == All[0].Group ? 0 : 10 * u; g.DrawString(group, bold, soft, 14 * u, y); y += Font.Height * 1.5f; }
-                    var r = new RectangleF(10 * u, y, w - 14 * u, h); bool sel = d == Now; if (sel) using (var p = Ink.Round(r, 7 * u)) using (var b = new SolidBrush(Ink.Petrol)) g.FillPath(b, p); hits.Add((r, d.Id, false)); float s = 15 * u * Ink.Scale; var box = new RectangleF(r.X + 7 * u, y + (h - s) / 2, s, s); hits.Add((RectangleF.Inflate(box, 6 * u, 6 * u), d.Id, true));
-                    using (var p = Ink.Round(box, 3 * u)) { using (var b = new SolidBrush(Ink.Field)) g.FillPath(b, p); using (var pen = new Pen(sel ? Ink.OnPetrol : Ink.Soft, 1.2f * u)) g.DrawPath(pen, p); } if (On.Contains(d.Id)) using (var pen = new Pen(Ink.Petrol, 2.2f * u) { LineJoin = LineJoin.Round }) g.DrawLines(pen, new[] { new PointF(box.X + s * 0.2f, box.Y + s * 0.52f), new PointF(box.X + s * 0.42f, box.Y + s * 0.74f), new PointF(box.X + s * 0.82f, box.Y + s * 0.26f) });
-                    using (var c = new SolidBrush(sel ? Ink.OnPetrol : Ink.Text)) g.DrawString(d.Name, Font, c, new RectangleF(box.Right + 9 * u, y, r.Right - box.Right - 14 * u, h), cut); y += h;
-                }
-                listH = y + listY; if (Now == null) return; if (made != Now.Id) { pages = Make?.Invoke(Now) ?? new List<Bitmap>(); made = Now.Id; }
-                float x = w + 12 * u, pw = Width - x - 16 * u, py = 12 * u - pageY; g.SetClip(new RectangleF(x - 4 * u, 0, pw + 12 * u, Height)); if (pages.Count == 0) using (var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString("Для цього документа ще немає даних.\nПостав на плані розетки, світло й щит.", Font, soft, new RectangleF(x, 0, pw, Height), mid); g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                foreach (var p in pages) { float k = Math.Min(pw / p.Width, p.Height > p.Width ? 1f * u : 9), a = p.Width * k, b = p.Height * k; var r = new RectangleF(x + (pw - a) / 2, py, a, b); if (r.Bottom > 0 && r.Y < Height) { Ink.Card(g, r, 3 * u, Color.White, u); g.DrawImage(p, r); } py += b + 16 * u; }
-                pageH = py + pageY; g.ResetClip();
-            }
-        }
-    }
-
     partial class RoomPage
     {
-        public readonly DocsView Docs = new DocsView { Dock = DockStyle.Fill, Visible = false };
-        static readonly string[] Common = { "title", "list", "notes", "plans", "light", "heat", "loads", "boards", "cables", "spec" };
         Deal Deal0 => set.Deal ?? (set.Deal = new Deal()); string Place => set.Address != "" ? set.Address : Cur?.Title ?? room?.Title ?? ""; string Client0 => set.Client != "" ? set.Client : ""; string Today => DateTime.Now.ToString("dd.MM.yyyy"); string DocDate => Deal0.Date != "" ? Deal0.Date : "«___» ____________ 20__ р.";
         string Brand => Cords.Of(set.Brand).Id == "cu" ? "мідний" : Cords.Of(set.Brand).Name; static string Mark0(Line l) => l.Cord.Id == "cu" ? "мідний" : l.Cord.Name; static string N1(double v) => Ink.One(v); static string Blank => "";
         static string Laid(Line l) => l.LayText;
@@ -62,6 +23,8 @@ namespace Skan3D
         {
             var o = new List<(string, double, string)>(); void W(string n, double c, string u) { if (c > 0) o.Add((n, c, u)); } int P(Func<Dot, bool> f) => net.Dots.Where(f).Sum(d => d.Light ? 1 : d.M.Places);
             W("Монтаж розетки", P(d => d.Socket), "шт."); W("Монтаж вимикача", P(d => d.M.Kind == "Вимикач"), "шт."); W("Монтаж світильника або виводу світла", P(d => d.Light), "шт."); W("Монтаж слабкострумової точки", net.Low.Count, "шт."); W("Прокладання силового кабелю", Math.Ceiling(net.Lines.Sum(l => l.Length)), "м"); W("Прокладання слабкострумового кабелю", Math.Ceiling(net.Low.Sum(l => l.Length)), "м"); W("З'єднання жил у коробці", net.Lines.Sum(l => l.Boxes) + net.Boxes.Count(b => b.Cables.Count > 0), "шт.");
+            // Гнізда й штроби рахуємо там, де вказано матеріал стіни.
+            var cut = net.Dots.Where(d => d.M.Wall >= 0 && d.R.Walls[d.M.Wall].Stuff != "" && (d.M.Mount == "con" || d.M.Mount == "gyp") && (d.Socket || d.M.Kind == "Вимикач" || d.K.Low)).ToList(); foreach (var q in cut.GroupBy(d => (d.R.Walls[d.M.Wall].Stuff, d.R.Walls[d.M.Wall].Tile)).OrderBy(q => q.Key.Stuff)) { string n = global::Skan3D.Wall.Stuffs.First(x => x.id == q.Key.Stuff).name.ToLower(); W($"Гніздо під підрозетник: {n}{(q.Key.Tile ? ", плитка" : "")}", q.Sum(d => d.M.Places), "шт."); if (q.Key.Stuff != "gyp" && q.Key.Stuff != "wood") W($"Штроба: {n}{(q.Key.Tile ? ", плитка" : "")}", Math.Ceiling(q.Sum(d => Math.Abs(net.Level(d.R, d.R.Walls[d.M.Wall]) - d.H))), "м"); }
             var live = net.Nodes.Where(n => n.Shell > 0).ToList(); W("Установлення корпусу щита", live.Count, "шт."); W("Складання щита, за модуль", live.Sum(n => n.Modules), "мод."); if (net.Backed?.Inv == true) W("Монтаж і налаштування інвертора з батареєю", 1, "компл."); if (net.Backed?.Gen == true) W(net.Backed.Station ? "Підключення зарядної станції" : "Підключення генератора", 1, "компл."); if (net.Lines.Count > 0) W("Перевірка й пусконалагодження", 1, "компл."); return o;
         }
         public (double work, double stuff, double sum, int empty) Money()
@@ -76,13 +39,14 @@ namespace Skan3D
         {
             var o = new List<Doc>(); string g = ""; void T(string id, string name, string what, Func<Pages> t, bool measured = false) => o.Add(new Doc { Id = id, Group = g, Name = name, What = what, Text = t, Measured = measured }); void S(string id, string name, string what, Func<List<Bitmap>> s) => o.Add(new Doc { Id = id, Group = g, Name = name, What = what, Sheets = s });
             g = "Проєкт"; T("title", "Титульний аркуш", "Об'єкт, замовник, виконавець.", DocTitle); T("list", "Відомість документів", "Що входить у пакет. Номери аркушів з'являються у збереженому PDF.", () => DocIndex(null)); T("notes", "Загальні вказівки", "Вихідні дані, прийняті рішення, норми.", DocNotes);
-            S("plans", "Плани", "Кожна кімната: розміри, а тоді електрика.", () => { var p = new List<Bitmap>(); if (net.Rooms.Count > 1) p.AddRange(Storeys.Select(s => LayerImage("", s))); foreach (var r in net.Rooms) { p.Add(PlanImage(false, r)); if (r.Marks.Count > 0) p.Add(PlanImage(true, r)); } return p; }); if (net.Rooms.Any(r => r.Marks.Any(Ceiling.IsLight))) { S("light", "План світла", "Світильники, клавіші вимикачів, короби й карнизи.", () => Storeys.Where(s => s.Count > 1).Select(s => LayerImage("top", s)).Concat(net.Rooms.Where(r => r.Marks.Any(m => m.Wall < 0 && Ceiling.IsLight(m))).Select(r => LayerImage("top", new List<Room> { r }))).ToList()); T("lamps", "Відомість світильників", "Світильники, вимикачі, що чим вмикається, освітленість.", DocLight); } if (net.Rooms.Any(r => r.Down.Any(q => q.Kind == "heat"))) { S("heat", "План теплої підлоги", "Зони, розкладка, колектор і термостати.", () => Storeys.Where(s => s.Any(r => r.Down.Any(q => q.Kind == "heat"))).Select(s => LayerImage("floor", s)).ToList()); T("heats", "Розрахунок теплої підлоги", "Площі, контури, труба або потужність і опір.", DocHeat); } T("loads", "Розрахунок навантажень", "Потужність, струм, автомат, кабель і втрата напруги кожної групи.", DocLoads);
+            if (net.Rooms.Count > 1) S("general", "Загальний план", "Усі кімнати поверху з електрикою та таблицею груп.", () => Storeys.Select(s => LayerImage("", s)).ToList()); S("plans", "Плани кімнат", "Кожна кімната: розміри, а тоді електрика.", () => { var p = new List<Bitmap>(); foreach (var r in net.Rooms) { p.Add(PlanImage(false, r)); if (r.Marks.Count > 0) p.Add(PlanImage(true, r)); } return p; }); if (net.Rooms.Any(r => r.Marks.Any(Ceiling.IsLight))) { S("light", "План світла", "Світильники, клавіші вимикачів, короби й карнизи.", () => Storeys.Where(s => s.Count > 1).Select(s => LayerImage("top", s)).Concat(net.Rooms.Where(r => r.Marks.Any(m => m.Wall < 0 && Ceiling.IsLight(m))).Select(r => LayerImage("top", new List<Room> { r }))).ToList()); T("lamps", "Відомість світильників", "Світильники, вимикачі, що чим вмикається, освітленість.", DocLight); } if (net.Rooms.Any(r => r.Down.Any(q => q.Kind == "heat"))) { S("heat", "План теплої підлоги", "Зони, розкладка, колектор і термостати.", () => Storeys.Where(s => s.Any(r => r.Down.Any(q => q.Kind == "heat"))).Select(s => LayerImage("floor", s)).ToList()); T("heats", "Розрахунок теплої підлоги", "Площі, контури, труба або потужність і опір.", DocHeat); } T("loads", "Розрахунок навантажень", "Потужність, струм, автомат, кабель і втрата напруги кожної групи.", DocLoads);
             S("boards", "Щити й однолінійні схеми", "Дерево щитів, розташування модулів із проводами та схема кожного щита.", BoardSheets); T("joints", "Таблиця з'єднань", "Усі проводи щитів із номерами клем: збирати можна рядок за рядком.", DocJoints); T("cables", "Кабельний журнал", "Звідки, куди, марка, переріз і довжина кожного кабелю.", DocCables); T("faults", "Струми замикання", "Петля, найменший струм у кінці кожної лінії, вибірковість і нагрів щита.", DocFaults); if (net.Boxes.Any(b => b.Cables.Count > 0)) T("boxes", "Розподільчі коробки", "Номер, місце, розмір і які жили з'єднати в кожній.", DocBoxes); if (net.Backed != null) T("reserve", "Резервне живлення", "Інвертор, батарея, генератор: навантаження й вибір.", DocReserve); T("spec", "Специфікація обладнання", "За формою ДСТУ Б А.2.4-10: обладнання, вироби й матеріали.", DocSpec); S("legend", "Умовні позначення", "Значки й кольори, які є на планах.", LegendSheet);
             g = "Монтаж і здача"; T("hidden", "Акт огляду прихованих робіт", "Кабелі, які закриють штукатуркою чи підлогою. Підписують до закриття.", DocHidden); T("passport", "Паспорт щита", "Для кожного щита: дані, склад, перевірка.", DocPassport); S("labels", "Наліпки й маркери 1:1", "Смужки на модулі та маркери на проводи. Друкувати без масштабування.", LabelSheets); T("insul", "Протокол опору ізоляції", "Лінії вже вписано, виміряні числа вносить лабораторія.", DocInsul, true); T("loop", "Протокол петлі «фаза – нуль»", "Для кожного автомата пораховано найбільший допустимий опір.", DocLoop, true); T("rcd", "Протокол перевірки ПЗВ", "Струм і час вимикання кожного ПЗВ та дифавтомата.", DocRcd, true); T("earth", "Протокол заземлення", "Опір заземлювача й цілісність захисних провідників.", DocEarth, true); T("handover", "Перелік виконавчої документації", "Що передають замовнику й оператору мереж.", DocHandover);
             g = "Для клієнта"; T("offer", "Комерційна пропозиція", "Коротко: що зробимо, строк і ціна.", DocOffer); T("estimate", "Кошторис", "Роботи й матеріали з твоїми цінами.", DocEstimate); T("contract", "Договір", "Зразок договору підряду. Відкрий у Word, щоб змінити умови.", DocContract); T("done", "Акт приймання робіт", "Виконані роботи й сума.", DocDone); T("memo", "Пам'ятка власнику", "Як користуватися щитом і що перевіряти.", DocMemo); return o;
         }
-        string Foot(Doc d) => J(Cur?.Title ?? room?.Title, d.Name, Today, "VOLTUM"); static string J(params string[] a) => string.Join(". ", a.Where(x => !string.IsNullOrEmpty(x)));
-        List<Bitmap> Render(Doc d) => net == null || net.Lines.Count == 0 && net.Low.Count == 0 && d.Id != "title" && d.Id != "plans" && d.Id != "contract" ? new List<Bitmap>() : d.Text != null ? Papers.Draw(d.Text(), Foot(d)) : d.Sheets();
+        string Foot(Doc d) => J(Cur?.Title ?? room?.Title, d.Name, Today); static string J(params string[] a) => string.Join(". ", a.Where(x => !string.IsNullOrEmpty(x)));
+        string Top(Doc d) => d.Id == "title" ? "Проєкт № " + NumberOf + "\nверсія " + (Deal0.Version == "" ? "1" : Deal0.Version) : ProjectNo; bool Bare(Doc d) => net == null || net.Lines.Count == 0 && net.Low.Count == 0 && d.Id != "title" && d.Id != "plans" && d.Id != "general" && d.Id != "contract";
+        List<Bitmap> Render(Doc d) => Bare(d) ? new List<Bitmap>() : d.Text != null ? Papers.Draw(Filled(d), Foot(d), Top(d)) : d.Sheets();
         List<Bitmap> BoardSheets()
         {
             var pages = new List<Bitmap>(); var was = net.Cur; if (net.Nodes.Count > 1) pages.Add(Sheet("Усі щити", "Хто від кого живиться: кабель, довжина й автомат. " + Draft, (g, box) => { using (var v = new BoardView { Room = room, Net = net, Whole = true, Boost = 2f, Size = new Size((int)box.Width + 120, (int)box.Height + 40) }) v.Draw(g); }));
@@ -92,14 +56,12 @@ namespace Skan3D
 
         // MARK: проєкт
 
-        Pages DocTitle()
-        {
-            var f = Firm.Me; var p = new Pages().Logo(); if (f.Name != "") p.Text(J(f.Name, f.Address, f.Phone, f.Mail)); for (int i = 0; i < 8; i++) p.Gap(); p.Title("Електропостачання й електроосвітлення", set.Type == "house" ? "Будинок" : "Квартира").Title(Cur?.Title ?? room.Title); for (int i = 0; i < 4; i++) p.Gap();
-            p.Field("Адреса", Place).Field("Замовник", Client0).Field("Виконавець", f.Name).Field("Стадія", "Робочий проєкт (РП)").Field("Площа", Ink.One(net.Rooms.Where(r => !r.Yard).Sum(r => r.Area)) + " м²").Field("Мережа", set.Phases == 3 ? "400/230 В, 50 Гц, три фази" : "230 В, 50 Гц, одна фаза").Field("Дозволена потужність", $"{set.Limit:0.#} кВт".Replace('.', ',')).Field("Розрахункова потужність", Net.Kw(net.Demand)).Field("Дата", Today); p.Gap(); p.Sign($"{f.Post}\n{(f.Person != "" ? f.Person : "")}", "Інженер-проєктувальник\nсертифікат № ____________"); return p;
-        }
+        /// Номер проєкту: свій або за порядком у списку.
+        string ProjectNo => "№ " + NumberOf + ", версія " + (Deal0.Version == "" ? "1" : Deal0.Version); string NumberOf => Deal0.Number != "" ? Deal0.Number : DateTime.Now.Year + "-" + (Math.Max(0, projects.FindIndex(p => p == Cur)) + 1).ToString("000");
+        Pages DocTitle() => new Pages().Cover("Електропостачання й освітлення " + (set.Type == "house" ? "будинку" : set.Type == "flat" ? "квартири" : "об'єкта"), "Робочий проєкт", ($"{net.Rooms.Where(r => !r.Yard).Sum(r => r.Area):0} м²", "площа"), (Net.Kw(net.Demand), "розрахункова"), (net.Lines.Count(l => !l.Feeder).ToString(), "груп у щиті"), (net.Dots.Count.ToString(), "точок")).Field("Об'єкт", Cur?.Title ?? room.Title).Field("Адреса", set.Address).Field("Замовник", Client0).Field("Мережа", (set.Phases == 3 ? "400/230 В, 50 Гц, три фази" : "230 В, 50 Гц, одна фаза") + $", дозволено {set.Limit.ToString("0.#").Replace('.', ',')} кВт").Field("Резерв", net.Backed?.Kind ?? "немає").Field("Норми", "ДБН В.2.5-23:2025");
         Pages DocIndex(List<(string name, int sheet, int count)> at)
         {
-            var on = at ?? DocList().Where(d => Docs.On.Contains(d.Id)).Select(d => (name: d.Name, sheet: 0, count: 0)).ToList(); int i = 0; return new Pages().Title("Відомість документів", Cur?.Title ?? room.Title).Table(new[] { "№", "Назва", "Аркуш", "Аркушів", "Примітка" }, new[] { 7.0, 52, 11, 12, 18 }, on.Select(d => new[] { (++i).ToString(), d.name, d.sheet > 0 ? d.sheet.ToString() : "", d.count > 0 ? d.count.ToString() : "", "" }));
+            var on = at ?? PackOf(Pack).Where(On).Select(d => (name: d.Name, sheet: 0, count: 0)).ToList(); int i = 0; return new Pages().Title("Відомість документів", Cur?.Title ?? room.Title).Table(new[] { "№", "Назва", "Аркуш", "Аркушів", "Примітка" }, new[] { 7.0, 52, 11, 12, 18 }, on.Select(d => new[] { (++i).ToString(), d.name, d.sheet > 0 ? d.sheet.ToString() : "", d.count > 0 ? d.count.ToString() : "", "" }));
         }
         Pages DocNotes()
         {
@@ -146,7 +108,7 @@ namespace Skan3D
         /// «00–04, 08–12» з маски годин.
         static IEnumerable<string> Spans(string m) { for (int i = 0; i < 24; i++) if (m[i] == '1') { int a = i; while (i < 24 && m[i] == '1') i++; yield return $"{a:00}–{i:00}"; } }
         /// Усі таблиці проєкту однією книгою.
-        byte[] ExcelAll() => Xlsx.Make(DocList().Where(d => d.Text != null && new[] { "spec", "cables", "loads", "faults", "joints", "boxes", "reserve", "estimate" }.Contains(d.Id)).Select(d => (d.Name.Replace("Розрахунок навантажень", "Навантаження"), d.Text())).Where(d => d.Item2.Any(b => b.Kind == "table")));
+public byte[] ExcelAll() { var at = new[] { "estimate", "spec", "cables", "loads", "lamps", "heats", "faults", "joints", "boxes", "reserve" }.ToList(); return Xlsx.Make(DocList().Where(d => d.Text != null && at.Contains(d.Id) && !Bare(d)).OrderBy(d => at.IndexOf(d.Id)).Select(d => (d.Name.Replace("Розрахунок навантажень", "Навантаження").Replace("Специфікація обладнання", "Специфікація").Replace("Розрахунок теплої підлоги", "Тепла підлога"), Filled(d))).Where(d => d.Item2.Any(b => b.Kind == "table"))); }
         Pages DocReserve()
         {
             var r = net.Backed; var p = new Pages().Title("Резервне живлення", r.Kind).Head("Що працює без мережі").Table(new[] { "Прилад", "Де", "Потужність", "Пуск" }, new[] { 34.0, 32, 17, 17 }, r.Dots.Select(d => new[] { d.Title, d.R.Title, Net.Kw(d.W), Reserve.KickOf(d) > 1 ? "× " + Reserve.KickOf(d) : "" })); p.Head("Розрахунок"); foreach (var q in r.Rows(set)) p.Field(q.what, q.value); foreach (var t in r.Notes(set)) p.Item(t);
@@ -201,7 +163,7 @@ namespace Skan3D
         {
             var f = Firm.Me; var m = Money(); int i = 0; string[] cols = { "№", "Назва", "К-сть", "Од.", "Ціна, грн", "Сума, грн" }; double[] w = { 6, 46, 10, 8, 14, 16 }; string[] R(string n, double c, string u, double price) => new[] { (++i).ToString(), n, c.ToString("0.##").Replace('.', ','), u, Cash(price), Cash(price * c) };
             p.Head("Роботи").Table(cols, w, Works().Select(x => R(x.name, x.count, x.unit, f.Price(x.name))).Concat((set.Extras ?? new List<Extra>()).Select(x => R(x.Name, x.Count, x.Unit, x.Price))).Concat(new[] { new[] { "∑", "Разом роботи", "", "", "", Cash(m.work) } })); i = 0; p.Head("Матеріали й обладнання").Table(cols, w, net.Bill().Select(x => R(x.name, Count(x.count), x.unit, f.Price(x.name))).Concat(new[] { new[] { "∑", "Разом матеріали", "", "", "", Cash(m.stuff) } }));
-            if (Deal0.Off > 0) p.Field("Знижка", $"{Deal0.Off:0.#}%"); if (f.Vat) p.Field("У тому числі ПДВ 20%", Papers.Uah(m.sum / 6) + " грн"); p.Field("Разом", m.sum > 0 ? Papers.Uah(m.sum) + " грн" : ""); if (m.sum > 0) p.Field("Словами", Papers.Words(m.sum)); return p;
+            if (Deal0.Off > 0) p.Field("Знижка", $"{Deal0.Off:0.#}%"); if (f.Vat) p.Field("У тому числі ПДВ 20%", Papers.Uah(m.sum / 6) + " грн"); p.Total("Разом", m.sum > 0 ? Papers.Uah(m.sum) + " грн" : "", Deal0.Off, f.Vat); if (m.sum > 0) p.Field("Словами", Papers.Words(m.sum)); return p;
         }
         Pages DocEstimate() { var p = EstimateTables(new Pages().Title("Кошторис", J(Cur?.Title ?? room.Title, set.Address, Today))); p.Sign("Виконавець\n" + J(Firm.Me.Post, Firm.Me.Person), "Замовник\n" + Client0); return p; }
         Pages DocContract()
@@ -222,24 +184,23 @@ namespace Skan3D
 
         // MARK: збереження
 
-        void FillDocs() { Docs.All = net == null ? new List<Doc>() : DocList(); Docs.On = new HashSet<string>((IEnumerable<string>)set.Docs ?? Common); Docs.Stale(); }
         class Leaf { public byte[] Jpg; public int W, H; }
-        static Leaf Press(Bitmap b, string mark) { using (b) { if (mark != null) using (var g = Graphics.FromImage(b)) using (var f = new Font("Segoe UI", 23, GraphicsUnit.Pixel)) using (var s = new StringFormat { Alignment = StringAlignment.Far }) { g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.DrawString(mark, f, Brushes.DimGray, b.Width - (b.Width > b.Height ? 60 : 110), b.Height - 50, s); } using (var m = new MemoryStream()) using (var q = new EncoderParameters(1)) { q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 93L); b.Save(m, ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg"), q); return new Leaf { Jpg = m.ToArray(), W = b.Width, H = b.Height }; } } }
+        static Leaf Press(Bitmap b) { using (b) { using (var m = new MemoryStream()) using (var q = new EncoderParameters(1)) { q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 93L); b.Save(m, ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg"), q); return new Leaf { Jpg = m.ToArray(), W = b.Width, H = b.Height }; } } }
         /// Вибрані документи одним файлом із наскрізною нумерацією аркушів.
         public byte[] PackPdf(IEnumerable<string> ids = null)
         {
-            var on = new HashSet<string>(ids ?? (IEnumerable<string>)set.Docs ?? Common); var docs = DocList().Where(d => on.Contains(d.Id)).ToList(); int sheet = 0, listAt = -1; var parts = new List<(Doc d, List<Leaf> p)>(); var at = new List<(string, int, int)>();
+            var on = new HashSet<string>(ids ?? PackOf(Pack).Where(On).Select(d => d.Id)); var order = PackOf(Pack).Select(d => d.Id).ToList(); var docs = DocList().Where(d => on.Contains(d.Id)).OrderBy(d => order.IndexOf(d.Id) is var at0 && at0 < 0 ? 999 : at0).ToList(); int sheet = 0, listAt = -1; var parts = new List<(Doc d, List<Leaf> p)>(); var at = new List<(string, int, int)>();
             // Відомість знає номери аркушів, лише коли решту вже складено, тому її місце лишаємо й заповнюємо в кінці.
-            foreach (var d in docs) { if (d.Id == "list") { listAt = parts.Count; int n = Math.Max(1, (int)Math.Ceiling(docs.Count / 40.0)); at.Add((d.Name, sheet + 1, n)); sheet += n; parts.Add((d, null)); continue; } var p = new List<Leaf>(); int from = sheet + 1; foreach (var b in Render(d)) p.Add(Press(b, "Аркуш " + ++sheet)); if (p.Count == 0) continue; parts.Add((d, p)); at.Add((d.Name, from, p.Count)); }
-            if (listAt >= 0) { int s0 = at[listAt].Item2; parts[listAt] = (parts[listAt].d, Papers.Draw(DocIndex(at), Foot(parts[listAt].d)).Select((b, i) => Press(b, "Аркуш " + (s0 + i))).ToList()); } return PdfOf(parts.SelectMany(x => x.p).ToList());
+            foreach (var d in docs) { if (d.Id == "list") { listAt = parts.Count; int n = Math.Max(1, (int)Math.Ceiling(docs.Count / 40.0)); at.Add((d.Name, sheet + 1, n)); sheet += n; parts.Add((d, null)); continue; } var p = new List<Leaf>(); int from = sheet + 1; foreach (var b in Render(d)) { p.Add(Press(b)); sheet++; } if (p.Count == 0) continue; parts.Add((d, p)); at.Add((d.Name, from, p.Count)); }
+            if (listAt >= 0) { int s0 = at[listAt].Item2; parts[listAt] = (parts[listAt].d, Papers.Draw(DocIndex(at), Foot(parts[listAt].d), Top(parts[listAt].d)).Select(Press).ToList()); } return PdfOf(parts.SelectMany(x => x.p).ToList());
         }
-        public byte[] OnePdf(Doc d) => PdfOf(Render(d).Select(b => Press(b, null)).ToList());
+        public byte[] OnePdf(Doc d) => PdfOf(Render(d).Select(Press).ToList());
         static byte[] PdfOf(List<Leaf> pages)
         {
             var o = new MemoryStream(); var at = new List<long>(); void S(string s) { var x = Encoding.ASCII.GetBytes(s); o.Write(x, 0, x.Length); } void Obj(string s) { at.Add(o.Position); S($"{at.Count} 0 obj\n{s}\nendobj\n"); }
-            S("%PDF-1.4\n"); Obj("<</Type/Catalog/Pages 2 0 R>>"); Obj($"<</Type/Pages/Kids[{string.Join(" ", pages.Select((p, i) => $"{3 + i * 3} 0 R"))}]/Count {pages.Count}>>");
-            for (int i = 0; i < pages.Count; i++) { var p = pages[i]; int n = 3 + i * 3, w = p.W > p.H ? 842 : 595, h = p.W > p.H ? 595 : 842; string d = $"q {w} 0 0 {h} 0 0 cm /P Do Q"; Obj($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Resources<</XObject<</P {n + 1} 0 R>>>>/Contents {n + 2} 0 R>>"); at.Add(o.Position); S($"{n + 1} 0 obj\n<</Type/XObject/Subtype/Image/Width {p.W}/Height {p.H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length {p.Jpg.Length}>>\nstream\n"); o.Write(p.Jpg, 0, p.Jpg.Length); S("\nendstream\nendobj\n"); Obj($"<</Length {d.Length}>>\nstream\n{d}\nendstream"); }
-            long x0 = o.Position; S($"xref\n0 {at.Count + 1}\n0000000000 65535 f \n"); foreach (var p in at) S($"{p:0000000000} 00000 n \n"); S($"trailer\n<</Size {at.Count + 1}/Root 1 0 R>>\nstartxref\n{x0}\n%%EOF\n"); return o.ToArray();
+            S("%PDF-1.4\n"); int font = 3 + pages.Count * 3; Obj("<</Type/Catalog/Pages 2 0 R>>"); Obj($"<</Type/Pages/Kids[{string.Join(" ", pages.Select((p, i) => $"{3 + i * 3} 0 R"))}]/Count {pages.Count}>>");
+            for (int i = 0; i < pages.Count; i++) { var p = pages[i]; int n = 3 + i * 3, w = p.W > p.H ? 842 : 595, h = p.W > p.H ? 595 : 842; string T(string t, double x, double y) => $" BT /F 8.5 Tf 0.11 0.17 0.17 rg {x.ToString(CultureInfo.InvariantCulture)} {y} Td ({t}) Tj ET"; string d = $"q {w} 0 0 {h} 0 0 cm /P Do Q" + (w > h ? T((i + 1).ToString(), 751, 17) + T(pages.Count.ToString(), 794, 17) : T($"{i + 1} / {pages.Count}", 566 - 4.9 * ($"{i + 1} / {pages.Count}".Length), 24)); Obj($"<</Type/Page/Parent 2 0 R/MediaBox[0 0 {w} {h}]/Resources<</Font<</F {font} 0 R>>/XObject<</P {n + 1} 0 R>>>>/Contents {n + 2} 0 R>>"); at.Add(o.Position); S($"{n + 1} 0 obj\n<</Type/XObject/Subtype/Image/Width {p.W}/Height {p.H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length {p.Jpg.Length}>>\nstream\n"); o.Write(p.Jpg, 0, p.Jpg.Length); S("\nendstream\nendobj\n"); Obj($"<</Length {d.Length}>>\nstream\n{d}\nendstream"); }
+            Obj("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"); long x0 = o.Position; S($"xref\n0 {at.Count + 1}\n0000000000 65535 f \n"); foreach (var p in at) S($"{p:0000000000} 00000 n \n"); S($"trailer\n<</Size {at.Count + 1}/Root 1 0 R>>\nstartxref\n{x0}\n%%EOF\n"); return o.ToArray();
         }
 
         // MARK: для знімків і перевірки

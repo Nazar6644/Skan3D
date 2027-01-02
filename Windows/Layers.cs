@@ -55,8 +55,8 @@ namespace Skan3D
         /// Сітка однакових світильників: рядів і в ряду, щоб вистачило світла й крок був не більший за висоту.
         public static List<P2> Grid(Room r, double lm)
         {
-            var b = r.Box(); double need = Need(r) * r.Area * Reserve / Use; int n = Math.Max(1, (int)Math.Ceiling(need / Math.Max(50, lm))); double w = b.size.X, d = b.size.Y, max = Math.Min(1.8, Math.Max(1.2, r.Height * 0.65)); int nx = Math.Max(1, (int)Math.Round(Math.Sqrt(n * w / d))), ny = Math.Max(1, (int)Math.Ceiling(n / (double)nx)); nx = Math.Max(nx, (int)Math.Ceiling(w / max)); ny = Math.Max(ny, (int)Math.Ceiling(d / max)); var o = new List<P2>();
-            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { var p = b.lo + new P2(w * (i + 0.5) / nx, d * (j + 0.5) / ny); if (r.Loop < 3 || r.Inside(p) && r.Walls.Where(q => q.Real).All(q => Far(q, p) > 0.2)) o.Add(p); } return o;
+            var b = r.Box(); double need = Need(r) * r.Area * Reserve / Use; int n = Math.Max(1, (int)Math.Ceiling(need / Math.Max(50, lm))); double w = b.size.X, d = b.size.Y, max = Math.Min(1.8, Math.Max(1.2, r.Height * 0.65)); int nx = Math.Max(1, (int)Math.Round(Math.Sqrt(n * w / d))), ny = Math.Max(1, (int)Math.Ceiling(n / (double)nx)); nx = Math.Max(nx, (int)Math.Ceiling(w / max)); ny = Math.Max(ny, (int)Math.Ceiling(d / max)); var o = new List<P2>(); for (int go = 0; go < 12; go++) { o.Clear();
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) { var p = b.lo + new P2(w * (i + 0.5) / nx, d * (j + 0.5) / ny); if (r.Loop < 3 || r.Inside(p) && r.Walls.Where(q => q.Real).All(q => Far(q, p) > 0.2)) o.Add(p); } if (o.Count >= n) break; if (w / nx > d / ny) nx++; else ny++; } return o;
         }
         public static double Far(Wall w, P2 p) { var u = (w.B - w.A).Unit; double t = Math.Max(0, Math.Min(w.Length, (p - w.A).Dot(u))); return (w.A + u * t - p).Length; }
         /// Блок живлення стрічки й кабель до неї за 24 В: потужність, струм, найменший переріз для втрати 3%.
@@ -113,6 +113,17 @@ namespace Skan3D
         public P2 Centre { get { var q = Ps.OrderByDescending(z => z.Area).First(); return R.Box().lo + new P2(q.X + q.W / 2, q.Y + q.D / 2); } }
         public string Title => P.Name != "" ? P.Name : (Water ? "Водяна" : P.Way == "film" ? "Плівка" : P.Way == "cable" ? "Кабель" : "Мат");
         public static IEnumerable<Heat> All(IEnumerable<Room> rooms) { var l = rooms.ToList(); return l.SelectMany(r => r.Down.Where(p => p.Kind == "heat").GroupBy(p => (p.Stat != 0 ? p.Stat : -p.Id, Wet(p))).Select(g => new Heat(r, g.First(), l))); }
+        /// Колектор і його розетка-вивід поруч. Без спільної стіни стають на найближчу вільну.
+        public static Mark PutHome(Room r, P2 near, int group = 0)
+        {
+            int top = r.Marks.Select(q => q.Id).DefaultIfEmpty(0).Max(); var m = new Mark { Kind = "Колектор", Y = 0.5, Id = top + 1 }; foreach (var w in r.Walls.Where(w => w.Real && w.Length > 1.1).OrderBy(w => Ceiling.Far(w, near))) { double at = Math.Max(0, Math.Min(w.Length, (near - w.A).Dot((w.B - w.A).Unit))) / w.K; bool Free(double x) => x > 0.35 && x < w.Scan - 0.55 && !w.Holes.Any(h => h.Bottom < 0.9 && x > h.X - 0.35 && x < h.X + h.W + 0.35); var x0 = Enumerable.Range(0, 200).SelectMany(k => new[] { at + k * 0.05, at - k * 0.05 }).Where(Free).Cast<double?>().FirstOrDefault(); if (x0 == null) continue; m.Wall = w.Id; m.X = Math.Round(x0.Value, 3); break; }
+            if (m.Wall < 0 || m.X == 0) r.Put(m, near); r.Marks.Add(m); r.Marks.Add(new Mark { Kind = "Розетка", Load = "mani", Sort = "lead", Y = 0.9, Id = top + 2, Group = group }); Follow(r); return m;
+        }
+        /// Живлення йде за колектором, куди б його не перетягнули.
+        public static void Follow(Room r)
+        {
+            var m = r.Marks.FirstOrDefault(q => q.Kind == "Колектор"); var s = r.Marks.FirstOrDefault(q => q.Load == "mani"); if (m == null || s == null || m.Wall < 0) return; var w = r.Walls[m.Wall]; s.Wall = m.Wall; s.X = Math.Round(m.X + 0.42 < w.Scan ? m.X + 0.42 : Math.Max(0.05, m.X - 0.42), 3);
+        }
         /// Електрична зона має терморегулятор із живленням, водяна – термостат до приводів колектора. Потужність іде в розрахунок сама.
         public static void Sync(Room r)
         {
@@ -145,6 +156,7 @@ namespace Skan3D
                 {
                     var h = new Heat(r, p, Rooms); string at = $"{r.Title}, тепла підлога «{h.Title}»: "; var d = Dots.FirstOrDefault(q => q.R == r && q.M.Id == p.Stat); if (h.Area < 0.3) { say(at + "вільної площі майже немає, її закривають меблі.", d, null); continue; } if (!h.Water && h.Amp > 16) say(at + $"{Am(h.Amp)} – більше, ніж витримує терморегулятор на 16 А. Поділи зону або став контактор.", d, null); if (!h.Water && d != null && r.IsWet && Zone(r, d.At, d.H) < 3) say(at + "терморегулятор стоїть надто близько до ванни чи душу. Винеси його за двері.", d, null);
                 }
+                if (Set.Way == "wall" && r.Walls.Any(w => w.Bearing && w.Stuff == "conc" && r.Marks.Any(m => m.Wall == w.Id))) say($"{r.Title}: траса йде вздовж несучої бетонної стіни. Горизонтальні штроби в ній не роблять: вибери трасу під стелею.", null, null);
                 foreach (var m in r.Marks.Where(m => m.Kind == "Колектор")) if (!r.Marks.Any(q => q != m && q.Load == "mani")) say($"{r.Title}: біля колектора немає живлення для насоса й приводів.", null, null);
             }
             if (Rooms.Any(r => r.Down.Any(p => p.Kind == "heat" && (p.Way == "water" || p.Way == ""))) && !Rooms.Any(r => r.Marks.Any(m => m.Kind == "Колектор"))) say("Тепла підлога водяна, а колектор на план не поставлено: довжини труб пораховано приблизно.", null, null);

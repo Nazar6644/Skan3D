@@ -14,7 +14,7 @@ namespace Skan3D
     static class Xlsx
     {
         static string Col(int i) { string s = ""; for (i++; i > 0; i = (i - 1) / 26) s = (char)('A' + (i - 1) % 26) + s; return s; } static string X(string t) => SecurityElement.Escape(new string((t ?? "").Where(c => c >= ' ' || c == '\n' || c == '\t').ToArray()));
-        static bool Num(string t, out double v) { v = 0; t = (t ?? "").Replace("\u00A0", "").Replace(" ", ""); return Regex.IsMatch(t, @"^-?\d{1,12}([.,]\d+)?$") && !(t.Length > 1 && t[0] == '0' && char.IsDigit(t[1])) && double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v); }
+        static bool Num(string t, out double v) { v = 0; t = Inlay.Clean(t).Replace("\u00A0", "").Replace(" ", ""); return Regex.IsMatch(t, @"^-?\d{1,12}([.,]\d+)?$") && !(t.Length > 1 && t[0] == '0' && char.IsDigit(t[1])) && double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out v); }
         /// Кожен документ – аркуш; усі його таблиці одна під одною.
         public static byte[] Make(IEnumerable<(string name, Pages doc)> sheets)
         {
@@ -34,19 +34,41 @@ namespace Skan3D
                 return m.ToArray();
             }
         }
+        /// Назви й ціни з таблиці, яку правили в Excel. Шукаємо рядок із «Назва» та «Ціна».
+        public static List<(string name, double price)> Prices(byte[] file)
+        {
+            var o = new List<(string, double)>(); using (var z = new ZipArchive(new MemoryStream(file), ZipArchiveMode.Read))
+            {
+                System.Xml.XmlDocument Load(ZipArchiveEntry e) { var d = new System.Xml.XmlDocument { XmlResolver = null }; using (var s = e.Open()) d.Load(s); return d; } var shared = new List<string>(); var se = z.GetEntry("xl/sharedStrings.xml"); if (se != null) foreach (System.Xml.XmlNode si in Load(se).GetElementsByTagName("si")) shared.Add(string.Concat(((System.Xml.XmlElement)si).GetElementsByTagName("t").Cast<System.Xml.XmlNode>().Where(t => t.ParentNode.LocalName != "rPh").Select(t => t.InnerText)));
+                foreach (var e in z.Entries.Where(e => Regex.IsMatch(e.FullName, @"^xl/worksheets/[^/]+\.xml$")))
+                {
+                    string name = null, price = null; foreach (System.Xml.XmlNode row in Load(e).GetElementsByTagName("row"))
+                    {
+                        var v = new Dictionary<string, string>(); foreach (System.Xml.XmlNode c in row.ChildNodes) { var x = c as System.Xml.XmlElement; if (x == null) continue; string at = Regex.Replace(x.GetAttribute("r"), @"\d", ""), t = x.GetAttribute("t"), val = t == "inlineStr" ? string.Concat(x.GetElementsByTagName("t").Cast<System.Xml.XmlNode>().Select(q => q.InnerText)) : x.GetElementsByTagName("v").Cast<System.Xml.XmlNode>().FirstOrDefault()?.InnerText ?? ""; if (t == "s" && int.TryParse(val, out int i) && i < shared.Count) val = shared[i]; if (at != "") v[at] = val; }
+                        var n = v.FirstOrDefault(q => q.Value.Trim() == "Назва").Key; var p = v.FirstOrDefault(q => q.Value.Trim().StartsWith("Ціна")).Key; if (n != null && p != null) { name = n; price = p; continue; } if (name == null || !v.TryGetValue(name, out var a) || !v.TryGetValue(price, out var b) || a.Trim() == "" || !double.TryParse(b.Trim().Replace("\u00a0", "").Replace(" ", "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) continue; o.Add((a.Trim(), Math.Round(d, 2)));
+                    }
+                }
+            }
+            return o;
+        }
         static string Sheet(string name, Pages doc, string ns)
         {
-            var o = new StringBuilder(); int row = 1; var width = new List<double>(); string T(string c, string t, int s) => string.IsNullOrEmpty(t) ? $"<c r=\"{c}\" s=\"{s}\"/>" : $"<c r=\"{c}\" s=\"{s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{X(t)}</t></is></c>"; string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
-            o.Append($"<row r=\"1\">{T("A1", name, 1)}</row>"); row = 3; int first = 0, heads = doc.Count(b => b.Kind == "table");
+            var o = new StringBuilder(); int row = 1; var width = new List<double>(); string T(string c, string t0, int s) => Inlay.Clean(t0) is var t && string.IsNullOrEmpty(t) ? $"<c r=\"{c}\" s=\"{s}\"/>" : $"<c r=\"{c}\" s=\"{s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">{X(t)}</t></is></c>"; string N(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
+            o.Append($"<row r=\"1\">{T("A1", name, 1)}</row>"); row = 3; var sums = new List<string>(); int first = 0, heads = doc.Count(b => b.Kind == "table");
             foreach (var b in doc)
             {
-                if (b.Kind == "head" && heads > 1) { o.Append($"<row r=\"{row}\">{T("A" + row, b.Text, 0)}</row>"); row++; continue; } if (b.Kind != "table") continue; if (first == 0) first = row; for (int c = 0; c < b.Cols.Length; c++) { while (width.Count <= c) width.Add(8); width[c] = Math.Max(width[c], Math.Min(52, Math.Max(b.Cols[c].Length, b.Rows.Select(r => c < r.Length ? (r[c] ?? "").Length : 0).DefaultIfEmpty(0).Max()) * 1.08 + 2)); }
-                o.Append($"<row r=\"{row}\">{string.Concat(b.Cols.Select((t, c) => T(Col(c) + row, t, 2)))}</row>"); int start = ++row; int cnt = Array.IndexOf(b.Cols, "К-сть"), price = Array.FindIndex(b.Cols, t => t.StartsWith("Ціна")), sum = Array.FindIndex(b.Cols, t => t.StartsWith("Сума")); bool money = cnt >= 0 && price >= 0 && sum >= 0;
+                if (b.Kind == "head" && heads > 1) { o.Append($"<row r=\"{row}\">{T("A" + row, b.Text, 0)}</row>"); row++; continue; } if (b.Kind == "total" && sums.Count > 0)
+                {
+                    // Підсумок кошторису: знижка й ПДВ – клітинки, які можна змінити, решта рахується.
+                    void Line(string t, string cell, int s) { o.Append($"<row r=\"{row}\">{T("B" + row, t, 6)}{cell.Replace("@", "F" + row).Replace("~", s.ToString())}</row>"); row++; } Line("Разом", $"<c r=\"@\" s=\"~\"><f>{string.Join("+", sums)}</f></c>", 5); int a0 = row - 1; Line("Знижка, %", $"<c r=\"@\" s=\"~\"><v>{N(b.Widths[0])}</v></c>", 4); int d0 = row - 1; Line("ПДВ, %", $"<c r=\"@\" s=\"~\"><v>{(b.Widths[1] > 0 ? 20 : 0)}</v></c>", 4); int v0 = row - 1; Line("До сплати", $"<c r=\"@\" s=\"~\"><f>ROUND(F{a0}*(1-F{d0}/100)*(1+F{v0}/100),2)</f></c>", 5); row++; continue;
+                }
+                if (b.Kind != "table") continue; if (first == 0) first = row; for (int c = 0; c < b.Cols.Length; c++) { while (width.Count <= c) width.Add(8); width[c] = Math.Max(width[c], Math.Min(52, Math.Max(b.Cols[c].Length, b.Rows.Select(r => c < r.Length ? Inlay.Clean(r[c]).Length : 0).DefaultIfEmpty(0).Max()) * 1.08 + 2)); }
+                o.Append($"<row r=\"{row}\">{string.Concat(b.Cols.Select((t, c) => T(Col(c) + row, t, 2)))}</row>"); int start = ++row; int pw = Array.IndexOf(b.Cols, "Рвст, кВт"), pr = Array.IndexOf(b.Cols, "Ррозр, кВт"), kp = Array.IndexOf(b.Cols, "Кп"), cos = Array.IndexOf(b.Cols, "cos φ"), amp = Array.IndexOf(b.Cols, "I, А"), len = Array.IndexOf(b.Cols, "Довжина, м"); bool loads = pw >= 0 && pr >= 0 && kp >= 0; int cnt = Array.IndexOf(b.Cols, "К-сть"), price = Array.FindIndex(b.Cols, t => t.StartsWith("Ціна")), sum = Array.FindIndex(b.Cols, t => t.StartsWith("Сума")); bool money = cnt >= 0 && price >= 0 && sum >= 0;
                 foreach (var r in b.Rows)
                 {
                     bool total = r.Length > 0 && r[0] == "∑"; o.Append($"<row r=\"{row}\">"); for (int c = 0; c < b.Cols.Length; c++)
                     {
-                        string t = c < r.Length ? r[c] : "", at = Col(c) + row; if (money && c == sum) { o.Append(total ? $"<c r=\"{at}\" s=\"5\"><f>SUM({Col(c)}{start}:{Col(c)}{row - 1})</f></c>" : $"<c r=\"{at}\" s=\"4\"><f>{Col(cnt)}{row}*{Col(price)}{row}</f></c>"); continue; }
+                        string t = c < r.Length ? Inlay.Clean(r[c]) : "", at = Col(c) + row; if (!total && loads && c == kp && Num(r[pw], out var z0) && z0 > 0) { o.Append($"<c r=\"{at}\" s=\"4\"><f>ROUND({Col(pr)}{row}/{Col(pw)}{row},2)</f></c>"); continue; } if (!total && loads && c == amp && cos >= 0 && Num(r[cos], out var z1) && z1 > 0) { o.Append($"<c r=\"{at}\" s=\"4\"><f>ROUND({Col(pr)}{row}*1000/(230*{Col(cos)}{row}),1)</f></c>"); continue; } if (total && (loads && c == pw || c == len) && row > start && !string.IsNullOrEmpty(t)) { o.Append($"<c r=\"{at}\" s=\"5\"><f>SUM({Col(c)}{start}:{Col(c)}{row - 1})</f></c>"); continue; } if (money && c == sum) { if (total) sums.Add(at); o.Append(total ? $"<c r=\"{at}\" s=\"5\"><f>SUM({Col(c)}{start}:{Col(c)}{row - 1})</f></c>" : $"<c r=\"{at}\" s=\"4\"><f>{Col(cnt)}{row}*{Col(price)}{row}</f></c>"); continue; }
                         o.Append(Num(t, out var v) ? $"<c r=\"{at}\" s=\"{(total ? 5 : 4)}\"><v>{N(v)}</v></c>" : T(at, t, total ? 6 : 3));
                     }
                     o.Append("</row>"); row++;

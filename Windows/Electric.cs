@@ -72,7 +72,7 @@ namespace Skan3D
         /// Опір петлі на вводі, Ом; 0 – ще не виміряно.
         public double Loop; /// Години без світла: 24 знаки, 1 – немає. Ціна кВт·год, грн.
         public string Outage; public double Tariff = 4.32; public List<Appliance> Tools = new List<Appliance>(); public string Brand = "", Joint = "lever"; /// Умови з клієнтом, власні рядки кошторису й вибрані документи.
-        public Deal Deal; public List<Extra> Extras; public List<string> Docs; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
+        public Deal Deal; public List<Extra> Extras; public List<string> Docs, Skip; /// Креслення з нуля; null – усі кімнати прийшли з телефона.
         public Draft Plan; public string Title = "", Type = "flat", Client = "", Address = "";
         /// Резерв: none, inv, gen, both. Нулі – рахує програма. Chem: lfp чи agm.
         public string Reserve = "none", Chem = "lfp", LowBoard = "auto"; public bool AutoSwitch; public double InvW, BatKwh, BatV = 48, ChargeA, DcLen = 1.5, GenW;
