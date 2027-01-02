@@ -170,7 +170,7 @@ final class WalkController: UIViewController, RoomCaptureViewDelegate, RoomCaptu
     }
     /// Сітка всієї квартири велика, кімнаті потрібна лише своя частина.
     nonisolated private static func near(_ l: [ARMeshAnchor], _ room: CapturedRoom) -> [ARMeshAnchor] {
-        let p = room.walls.flatMap { w -> [SIMD3<Float>] in [-1, 1].map { let q = w.transform * SIMD4<Float>($0 * w.dimensions.x / 2, 0, 0, 1); return SIMD3(q.x, q.y, q.z) } }
+        let p = room.walls.flatMap { w -> [SIMD3<Float>] in [Float(-1), 1].map { let q = w.transform * SIMD4<Float>($0 * w.dimensions.x / 2, 0, 0, 1); return SIMD3(q.x, q.y, q.z) } }
         guard !p.isEmpty else { return l }
         let lo = p.reduce(SIMD3<Float>(repeating: .infinity), simd_min) - SIMD3(1.2, 2.5, 1.2), hi = p.reduce(SIMD3<Float>(repeating: -.infinity), simd_max) + SIMD3(1.2, 2.5, 1.2)
         return l.filter { let c = $0.transform.columns.3; return c.x > lo.x && c.y > lo.y && c.z > lo.z && c.x < hi.x && c.y < hi.y && c.z < hi.z }

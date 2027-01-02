@@ -54,40 +54,58 @@ struct CameraScreen: View {
     @State private var wantsTie = false
 
     var body: some View {
+        watched
+            .sheet(isPresented: $choosing) { WallPicker(site: site, room: $wallRoom, wall: $wallId) { eye.forget() } }
+            .sheet(item: $editing) { p in PlaceEditor(site: site, point: p, look: eye.look) { eye.paint() }.presentationDetents([.height(430)]) }
+            .sheet(isPresented: $gallery) { Before(site: site, room: eye.look?.room ?? "", wall: eye.look?.wall ?? -1) }
+            .fullScreenCover(item: $shot) { s in HiddenForm(site: site, shot: s.data, look: s.look, room: eye.room?.id ?? eye.look?.room ?? wallRoom) { say("Фото збережено") } }
+    }
+    private var watched: some View {
+        screen
+            .environment(\.colorScheme, .light)
+            .statusBarHidden()
+            .onAppear { Awake.set("camera", true); eye.xray = job == .xray; eye.wires = job == .xray ? depth : 1; eye.selected = picked; eye.hunting = tying; eye.start() }
+            .onDisappear { Awake.set("camera", false); eye.stop(pause: !handed) }
+            .onChange(of: tying || fixing) { _, on in eye.hunting = on }
+            .onChange(of: picked) { _, id in eye.selected = id }
+            .onChange(of: job) { _, j in eye.xray = j == .xray; eye.wires = j == .xray ? depth : wires ? 1 : 0; eye.paint() }
+            .onChange(of: depth) { _, v in if job == .xray { eye.wires = v } }
+            .onChange(of: wires) { _, v in if job == .mark { eye.wires = v ? 1 : 0 } }
+            .onChange(of: torch) { _, v in eye.torch = v }
+            .onChange(of: eye.look?.wall) { _, _ in near() }
+    }
+    private var screen: some View {
         GeometryReader { g in
             ZStack {
                 Color.black.ignoresSafeArea()
                 Sight(eye: eye).ignoresSafeArea()
                     .onTapGesture(coordinateSpace: .local) { at in if let id = eye.touch(at) { pick(id) } }
                 if eye.denied { refused } else {
-                    Cross(color: crossColor, on: tying || fixing || job != .mark).position(x: g.size.width * Eye.aim.x, y: (g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom) * Eye.aim.y - g.safeAreaInsets.top)
+                    Cross(color: crossColor, on: tying || fixing || job != .mark).position(cross(g))
                     VStack(spacing: 10) {
                         top
-                        if !eye.trouble.isEmpty { Pill(text: eye.trouble, icon: "exclamationmark.triangle") } else if !flash.isEmpty { Pill(text: flash, icon: "checkmark") }
-                        else if job == .mark, !eye.side.isEmpty, !tying, !fixing { Pill(text: "Точка \(eye.side)", icon: eye.side == "праворуч" ? "arrow.right" : eye.side == "ліворуч" ? "arrow.left" : eye.side == "вище" ? "arrow.up" : eye.side == "нижче" ? "arrow.down" : "arrow.uturn.down") }
+                        message
                         Spacer()
-                        if tying { tieCard } else if fixing { fixCard } else {
-                            switch job { case .xray: xrayCard; case .hidden: hiddenCard; case .walk: walkCard; default: markCard }
-                        }
+                        lower
                     }.padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
                 }
             }
         }
-        .environment(\.colorScheme, .light)
-        .statusBarHidden()
-        .onAppear { Awake.set("camera", true); eye.xray = job == .xray; eye.wires = job == .xray ? depth : 1; eye.selected = picked; eye.hunting = tying; eye.start() }
-        .onDisappear { Awake.set("camera", false); eye.stop(pause: !handed) }
-        .onChange(of: tying || fixing) { _, on in eye.hunting = on }
-        .onChange(of: picked) { _, id in eye.selected = id }
-        .onChange(of: job) { _, j in eye.xray = j == .xray; eye.wires = j == .xray ? depth : wires ? 1 : 0; eye.paint() }
-        .onChange(of: depth) { _, v in if job == .xray { eye.wires = v } }
-        .onChange(of: wires) { _, v in if job == .mark { eye.wires = v ? 1 : 0 } }
-        .onChange(of: torch) { _, v in eye.torch = v }
-        .onChange(of: eye.look?.wall) { _, _ in near() }
-        .sheet(isPresented: $choosing) { WallPicker(site: site, room: $wallRoom, wall: $wallId) { eye.forget() } }
-        .sheet(item: $editing) { p in PlaceEditor(site: site, point: p, look: eye.look) { eye.paint() }.presentationDetents([.height(430)]) }
-        .sheet(isPresented: $gallery) { Before(site: site, room: eye.look?.room ?? "", wall: eye.look?.wall ?? -1) }
-        .fullScreenCover(item: $shot) { s in HiddenForm(site: site, shot: s.data, look: s.look, room: eye.room?.id ?? eye.look?.room ?? wallRoom) { say("Фото збережено") } }
+    }
+    private func cross(_ g: GeometryProxy) -> CGPoint {
+        let high = g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom
+        return CGPoint(x: g.size.width * Eye.aim.x, y: high * Eye.aim.y - g.safeAreaInsets.top)
+    }
+    @ViewBuilder private var message: some View {
+        if !eye.trouble.isEmpty { Pill(text: eye.trouble, icon: "exclamationmark.triangle") }
+        else if !flash.isEmpty { Pill(text: flash, icon: "checkmark") }
+        else if job == .mark, !eye.side.isEmpty, !tying, !fixing { Pill(text: "Точка \(eye.side)", icon: Self.arrows[eye.side] ?? "arrow.uturn.down") }
+    }
+    private static let arrows = ["праворуч": "arrow.right", "ліворуч": "arrow.left", "вище": "arrow.up", "нижче": "arrow.down"]
+    @ViewBuilder private var lower: some View {
+        if tying { tieCard } else if fixing { fixCard } else {
+            switch job { case .xray: xrayCard; case .hidden: hiddenCard; case .walk: walkCard; default: markCard }
+        }
     }
 
     private func say(_ t: String) { flash = t; DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { if flash == t { flash = "" } } }
@@ -354,7 +372,9 @@ struct PlaceEditor: View {
     let point: Pack.Point
     let look: Eye.Look?
     let done: () -> Void
-    @State private var h = "", x = "", right = false
+    @State private var h = ""
+    @State private var x = ""
+    @State private var right = false
     @Environment(\.dismiss) private var dismiss
     private var wall: Pack.Wall? { site.pack.wall(point.room, point.wall) }
     private var base: Pack.Point { site.pack.point(point.id) ?? point }

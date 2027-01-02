@@ -19,7 +19,8 @@ struct PlanFrame: Equatable {
 
 /// План поверху: стіни, отвори, меблі або знімок моделі згори, точки й нотатки.
 struct PlanDrawing {
-    var pack: Pack, floor: Int, image: UIImage?
+    var pack: Pack, floor: Int
+    var image: UIImage?
     var points: [Pack.Point] = [], selected: String?, done: Set<String> = []
     var notes: [Work.Note] = [], pin: Spot?, hot: String?, names = true
     /// Стіна, біля якої стоїть людина: лівий і правий кути підписано.

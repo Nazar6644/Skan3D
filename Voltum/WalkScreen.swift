@@ -1,5 +1,6 @@
 import RoomPlan
 import SwiftUI
+import simd
 
 private struct WalkCamera: UIViewControllerRepresentable {
     let controller: WalkController
