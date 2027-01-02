@@ -51,6 +51,9 @@ namespace Skan3D
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] static extern int SetWindowTheme(IntPtr h, string a, string b);
         /// Смуга прокрутки в кольорах теми.
         public static void Bars(Control c) { try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, Dark ? "DarkMode_Explorer" : "Explorer", null); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+        /// Поки панель збирається, вікно її не перемальовує.
+        public static void Hold(Control c, bool on) { try { if (!c.IsHandleCreated) return; SendMessage(c.Handle, 0x000B, (IntPtr)(on ? 0 : 1), IntPtr.Zero); if (!on) c.Invalidate(true); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
         public static void Title(Form f) { try { int v = Dark ? 1 : 0; DwmSetWindowAttribute(f.Handle, 20, ref v, 4); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException) { } }
 
@@ -216,6 +219,28 @@ class Pick : ComboBox
     }
 
     /// Поле вводу такої самої висоти й форми, як списки та кнопки; текст – посередині.
+    /// Рядок «назва – значення» одним елементом: бокова панель збирається швидше, ніж із трьох.
+    class Duo : Control
+    {
+        readonly Font bold; readonly string left, right; const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        public Duo(string a, string b, int w, Font f)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true); SetStyle(ControlStyles.Selectable, false); TabStop = false; BackColor = Color.Transparent; left = a; right = b; Font = f; bold = new Font("Segoe UI Semibold", f.Size); Margin = new Padding(0, 0, 0, 2); AccessibleName = a + ": " + b; AccessibleRole = AccessibleRole.StaticText;
+            int l = (int)(w * 0.55f), r = w - l; Size = new Size(w, Math.Max(TextRenderer.MeasureText(a == "" ? " " : a, f, new Size(l, 0), Wrap).Height, TextRenderer.MeasureText(b == "" ? " " : b, bold, new Size(r, 0), Wrap).Height));
+        }
+        protected override void Dispose(bool d) { if (d) bold.Dispose(); base.Dispose(d); }
+        protected override void OnPaint(PaintEventArgs e) { int l = (int)(Width * 0.55f); TextRenderer.DrawText(e.Graphics, left, Font, new Rectangle(0, 0, l, Height), Ink.Soft, Wrap); TextRenderer.DrawText(e.Graphics, right, bold, new Rectangle(l, 0, Width - l, Height), Ink.Text, Wrap | TextFormatFlags.Right); }
+    }
+    /// Підпис ліворуч, поле або список праворуч.
+    class Slot : Panel
+    {
+        readonly string label; const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+        public Slot(string t, Control c, int w, Font f)
+        {
+            DoubleBuffered = true; label = t; Font = f; Margin = new Padding(0, 0, 0, 3); c.Width = (int)(w * 0.55f); if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = t; int l = (int)(w * 0.44f), h = TextRenderer.MeasureText(t, f, new Size(l, 0), Wrap).Height; Size = new Size(w, Math.Max(h, c.Height + 2)); c.Location = new Point(l, Math.Max(0, (Height - c.Height) / 2)); Controls.Add(c);
+        }
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); int l = (int)(Width * 0.44f); var z = TextRenderer.MeasureText(label, Font, new Size(l, 0), Wrap); TextRenderer.DrawText(e.Graphics, label, Font, new Rectangle(0, Math.Max(0, (Height - z.Height) / 2), l, Height), Ink.Soft, Wrap); }
+    }
     class Entry : Panel
     {
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ink.Field, ForeColor = Ink.Text };

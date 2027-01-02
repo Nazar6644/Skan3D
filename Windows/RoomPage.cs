@@ -665,18 +665,19 @@ void EditBoard(Action<BoardSpec> a)
 
         // MARK: права панель
 
+        public static double[] Lap = new double[4];
         void Side()
         {
-            side.SuspendLayout(); Clear(side); side.RowStyles.Clear();
+            var lap = System.Diagnostics.Stopwatch.StartNew(); void Mark0(int i) { Lap[i] += lap.Elapsed.TotalMilliseconds; lap.Restart(); } Ink.Hold(side, true); side.SuspendLayout(); Clear(side); side.RowStyles.Clear(); Mark0(0);
             Heads(); int wide = Wide0;
             void Text(string t, bool head = false, Color? c = null) => side.Controls.Add(new Label { Text = t, AutoSize = true, MaximumSize = new Size(wide, 0), ForeColor = c ?? (head ? Ink.Text : Ink.Soft), Font = new Font(head ? "Segoe UI Semibold" : "Segoe UI", head ? Font.Size + 2 : Font.Size), Margin = new Padding(0, head ? 2 : 1, 0, head ? 4 : 5) });
-            void Row(string a, string b) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 2) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.55f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.45f)); p.Controls.Add(new Label { Text = a, AutoSize = true, ForeColor = Ink.Soft, Margin = new Padding(0) }); p.Controls.Add(new Label { Text = b, AutoSize = true, ForeColor = Ink.Text, Font = new Font("Segoe UI Semibold", Font.Size), Margin = new Padding(0), Anchor = AnchorStyles.Right }); side.Controls.Add(p); }
+            void Row(string a, string b) => side.Controls.Add(new Duo(a, b, wide, Font));
             TextBox Input(string label, string value, string button, Action<string> ok)
             {
                 Text(label); var p = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 6), WrapContents = false }; var en = new Entry(value, Font) { Width = (int)(LogicalToDeviceUnits(120) * Ink.Scale), Margin = new Padding(0, 2, 6, 0) }; var t = en.Box;
                 t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ok(t.Text); } }; p.Controls.Add(en); p.Controls.Add(Btn(button, () => ok(t.Text), true)); side.Controls.Add(p); return t;
             }
-            void Pair(string label, Control c) { var p = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, Width = wide, Margin = new Padding(0, 0, 0, 3) }; p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.44f)); p.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, wide * 0.56f)); p.Controls.Add(new Label { Text = label, AutoSize = true, ForeColor = Ink.Soft, Anchor = AnchorStyles.Left, Margin = new Padding(0) }); c.Width = (int)(wide * 0.55f); c.Margin = new Padding(0, 0, 0, 2); p.Controls.Add(c); side.Controls.Add(p); }
+            void Pair(string label, Control c) => side.Controls.Add(new Slot(label, c, wide, Font));
             Action enter = null;
             void Field(string label, string value, Func<string, bool> set) { var en = new Entry(value, Font); var t = en.Box; var into = enter; if (into != null) t.Enter += (s, e) => into(); string last = value; void Go() { t.Modified = false; if (t.Text == last || t.IsDisposed) return; last = t.Text; if (!set(t.Text)) { last = value; t.Text = value; } } t.Leave += (s, e) => Go(); t.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Go(); } }; Pair(label, en); }
             void Num(string label, double now, double min, double max, Action<double> set, string f = "0.#") => Field(label, now.ToString(f).Replace('.', ','), s => { var v = Ink.Number(s); if (v == null || v < min || v > max) { Say?.Invoke($"{label}: введи число від {min:0.#} до {max:0.#}"); return false; } set(v.Value); return true; });
@@ -944,7 +945,7 @@ void EditBoard(Action<BoardSpec> a)
                 foreach (var q in bad) { var what = q.what; var t = new Label { Text = q.text, AutoSize = true, MaximumSize = new Size(wide, 0), MinimumSize = new Size(wide, 0), Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6), ForeColor = Ink.Dark ? Color.FromArgb(255, 207, 189) : Color.FromArgb(124, 42, 18), BackColor = Ink.Bad, Cursor = Cursors.Hand }; t.Click += (s, e) => { if (what == null) return; Board.SelMod = what[0] == 'm' ? b.Mods.FirstOrDefault(z => "m" + z.Id == what) : null; Board.SelWire = what[0] == 'w' ? b.Wires.FirstOrDefault(z => "w" + z.Id == what) : null; Board.SelLine = what[0] == 'k' ? what.Substring(2) : null; Board.Stale(); BeginInvoke(new Action(Side)); }; side.Controls.Add(t); }
                 if (net.Nodes.Count < 2) Node(); Text("Розташування клем типове: у твоєї моделі реле чи УЗІП воно може бути іншим.");
             }
-            side.ResumeLayout(); side.AutoScroll = false; side.AutoScroll = true; Ink.Bars(side);
+            Mark0(1); side.ResumeLayout(); Mark0(2); side.AutoScroll = false; side.AutoScroll = true; Ink.Bars(side); Ink.Hold(side, false); Mark0(3);
         }
 
         public event Action WantPlan;
