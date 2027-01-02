@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace Skan3D
+{
+    /// Проєкт тривимірною сценою: кімнати, стіни з отворами, двері, вікна, меблі, точки електрики й траси – усе названими предметами.
+    static class Model3
+    {
+        static float[] Rgb(int c, float a = 1) { float L(int v) { double x = v / 255.0; return (float)Math.Round(x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4), 4); } return new[] { L(c >> 16 & 255), L(c >> 8 & 255), L(c & 255), a }; } static float[] Rgb(Color c) => Rgb(c.ToArgb() & 0xffffff);
+        static void Quad(List<float> v, (double, double, double) a, (double, double, double) b, (double, double, double) c, (double, double, double) d) { foreach (var p in new[] { a, b, c, a, c, d }) { v.Add((float)p.Item1); v.Add((float)p.Item2); v.Add((float)p.Item3); } }
+        /// Призма над чотирикутником плану; кути за годинниковою стрілкою, якщо дивитися згори.
+        static void Prism(List<float> v, P2[] q, double lo, double hi)
+        {
+            int n = q.Length; double s = 0; for (int i = 0; i < n; i++) s += q[i].Cross(q[(i + 1) % n]); if (s < 0) q = q.Reverse().ToArray(); (double, double, double) P(int i, double y) => (q[i].X, y, q[i].Y); for (int i = 0; i < n; i++) { int j = (i + 1) % n; Quad(v, P(i, hi), P(j, hi), P(j, lo), P(i, lo)); }
+            foreach (var t in Fan(q)) { foreach (int k in new[] { t.Item1, t.Item3, t.Item2 }) { v.Add((float)q[k].X); v.Add((float)hi); v.Add((float)q[k].Y); } foreach (int k in new[] { t.Item1, t.Item2, t.Item3 }) { v.Add((float)q[k].X); v.Add((float)lo); v.Add((float)q[k].Y); } }
+        }
+        /// Трикутники багатокутника, відрізанням вух; обхід додатний.
+        internal static List<(int, int, int)> Fan(P2[] p)
+        {
+            var ix = Enumerable.Range(0, p.Length).ToList(); var o = new List<(int, int, int)>(); int guard = 0; while (ix.Count > 3 && guard++ < 5000) { bool cut = false; for (int i = 0; i < ix.Count; i++) { int a = ix[(i - 1 + ix.Count) % ix.Count], b = ix[i], c = ix[(i + 1) % ix.Count]; if ((p[b] - p[a]).Cross(p[c] - p[b]) <= 1e-12) continue; bool In(P2 q) => (p[b] - p[a]).Cross(q - p[a]) >= 0 && (p[c] - p[b]).Cross(q - p[b]) >= 0 && (p[a] - p[c]).Cross(q - p[c]) >= 0; bool Same(int k, int q) => (p[k] - p[q]).Length < 1e-9; if (ix.Any(k => k != a && k != b && k != c && !Same(k, a) && !Same(k, b) && !Same(k, c) && In(p[k]))) continue; o.Add((a, b, c)); ix.RemoveAt(i); cut = true; break; } if (!cut) { ix.RemoveAt(0); } } if (ix.Count == 3) o.Add((ix[0], ix[1], ix[2])); return o;
+        }
+        static P2[] Box(P2 c, P2 u, double w, double d) { var n = new P2(-u.Y, u.X); return new[] { c - u * (w / 2) - n * (d / 2), c + u * (w / 2) - n * (d / 2), c + u * (w / 2) + n * (d / 2), c - u * (w / 2) + n * (d / 2) }; }
+
+        public static List<Solid> Make(List<Room> rooms, NetSettings set, Net net)
+        {
+            var o = new List<Solid>(); var js = new JavaScriptSerializer(); double thick = set.Plan?.Thick ?? 0.12; var drawn = rooms.Where(r => r.Drawn).ToList(); var high = new Dictionary<int, double>(); double up = 0; foreach (var f in rooms.Select(r => r.Storey).Distinct().OrderBy(f => f)) { if (f < 0) continue; high[f] = up; up += rooms.Where(r => r.Storey == f).Max(r => r.Height) + 0.3; } up = 0; foreach (var f in rooms.Select(r => r.Storey).Distinct().Where(f => f < 0).OrderByDescending(f => f)) { up -= rooms.Where(r => r.Storey == f).Max(r => r.Height) + 0.3; high[f] = up; }
+            // Накреслені кімнати стоять на своїх місцях; скани один про одного не знають, тому лягають поруч у ряд.
+            var at = new Dictionary<Room, P2>(); double next = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls).Max(w => Math.Max(w.A.X, w.B.X)) + 2 : 0; foreach (var r in rooms) { if (r.Drawn) { at[r] = new P2(); continue; } var b = r.Box(); at[r] = new P2(next - b.lo.X, -b.lo.Y); next += b.size.X + 1; } P2 W(Room r, P2 p) => r.Drawn ? r.Back(p) : p + at[r];
+            var faces = rooms.SelectMany(r => r.Walls.Where(w => w.Real).Select(w => (r, w, a: W(r, w.A), b: W(r, w.B)))).ToList(); var shut = new List<(int f, P2 p)>(); var order = rooms.Select((r, i) => (r, i)).ToDictionary(q => q.r, q => q.i); var names = new Dictionary<string, int>(); string Group(Room r) { string n = r.Title + (rooms.Select(q => q.Floor).Distinct().Count() > 1 ? ", " + Room.FloorName(r.Floor) : ""); if (rooms.Count(q => q.Title == r.Title && q.Floor == r.Floor) > 1) n += " " + (rooms.Where(q => q.Title == r.Title && q.Floor == r.Floor).ToList().IndexOf(r) + 1); return n; }
+            foreach (var r in rooms)
+            {
+                string g = Group(r); double y = high[r.Storey]; void Add(string name, List<float> v, float[] c, string note = "") { if (v.Count > 0) o.Add(new Solid { Name = name, Group = g, V = v.ToArray(), Color = c, Note = note }); } var loop = r.Walls.Select(w => W(r, w.A)).ToArray(); if (loop.Length > 2 && r.Loop > 2) { var fl = new List<float>(); Prism(fl, loop, y - 0.06, y); Add("Підлога", fl, Rgb(r.IsWet ? 0xd5e3e6 : 0xe6cfa9), "floor:" + r.Height.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ":" + r.Title); } if (r.Yard) continue;
+                double turn = 0; for (int i = 0; i < loop.Length; i++) turn += loop[i].Cross(loop[(i + 1) % loop.Length]); var real = r.Walls.Where(w => w.Real).ToList(); foreach (var w in real)
+                {
+                    P2 a = W(r, w.A), b = W(r, w.B), u = (b - a).Unit, n = new P2(u.Y, -u.X) * (turn >= 0 ? 1 : -1); double len = w.Length, top = Math.Min(r.Height, w.Height * r.Hk); if (len < 0.02) continue; var v = new List<float>();
+                    // Спільну стіну двох кімнат будує та, що раніше; товщина – відстань між їхніми гранями.
+                    var cuts = new List<(double x0, double x1, double t, bool skip, Room with)>(); foreach (var f in faces.Where(f => f.r != r && f.r.Storey == r.Storey && f.r.Drawn && r.Drawn)) { var d = (f.b - f.a).Unit; if (Math.Abs(d.Cross(u)) > 0.02) continue; double gap = (f.a - a).Dot(n); if (gap < -0.02 || gap > 0.65 || d.Dot(u) > 0) continue; double x0 = Math.Max(0, Math.Min((f.a - a).Dot(u), (f.b - a).Dot(u))), x1 = Math.Min(len, Math.Max((f.a - a).Dot(u), (f.b - a).Dot(u))); if (x1 - x0 > 0.02) cuts.Add((x0, x1, gap, order[f.r] < order[r], f.r)); }
+                    var marks = new SortedSet<double> { 0, Math.Round(len, 4) }; foreach (var c in cuts) { marks.Add(Math.Round(c.x0, 4)); marks.Add(Math.Round(c.x1, 4)); } foreach (var h in w.Holes) { marks.Add(Math.Round(Math.Max(0, Math.Min(len, h.X * w.K)), 4)); marks.Add(Math.Round(Math.Max(0, Math.Min(len, (h.X + h.W) * w.K)), 4)); } var xs = marks.ToList();
+                    // Зовнішні кути закриваємо: крайній шматок подовжується на товщину стіни або до стіни сусідньої кімнати, і лише один раз на кут.
+                    double End(P2 p, P2 dir)
+                    {
+                        var side = p + n * (thick / 2); double reach = faces.Where(f => f.r != r && f.r.Storey == r.Storey && f.r.Drawn && r.Drawn && Math.Abs((f.b - f.a).Unit.Cross(dir)) < 0.02 && Math.Abs((f.a - p).Dot(n)) < 0.02).Select(f => Math.Min((f.a - p).Dot(dir), (f.b - p).Dot(dir))).Where(d => d > 0.005 && d < 0.65).DefaultIfEmpty(0).Min(); double e = reach > 0 ? reach : thick; var at = side + dir * (e / 2);
+                        if (shut.Any(q => q.f == r.Storey && (q.p - at).Length < 0.05)) return 0; if (reach <= 0 && (faces.Any(f => f.r != r && f.r.Storey == r.Storey && f.r.Drawn && r.Drawn && Hits(f.a, f.b, at, thick * 0.6)) || !Bulge(loop, p, turn) || rooms.Any(q => q != r && q.Drawn && r.Drawn && q.Storey == r.Storey && Inside(q.Walls.Select(z => W(q, z.A)).ToArray(), at)))) return 0; shut.Add((r.Storey, at)); return e;
+                    }
+                    for (int i = 0; i + 1 < xs.Count; i++)
+                    {
+                        double x0 = xs[i], x1 = xs[i + 1], m = (x0 + x1) / 2; if (x1 - x0 < 0.001) continue; var c = cuts.Where(q => m > q.x0 && m < q.x1).OrderBy(q => q.t).FirstOrDefault(); if (c.with != null && c.skip) continue; double t = c.with != null ? Math.Max(0.01, c.t) : thick, lift = c.with != null ? (c.t - t) / 2 : 0; double e0 = i == 0 ? End(a, u * -1) : 0, e1 = i + 2 == xs.Count ? End(b, u) : 0; var q0 = new[] { a + u * (x0 - e0) + n * lift, a + u * (x1 + e1) + n * lift, a + u * (x1 + e1) + n * (lift + t), a + u * (x0 - e0) + n * (lift + t) };
+                        var gaps = w.Holes.Where(h => m > h.X * w.K && m < (h.X + h.W) * w.K).Select(h => (lo: h.Bottom * r.Hk, hi: (h.Bottom + h.H) * r.Hk)).OrderBy(h => h.lo).ToList(); if (high.ContainsKey(r.Storey - 1)) Prism(v, q0, y - 0.3, y); double from = 0; foreach (var h in gaps) { if (h.lo - from > 0.005) Prism(v, q0, y + from, y + Math.Min(top, h.lo)); from = Math.Max(from, h.hi); } if (top - from > 0.005) Prism(v, q0, y + from, y + top);
+                    }
+                    Add("Стіна " + r.No(w), v, Rgb(0xefeae0)); int k = 0; foreach (var h in w.Holes)
+                    {
+                        k++; double x = (h.X + h.W / 2) * w.K, hw = h.W * w.K, lo = h.Bottom * r.Hk, ht = h.H * r.Hk; var near = cuts.Where(q => x > q.x0 && x < q.x1).OrderBy(q => q.t).FirstOrDefault(); if (near.with != null && near.skip || h.Kind == "openings") continue; double t = near.with != null ? near.t : thick; var mid = a + u * x + n * (t / 2);
+                        if (h.Kind == "doors") { var leaf = new List<float>(); Prism(leaf, Box(mid, u, hw - 0.02, 0.04), y + lo + 0.005, y + lo + ht - 0.01); Add($"Двері {r.No(w)}-{k}", leaf, Rgb(0xa9794a), "door"); }
+                        else { var fr = new List<float>(); double z = 0.06; foreach (var (cx, cw, l0, l1) in new[] { (0.0, hw, lo, lo + z), (0, hw, lo + ht - z, lo + ht), (-(hw - z) / 2, z, lo + z, lo + ht - z), ((hw - z) / 2, z, lo + z, lo + ht - z) }) Prism(fr, Box(mid + u * cx, u, cw, 0.07), y + l0, y + l1); Add($"Вікно {r.No(w)}-{k}, рама", fr, Rgb(0xf7f7f4), "window"); var gl = new List<float>(); Prism(gl, Box(mid, u, hw - 2 * z, 0.02), y + lo + z, y + lo + ht - z); Add($"Вікно {r.No(w)}-{k}, скло", gl, Rgb(0x9fd0dc, 0.35f), "skip"); }
+                    }
+                }
+                foreach (var t in r.Things) { var q = r.Placed(t).Corners.Select(p => W(r, p)).ToArray(); var v = new List<float>(); Prism(v, q, y, y + Math.Max(0.05, t.Height > 0 ? t.Height : 0.8)); Add(t.Name == "" ? "Предмет" : t.Name, v, Rgb(0xb9c4bf), "gear:" + (t.Name == "" ? "Шафа" : t.Name)); }
+                foreach (var m in r.Marks)
+                {
+                    var p = W(r, r.Spot(m)); double h = Math.Min(r.HeightOf(m), r.Height); P2 u = new P2(1, 0), n = new P2(0, 1); if (m.Wall >= 0) { var w = r.Walls[m.Wall]; u = (W(r, w.B) - W(r, w.A)).Unit; n = new P2(-u.Y, u.X) * (turn >= 0 ? 1 : -1); } var z = r.SizeOf(m); bool sock = Kind.Of(m.Kind).Name == "Розетка" || m.Kind == "Вимикач"; double bw = sock ? 0.071 * m.Places + 0.012 : m.Wall < 0 ? 0.3 : Math.Max(0.08, z.w), bh = sock ? 0.083 : m.Wall < 0 ? 0.06 : Math.Max(0.08, z.h), deep = sock ? 0.02 : m.Wall < 0 ? 0.3 : 0.06; var v = new List<float>(); Prism(v, Box(m.Wall < 0 ? p : p + n * (deep / 2), u, bw, deep), y + h - (m.Wall < 0 ? bh : bh / 2), y + h + (m.Wall < 0 ? 0 : bh / 2));
+                    var line = net?.Lines.FirstOrDefault(l => l.Dots.Any(d => d.M == m)); string what = Kind.Of(m.Kind).Name == "Розетка" ? "Розетка" + (m.Load != "gen" ? ", " + Appliance.Of(m.Load).Name.ToLower() : "") : m.Kind; Add(what + (line != null ? $" (лінія {line.No})" : ""), v, line != null ? Rgb(Ink.Of(line)) : Rgb(0xf0b429), js.Serialize(new Dictionary<string, object> { ["id"] = m.Id, ["kind"] = m.Kind, ["load"] = m.Load, ["watts"] = m.Watts, ["lamp"] = m.Lamp, ["count"] = m.Count, ["places"] = m.Places, ["ip"] = m.Ip, ["sw"] = m.Switch, ["mount"] = m.Mount, ["sort"] = m.Sort, ["note"] = m.Note, ["backup"] = m.Backup, ["smart"] = m.Smart, ["ceil"] = m.Wall < 0 }));
+                }
+                if (net == null) continue; void Cable(string name, IEnumerable<P2[]> paths, IEnumerable<Dot> ends, double level, Color c)
+                {
+                    var v = new List<float>(); double up0 = level; foreach (var p in paths) { /* Відгалуження одної лінії йдуть тим самим шляхом: крок у міліметр не дає граням збігтися. */ level += 0.001; for (int i = 1; i < p.Length; i++) { P2 a = W(r, p[i - 1]), b = W(r, p[i]); if ((b - a).Length > 0.005) Prism(v, Box((a + b) * 0.5, (b - a).Unit, (b - a).Length + 0.012, 0.012), y + level - 0.006, y + level + 0.006); } } level = up0; foreach (var d in ends) { var p = W(r, d.At); double h = Math.Min(d.H, r.Height); if (Math.Abs(h - level) > 0.02) Prism(v, Box(p, new P2(1, 0), 0.012, 0.012), y + Math.Min(h, level), y + Math.Max(h, level)); if (d.Jog > 0.01) { var s = W(r, r.Spot(d.M)); if ((s - p).Length > 0.005) Prism(v, Box((s + p) * 0.5, (s - p).Unit, (s - p).Length + 0.012, 0.012), y + h - 0.006, y + h + 0.006); } } Add(name, v, Rgb(c), "skip");
+                }
+                foreach (var l in net.Lines) { var q = l.Path.Where(s => s.r == r).ToList(); if (q.Count > 0) Cable($"Кабель {l.No}. {l.Name}, {l.Full}", q.Select(s => s.path), l.Dots.Where(d => d.R == r).Concat(q.Where(s => s.to?.M.Kind == Net.BoxKind).Select(s => s.to)).Distinct(), net.Level(r), Ink.Of(l)); } foreach (var l in net.Low.Where(l => l.D.R == r && l.Path.Length > 1)) Cable($"Кабель {l.Cord.Name}, {l.D.M.Kind}", new[] { l.Path }, new[] { l.D }, net.Level(r) - 0.03, Ink.Low);
+            }
+            return o;
+        }
+        static bool Hits(P2 a, P2 b, P2 p, double r) { var u = (b - a).Unit; double t = Math.Max(0, Math.Min((b - a).Length, (p - a).Dot(u))); return (a + u * t - p).Length < r; }
+        static bool Inside(P2[] l, P2 q) { bool o = false; for (int i = 0, j = l.Length - 1; i < l.Length; j = i++) if (l[i].Y > q.Y != l[j].Y > q.Y && q.X < (l[j].X - l[i].X) * (q.Y - l[i].Y) / (l[j].Y - l[i].Y) + l[i].X) o = !o; return o; }
+        /// Кут кімнати випинається назовні: там зовнішні стіни не змикаються самі.
+        static bool Bulge(P2[] loop, P2 p, double turn) { int i = Enumerable.Range(0, loop.Length).OrderBy(k => (loop[k] - p).Length).First(); var a = loop[(i - 1 + loop.Length) % loop.Length]; var b = loop[(i + 1) % loop.Length]; return (loop[i] - a).Cross(b - loop[i]) * Math.Sign(turn) > 1e-4; }
+
+        /// Відновлює точку електрики з того, що зберегла сцена.
+        public static Mark Read(string note)
+        {
+            try { var j = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(note); string T(string k, string d) => j.TryGetValue(k, out var v) && v is string s ? s : d; int I(string k, int d) => j.TryGetValue(k, out var v) && v != null ? Convert.ToInt32(v) : d; bool B(string k) => j.TryGetValue(k, out var v) && v is bool b && b; var m = new Mark { Kind = T("kind", ""), Load = T("load", "gen"), Lamp = T("lamp", "pan"), Count = Math.Max(1, I("count", 1)), Places = Math.Max(1, I("places", 1)), Ip = I("ip", 20), Switch = T("sw", "1"), Mount = T("mount", "con"), Sort = T("sort", ""), Note = T("note", ""), Backup = B("backup"), Smart = B("smart"), Wall = B("ceil") ? -1 : 0 }; if (j.TryGetValue("watts", out var w) && w != null) m.Watts = Convert.ToDouble(w); return m.Kind == "" ? null : m; } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is FormatException || e is InvalidCastException || e is OverflowException) { return null; }
+        }
+    }
+
+    partial class RoomPage
+    {
+        // MARK: обмін із Blender
+
+        string AskScene() { using (var d = new OpenFileDialog { Title = "Будинок із Blender", Filter = "Blender, glTF, OBJ|*.blend;*.glb;*.gltf;*.obj|Усі файли|*.*" }) return d.ShowDialog(FindForm()) == DialogResult.OK ? d.FileName : null; }
+        /// Без Blender файл .blend не прочитати: просимо показати програму або зберегти .glb.
+        bool NeedBlender()
+        {
+            if (Scene3.Exe() != null) return true; var a = MessageBox.Show(FindForm(), "Blender на цьому комп'ютері не знайдено.\n\nТак – показати, де лежить blender.exe.\nНі – зберегти будинок у Blender як .glb (Файл → Експорт → glTF 2.0) і вибрати той файл.", "Blender", MessageBoxButtons.YesNo); if (a != DialogResult.Yes) return false;
+            using (var d = new OpenFileDialog { Title = "Де blender.exe", Filter = "blender.exe|blender.exe" }) { if (d.ShowDialog(FindForm()) != DialogResult.OK) return false; Scene3.Mine = d.FileName; try { File.WriteAllText(Path.Combine(Folder, "blender.txt"), d.FileName); } catch (IOException) { } return true; }
+        }
+        void Remembered() { var f = Folder == null ? null : Path.Combine(Folder, "blender.txt"); if (Scene3.Mine == null && f != null && File.Exists(f)) try { Scene3.Mine = File.ReadAllText(f).Trim(); } catch (IOException) { } }
+        /// Важка робота йде поруч, а вікно лишається живим і показує, що діється.
+        bool Wait0(string text, Action work)
+        {
+            Exception bad = null; using (var f = Dialog("Blender")) { f.ControlBox = false; var p = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(20) }; p.Controls.Add(new Label { Text = text, AutoSize = true, MaximumSize = new Size(LogicalToDeviceUnits(360), 0), ForeColor = Ink.Text, Margin = new Padding(3, 3, 3, 12) }); p.Controls.Add(new ProgressBar { Style = ProgressBarStyle.Marquee, Width = LogicalToDeviceUnits(360), Height = LogicalToDeviceUnits(8) }); f.Controls.Add(p); f.Shown += (s, e) => Task.Run(work).ContinueWith(t => { bad = t.Exception?.GetBaseException(); f.DialogResult = DialogResult.OK; }, TaskScheduler.FromCurrentSynchronizationContext()); f.ShowDialog(FindForm()); }
+            if (bad == null) return true; MessageBox.Show(FindForm(), bad.Message, "Blender", MessageBoxButtons.OK, MessageBoxIcon.Information); return false;
+        }
+        void FromBlender()
+        {
+            Remembered(); var file = AskScene(); if (file == null || Path.GetExtension(file).ToLowerInvariant() == ".blend" && !NeedBlender()) return; List<Solid> scene = null; House h = null; if (!Wait0("Читаю сцену й шукаю в ній стіни, кімнати, двері та вікна…", () => { scene = Scene3.Open(file); h = House.Find(scene); })) return;
+            while (true) { double w = 0; if (!Preview(h, Path.GetFileName(file), ref w)) return; if (w <= 0) break; double k = h.Unit * w / h.Wide; if (!Wait0("Перераховую розміри…", () => h = House.Find(Scene3.Open(file), k))) return; } var key = NewProject(null, false, Path.GetFileNameWithoutExtension(file), h.Floors > 1 || h.Wide > 14 ? "house" : "flat"); if (key != null) Build(key, h);
+        }
+        /// Кладе знайдений будинок у щойно створений проєкт.
+        public void Build(string key, House h)
+        {
+            GoProject(key); h.Plan.Last = Math.Max(h.Plan.Last, 1); foreach (var r in h.Plan.Rooms) { DraftView.Fresh(r); for (int i = 2; Directory.Exists(Path.Combine(Folder, r.Dir)); i++) { DraftView.Fresh(r); r.Dir += "-" + i; } } Settings(() => { set.Plan = h.Plan; if (h.Floors > 1) set.Type = "house"; }); SyncDraft(); int put = 0;
+            foreach (var g in h.Marks.GroupBy(m => m.r.Dir)) { var dir = Path.Combine(Folder, g.Key); if (!Directory.Exists(dir)) continue; var r = Room.Load(dir); foreach (var (_, at, high, note, _) in g) { var m = Model3.Read(note); if (m == null) continue; var p = Forth(r, at); if (m.Wall < 0) { var b = r.Box(); m.X = Math.Round((p.X - b.lo.X) / b.size.X, 3); m.Y = Math.Round((p.Y - b.lo.Y) / b.size.Y, 3); } else { var w = r.Closest(p); if (w == null) continue; m.Wall = w.Id; m.X = Math.Round(Math.Max(0, Math.Min(w.Length, (p - w.A).Dot((w.B - w.A).Unit))) / w.K, 3); m.Y = Math.Round(Math.Max(0, high) / r.Hk, 3); } m.Id = ++put; r.Marks.Add(m); } r.Save(); }
+            Reload(); GoProject(key); WantDraw?.Invoke(); Say?.Invoke($"Будинок прийнято: кімнат {h.Plan.Rooms.Count}, дверей {h.Doors}, вікон {h.Windows}{(put > 0 ? $", точок електрики {put}" : "")}. Розміри можна правити в кресленні");
+        }
+        /// Зворотне до Room.Back: спільні координати проєкту в координати кімнати.
+        static P2 Forth(Room r, P2 p) { var x = r.Back(new P2(1, 0)); var y = r.Back(new P2(0, 1)); return new P2(p.Dot(x), p.Dot(y)); }
+
+        /// Показує знайдене до того, як щось створити. width – нова ширина, якщо масштаб треба змінити.
+        public bool Preview(House h, string file, ref double width)
+        {
+            using (var f = Dialog("Імпорт: " + file))
+            {
+                var p = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Padding = new Padding(16) }; int w = LogicalToDeviceUnits(460); var view = new PictureBox { Size = new Size(w, LogicalToDeviceUnits(300)), Margin = new Padding(3, 3, 3, 8) }; int floor = 1; view.Image = HousePic(h, floor, view.Size); if (h.Floors > 1) { var row = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4) }; for (int i = 1; i <= h.Floors; i++) { int k = i; row.Controls.Add(Btn(Room.FloorName(i), () => { view.Image?.Dispose(); view.Image = HousePic(h, k, view.Size); })); } p.Controls.Add(row); } p.Controls.Add(view);
+                p.Controls.Add(new Label { Text = $"Кімнат: {h.Plan.Rooms.Count}, поверхів: {h.Floors}, дверей і проходів: {h.Doors}, вікон: {h.Windows}, меблів: {h.Plan.Rooms.Sum(r => r.Things.Count)}{(h.Marks.Count > 0 ? $", точок електрики: {h.Marks.Count}" : "")}", AutoSize = true, MaximumSize = new Size(w, 0), ForeColor = Ink.Text, Margin = new Padding(3, 0, 3, 4) }); foreach (var n in h.Notes) p.Controls.Add(new Label { Text = n, AutoSize = true, MaximumSize = new Size(w, 0), ForeColor = Ink.Alert, Margin = new Padding(3, 0, 3, 4) });
+                p.Controls.Add(new Label { Text = $"Ширина між крайніми стінами, м (довжина {Ink.M(h.Long)}). Якщо масштаб не той, впиши справжню:", AutoSize = true, MaximumSize = new Size(w, 0), ForeColor = Ink.Soft, Margin = new Padding(3, 4, 3, 1) }); var size = new Entry(Ink.M(h.Wide), Font) { Width = LogicalToDeviceUnits(120) }; p.Controls.Add(size); var end = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 12, 0, 0) }; var ok = Btn("Створити проєкт", () => f.DialogResult = DialogResult.OK, true); var no = Btn("Скасувати", () => f.DialogResult = DialogResult.Cancel); end.Controls.Add(ok); end.Controls.Add(no); p.Controls.Add(end); f.Controls.Add(p); f.AcceptButton = ok; f.CancelButton = no;
+                bool yes = f.ShowDialog(FindForm()) == DialogResult.OK; double? v = Ink.Number(size.Box.Text); width = yes && v > 0.5 && v < 300 && Math.Abs(v.Value - h.Wide) > 0.006 ? v.Value : 0; view.Image?.Dispose(); return yes;
+            }
+        }
+        public static Bitmap HousePic(House h, int floor, Size z)
+        {
+            var b = new Bitmap(z.Width, z.Height); using (var g = Graphics.FromImage(b)) using (var font = new Font("Segoe UI", 8.5f * Ink.Scale)) using (var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit; g.Clear(Ink.Paper); float s = (float)Math.Min((z.Width - 30) / Math.Max(1, h.Wide), (z.Height - 30) / Math.Max(1, h.Long)), ox = (float)(z.Width - h.Wide * s) / 2, oy = (float)(z.Height - h.Long * s) / 2; PointF P(P2 q) => new PointF(ox + (float)q.X * s, oy + (float)q.Y * s);
+                foreach (var r in h.Plan.Rooms.Where(r => r.Floor == floor)) { var pts = Enumerable.Range(0, r.N).Select(i => P(r.P(i))).ToArray(); using (var fl = new SolidBrush(Ink.Floor)) g.FillPolygon(fl, pts); foreach (var t in r.Things) { var u = new P2(t.Ux, t.Uy); var n = new P2(-t.Uy, t.Ux); var c = new P2(t.X, t.Y); using (var tb = new SolidBrush(Ink.Thing)) g.FillPolygon(tb, new[] { P(c - u * (t.W / 2) - n * (t.D / 2)), P(c + u * (t.W / 2) - n * (t.D / 2)), P(c + u * (t.W / 2) + n * (t.D / 2)), P(c - u * (t.W / 2) + n * (t.D / 2)) }); } using (var pen = new Pen(Ink.Wall, 3.5f) { LineJoin = LineJoin.Round }) g.DrawPolygon(pen, pts); foreach (var o in r.Holes) using (var pen = new Pen(o.Kind == "windows" ? Ink.Glass : o.Kind == "doors" ? Ink.ObjWood : Ink.Floor, 5)) g.DrawLine(pen, P(r.P(o.Edge) + r.U(o.Edge) * o.X), P(r.P(o.Edge) + r.U(o.Edge) * (o.X + o.W))); using (var tx = new SolidBrush(Ink.Text)) g.DrawString(r.Title + "\n" + Ink.One(r.Area) + " м²", font, tx, P(r.Mid), mid); }
+            }
+            return b;
+        }
+
+        /// Кімнати відкритого проєкту сценою.
+        List<Solid> Scene0() => Model3.Make(new[] { room }.Concat(mates).OrderBy(r => r.Floor).ThenBy(r => r.Folder).ToList(), set, net);
+        string SceneTitle => Cur?.Title ?? room.Title;
+        void ToGlb() => Export("Проєкт.glb", "glTF для Blender|*.glb", f => File.WriteAllBytes(f, Scene3.Glb(Scene0(), SceneTitle)));
+        void ToBlend(bool open)
+        {
+            Remembered(); if (!NeedBlender()) return; string to; if (open) to = Path.Combine(Path.GetTempPath(), Client.Safe(SceneTitle) + ".blend"); else using (var d = new SaveFileDialog { FileName = Client.Safe(SceneTitle) + ".blend", Filter = "Blender|*.blend", InitialDirectory = room.Folder }) { if (d.ShowDialog(FindForm()) != DialogResult.OK) return; to = d.FileName; }
+            var glb = Scene3.Glb(Scene0(), SceneTitle); if (!Wait0("Складаю сцену Blender…", () => { var tmp = Path.Combine(Path.GetTempPath(), "voltum-" + Guid.NewGuid().ToString("N") + ".glb"); try { File.WriteAllBytes(tmp, glb); Scene3.Run(Scene3.Writer, tmp, to); } finally { File.Delete(tmp); } })) return; if (open) System.Diagnostics.Process.Start(Scene3.Exe(), "\"" + to + "\""); Say?.Invoke(open ? "Сцену відкрито в Blender. Щоб повернути зміни, збережи її й вибери «Імпорт із Blender»" : "Збережено: " + Path.GetFileName(to));
+        }
+    }
+}

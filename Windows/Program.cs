@@ -25,6 +25,7 @@ namespace Skan3D
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (args.Length == 2 && args[0] == "--selftest") { Test(args[1]); return; }
+            if (args.Length == 2 && args[0] == "--blender") { string r; try { Directory.CreateDirectory(args[1]); r = SceneTest.Blender(args[1]); } catch (Exception e) { r = "BLENDER FAILED " + e; } File.WriteAllText(Path.Combine(args[1], "blender.txt"), r); return; }
             if (args.Length == 2 && args[0] == "--shot") {
                 try
                 {
@@ -59,6 +60,7 @@ namespace Skan3D
                 if (!fused.StartsWith("ok")) throw new Exception("fusion");
                 Demo.Test(dir, l => log.AppendLine(l));
                 ElectricTest.Run(dir, l => log.AppendLine(l));
+                SceneTest.Run(dir, l => log.AppendLine(l));
                 log.AppendLine("PC TEST OK");
             }
             catch (Exception e) { log.AppendLine("PC TEST FAILED " + e); }
@@ -366,6 +368,10 @@ namespace Skan3D
                 // Версія 4: помічник, коробки, картки груп, живий щит, графік відключень, наліпки.
                 f.rooms.Arrange("live"); Save("34"); f.rooms.GoProject("o:будинок, опришівці"); f.rooms.Choose(Path.Combine(root, "Вітальня")); f.rooms.Try0(s => { s.Topo = "box"; s.Brand = "vvgls"; s.LayAll = "gofrw"; s.Outage = Energy.Plans[3].mask; }); f.Show("plan"); f.rooms.PutBoxes(); var jb = f.rooms.Room.Marks.FirstOrDefault(m => m.Kind == Net.BoxKind); if (jb != null) { f.rooms.Plan.SelMark = jb; f.rooms.Plan.Settle0(); } Save("35");
                 f.Show("board"); f.rooms.ShowPanel(0); Save("36"); f.rooms.Board.GoLive(true); var hit = f.rooms.Board.Net.Root.Lines.First(l => !l.Feeder && !l.Lit); f.rooms.Board.SelLine = hit.Key; f.rooms.Board.Live.Short(hit); f.rooms.ShowPanel(0); f.rooms.Board.SelLine = hit.Key; Save("37"); f.rooms.Board.GoLive(false); f.Show("load"); f.rooms.SideEnd(900); Save("38"); f.Show("docs"); f.rooms.Docs.Go("labels"); Save("39"); f.Show("plan"); f.rooms.Plan.SelMark = null; f.rooms.Plan.SelLine = f.rooms.Board.Net.Lines.First(l => l.Key.StartsWith("sock")); f.rooms.Plan.Settle0(); Save("40");
+                // Імпорт із Blender: вікно з тим, що знайдено, і готове креслення.
+                var (own, its) = SceneTest.House0(Path.GetDirectoryName(root)); var file = Path.Combine(root, "Будинок біля річки.glb"); File.WriteAllBytes(file, Scene3.Glb(Model3.Make(own, its, new Net(own, its)), "Дім")); var found = House.Find(Scene3.Open(file)); File.Delete(file);
+                using (var t = new System.Windows.Forms.Timer { Interval = 700 }) { t.Tick += (s, e) => { t.Stop(); var d = Application.OpenForms.Cast<Form>().FirstOrDefault(x => x.Modal); if (d == null) return; using (var b = new Bitmap(d.Width, d.Height)) { d.DrawToBitmap(b, new Rectangle(Point.Empty, d.Size)); b.Save(Path.ChangeExtension(path, null) + "41.png"); } d.Close(); }; t.Start(); double w = 0; f.rooms.Preview(found, "Будинок біля річки.blend", ref w); }
+                Project.New(root, "Будинок біля річки", "house", "", ""); f.rooms.Reload(); f.rooms.Build(Project.All(root, Directory.GetDirectories(root).Select(Room.Load)).First(p => p.Name == "Будинок біля річки").Key, found); f.Show("draw"); Save("42"); f.Show("plan"); Save("43"); f.Show("board"); Save("44");
                 Speed(f, Path.ChangeExtension(path, null) + ".png.txt");
             }
         }

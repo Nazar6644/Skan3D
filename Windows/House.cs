@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Skan3D
+{
+    /// Будинок, знайдений у тривимірній сцені: кімнати з кутами, дверима, вікнами й меблями, готові лягти в креслення.
+    class House
+    {
+        public readonly Draft Plan = new Draft(); public double Unit = 1, Wide, Long; public int Doors, Windows, Floors; public readonly List<string> Notes = new List<string>(); public readonly List<(DraftRoom r, P2 at, double h, string note, string name)> Marks = new List<(DraftRoom, P2, double, string, string)>();
+        const double Cell = 0.02; enum Sort { Body, Door, Window, Gear, Mark, Skip }
+
+        // MARK: назви
+
+        static bool Has(string t, string words) => Regex.IsMatch(t, @"(^|[^\p{L}])(" + words + ")", RegexOptions.IgnoreCase);
+        static readonly (string name, string words)[] Gear = { ("Холодильник", "холодильн|fridge|refrigerat"), ("Пральна", "пральн|стиральн|washing|washer"), ("Посудомийка", "посудом|dishwash"), ("Духовка", "духов|oven"), ("Плита", "плита|варильн|hob|cooktop|stove|cooker"), ("Ванна", "ванна|bath(?!room)|tub"), ("Душ", "душ|shower"), ("Унітаз", "унітаз|унитаз|toilet|wc"), ("Мийка", "мийка|раковин|умивальн|sink|basin|washbasin"), ("Диван", "диван|sofa|couch|крісло|кресло|armchair"), ("Ліжко", "ліжк|кроват|bed(?!room)"), ("Стілець", "стілец|стул|chair|stool"), ("Стіл", "стіл|стол|table|desk|counter"), ("Телевізор", "телевіз|телевиз|tv|television|monitor"), ("Шафа", "шафа|шкаф|комод|тумб|полиц|cabinet|closet|wardrobe|shel|dresser|cupboard|bookcase"), ("Сходи", "сход|лестн|stair") };
+        static readonly (string name, string words)[] Places = { ("Кухня", "кухн|kitchen|küche"), ("Ванна кімната", "ванн|bathroom|санвуз|bad(?!ge)"), ("Туалет", "туалет|toilet|wc"), ("Спальня", "спальн|bedroom|schlaf"), ("Дитяча", "дитяч|детск|kids|children|nursery"), ("Вітальня", "вітальн|гостин|living|lounge|wohn"), ("Коридор", "корид|перед|прихож|hall|corridor|flur"), ("Кабінет", "кабін|кабин|office|study"), ("Гараж", "гараж|garage"), ("Комора", "комор|клад|storage|pantry") };
+        static Sort Of(Solid s)
+        {
+            string n = s.Name.Replace('_', ' ').Replace('.', ' '); if (s.Note.StartsWith("{")) return Sort.Mark; if (s.Note == "door") return Sort.Door; if (s.Note == "window") return Sort.Window; if (s.Note.StartsWith("gear:")) return Sort.Gear; if (s.Note == "skip") return Sort.Skip;
+            if (Has(n, "стін|стен|wall|wand|перегород|partition|lintel|перемич")) return Sort.Body; if (Has(n, "двер|door|tür|tuer|gate|ворота")) return Sort.Door; if (Has(n, "вікн|окн|window|fenster|glass|скло|стекл|glazing|sill|підвіконн")) return Sort.Window; if (Has(n, "підлог|пол\\b|floor|ground|terrain|земл|дах|крыш|roof|стел|потол|ceiling|slab|плит[аи] перекрит|foundation|фундамент|base")) return Sort.Body;
+            if (Has(n, "light|lamp|люстр|світильн|светильн|camera|камер|curtain|штор|rug|carpet|килим|plant|рослин|дерев|tree|grass|car\\b|авто|person|людин|picture|картин|book|книг|vase|sun|sky|cushion|pillow|подуш")) return Sort.Skip; if (Gear.Any(g => Has(n, g.words))) return Sort.Gear; return Sort.Body;
+        }
+
+        // MARK: сцена
+
+        readonly List<Solid> body = new List<Solid>(), doors = new List<Solid>(), windows = new List<Solid>(), gear = new List<Solid>(), marks = new List<Solid>();
+        /// unit – скільки метрів в одиниці файлу; 0 – визначити самому.
+        public static House Find(List<Solid> all, double unit = 0) { var h = new House(); h.Read(all, unit); return h; }
+        List<Solid> scene; void Read(List<Solid> all, double unit)
+        {
+            scene = all; Upright(all); foreach (var s in all) { var k = Of(s); (k == Sort.Body ? body : k == Sort.Door ? doors : k == Sort.Window ? windows : k == Sort.Gear ? gear : k == Sort.Mark ? marks : null)?.Add(s); } if (body.Count == 0) throw new System.IO.InvalidDataException("Не знайдено стін: у файлі лише меблі чи окремі предмети");
+            // Коли стіни названо, решту безіменного до них не беремо: там можуть бути меблі.
+            var named = body.Where(s => Has(s.Name.Replace('_', ' ') + " " + s.Group.Replace('_', ' ').Replace('/', ' '), "стін|стен|wall|wand|перегород|partition")).ToList(); var flat = body.Where(s => s.Box[4] - s.Box[1] < 0.06 * Math.Max(s.Box[3] - s.Box[0], s.Box[5] - s.Box[2])).ToList(); if (named.Sum(s => Tall(s)) > 0.35 * body.Sum(s => Tall(s))) { var keep = new HashSet<Solid>(named.Concat(flat)); foreach (var s in body.ToList()) if (!keep.Contains(s) && !Has(s.Name.Replace('_', ' '), "floor|підлог|slab|ceiling|стел|перемич|lintel|house|home|будин|дім|building")) body.Remove(s); }
+            Scale(all, unit); var stories = Stories(); if (stories.Count == 0) throw new System.IO.InvalidDataException("Не знайдено жодного поверху"); int no = 0; foreach (var (y, top) in stories) { int was = Plan.Rooms.Count; Storey(y, top, no + 1); if (Plan.Rooms.Count > was) no++; } Floors = no;
+            if (Plan.Rooms.Count == 0) throw new System.IO.InvalidDataException("Стіни не утворюють замкнених кімнат. Перевір, чи немає між ними щілин і чи двері мають верхню перемичку");
+            // Креслення починається біля нуля, хоч би де стояв будинок у сцені.
+            double x0 = Plan.Rooms.Min(r => Enumerable.Range(0, r.N).Min(i => r.P(i).X)), z0 = Plan.Rooms.Min(r => Enumerable.Range(0, r.N).Min(i => r.P(i).Y)); var d = new P2(-x0, -z0); foreach (var r in Plan.Rooms) r.Move(d); for (int i = 0; i < Marks.Count; i++) { var m = Marks[i]; m.at += d; Marks[i] = m; } Wide = Plan.Rooms.Max(r => Enumerable.Range(0, r.N).Max(i => r.P(i).X)); Long = Plan.Rooms.Max(r => Enumerable.Range(0, r.N).Max(i => r.P(i).Y));
+            Names(); Plan.H = Math.Round(Plan.Rooms.Average(r => r.H), 2); Plan.Pair(); Doors = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind != "windows" && !h.Slave)); Windows = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind == "windows"));
+            if (Doors == 0) Notes.Add("Дверей не знайдено: постав їх у кресленні."); if (Plan.Rooms.Count == 1 && Plan.Rooms[0].Area > 45) Notes.Add("Знайдено одну велику кімнату. Якщо в будинку їх більше, у дверей немає верхньої перемички: розділи кімнату в кресленні.");
+        }
+        static double Tall(Solid s) { double a = 0; for (int i = 0; i < s.V.Length; i += 9) { var (n, area) = Normal(s.V, i); if (Math.Abs(n.y) < 0.2) a += area; } return a; }
+        static ((double x, double y, double z) n, double area) Normal(float[] v, int i) { double ax = v[i + 3] - v[i], ay = v[i + 4] - v[i + 1], az = v[i + 5] - v[i + 2], bx = v[i + 6] - v[i], by = v[i + 7] - v[i + 1], bz = v[i + 8] - v[i + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.Sqrt(x * x + y * y + z * z); return l < 1e-12 ? ((0, 0, 0), 0) : ((x / l, y / l, z / l), l / 2); }
+        /// OBJ буває і з віссю Z угору: будинок завжди ширший, ніж вищий, а найбільші рівні площини – підлога.
+        static void Upright(List<Solid> all)
+        {
+            double up = 0, side = 0; foreach (var s in all) for (int i = 0; i < s.V.Length; i += 9) { var (n, a) = Normal(s.V, i); if (Math.Abs(n.y) > 0.99) up += a; if (Math.Abs(n.z) > 0.99) side += a; } double H(int k) => all.Max(s => s.Box[3 + k]) - all.Min(s => s.Box[k]); if (H(2) < 0.75 * Math.Min(H(0), H(1)) && side > 1.3 * up) foreach (var s in all) s.Map((x, y, z) => (x, z, -y));
+        }
+        /// Метри, сантиметри, міліметри чи дюйми: вибираємо те, за чого поверх має людську висоту.
+        void Scale(List<Solid> all, double unit)
+        {
+            double tall = body.Max(s => s.Box[4]) - body.Min(s => s.Box[1]), side = Math.Max(body.Max(s => s.Box[3]) - body.Min(s => s.Box[0]), body.Max(s => s.Box[5]) - body.Min(s => s.Box[2])); double best = 1, cost = 1e9; if (unit > 0) best = unit; else foreach (double k in new[] { 1, 0.01, 0.001, 0.0254, 0.3048, 0.1, 10, 100 }) { double h = tall * k, w = side * k, c = (h < 2.1 ? (2.1 - h) * 20 : h > 14 ? (h - 14) * 3 : 0) + (w < 2.5 ? (2.5 - w) * 20 : w > 70 ? (w - 70) / 3 : 0) + (k == 1 ? 0 : k == 0.01 || k == 0.001 ? 1 : 3); if (c < cost) { cost = c; best = k; } }
+            Unit = best; if (Math.Abs(best - 1) > 1e-9) { foreach (var s in all) s.Map((x, y, z) => (x * best, y * best, z * best)); if (unit <= 0) Notes.Add(best == 0.01 ? "Розміри у файлі в сантиметрах, переведено в метри." : best == 0.001 ? "Розміри у файлі в міліметрах, переведено в метри." : $"Масштаб файлу змінено у {best:0.####} раза. Перевір ширину будинку."); }
+        }
+
+        /// Рівні підлог: великі плоскі ділянки, над якими є стіни хоча б на два метри.
+        List<(double y, double top)> Stories()
+        {
+            double lo = body.Min(s => s.Box[1]), hi = body.Max(s => s.Box[4]); var area = new SortedDictionary<int, double>(); var level = new Dictionary<int, double>(); double foot = (body.Max(s => s.Box[3]) - body.Min(s => s.Box[0])) * (body.Max(s => s.Box[5]) - body.Min(s => s.Box[2])); double walls = 1e9, crest = -1e9; foreach (var s in body) for (int i = 0; i < s.V.Length; i += 9) { var (n, a) = Normal(s.V, i); if (Math.Abs(n.y) > 0.98) { int k = (int)Math.Round(s.V[i + 1] / 0.02); area.TryGetValue(k, out var q); area[k] = q + a; level.TryGetValue(k, out q); level[k] = q + a * s.V[i + 1]; } else if (Math.Abs(n.y) < 0.2) { double y0 = Math.Min(s.V[i + 1], Math.Min(s.V[i + 4], s.V[i + 7])), y1 = Math.Max(s.V[i + 1], Math.Max(s.V[i + 4], s.V[i + 7])); if (y1 - y0 > 1) { walls = Math.Min(walls, y0); crest = Math.Max(crest, y1); } } }
+            if (walls > 1e8) return new List<(double, double)>(); var big = area.Where(a => a.Value > 0.22 * foot).Select(a => Math.Round(level[a.Key] / a.Value, 4)).Where(y => y > walls - 0.35 && y < crest - 1.9).ToList(); big.Add(walls); big.Sort(); var at = new List<double>();
+            // Плита має верх і низ: підлога – верхня з площин, що лежать ближче ніж за 60 см.
+            foreach (var y in big) if (at.Count == 0 || y - at[at.Count - 1] > 1.9) at.Add(y); else if (y - at[at.Count - 1] < 0.6) at[at.Count - 1] = y; var o = new List<(double, double)>(); for (int i = 0; i < at.Count; i++) { double next = i + 1 < at.Count ? at[i + 1] : crest; if (next - at[i] > 1.9) o.Add((at[i], next)); } return o;
+        }
+
+        // MARK: поверх
+
+        List<(P2 a, P2 b)> Slice(IEnumerable<Solid> what, double y)
+        {
+            var o = new List<(P2, P2)>(); foreach (var s in what) { if (s.Box[1] > y || s.Box[4] < y) continue; var v = s.V; for (int i = 0; i < v.Length; i += 9) { P2? a = null, b = null; for (int k = 0; k < 3; k++) { int p = i + 3 * k, q = i + 3 * ((k + 1) % 3); double u = v[p + 1] - y, w = v[q + 1] - y; if (u >= 0 == w >= 0) continue; double t = u / (u - w); var c = new P2(v[p] + (v[q] - v[p]) * t, v[p + 2] + (v[q + 2] - v[p + 2]) * t); if (a == null) a = c; else b = c; } if (a != null && b != null && (a.Value - b.Value).Length > 1e-4) o.Add((a.Value, b.Value)); } } return o;
+        }
+        class Grid
+        {
+            public int W, H; public double X, Z; public byte[] C; public Grid(List<(P2 a, P2 b)> s)
+            {
+                X = s.Min(q => Math.Min(q.a.X, q.b.X)) - 0.2; Z = s.Min(q => Math.Min(q.a.Y, q.b.Y)) - 0.2; W = (int)((s.Max(q => Math.Max(q.a.X, q.b.X)) + 0.2 - X) / Cell) + 1; H = (int)((s.Max(q => Math.Max(q.a.Y, q.b.Y)) + 0.2 - Z) / Cell) + 1; if ((long)W * H > 60000000) throw new System.IO.InvalidDataException("Сцена завелика: лиши у файлі лише будинок"); C = new byte[W * H];
+                foreach (var (a, b) in s) { double l = (b - a).Length; int n = Math.Max(1, (int)(l / (Cell * 0.45))); for (int i = 0; i <= n; i++) { var p = a + (b - a) * ((double)i / n); int x = (int)((p.X - X) / Cell), z = (int)((p.Y - Z) / Cell); for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) { int k = (z + dz) * W + x + dx; if (k >= 0 && k < C.Length) C[k] = 1; } } }
+            }
+            /// Замкнені порожнини, у які вміщається людина. Товща стіни й щілини відпадають.
+            public List<List<int>> Rooms(double min)
+            {
+                var o = new List<List<int>>(); var q = new Queue<int>(); for (int start = 0; start < C.Length; start++) { if (C[start] != 0) continue; var l = new List<int>(); bool edge = false; C[start] = 2; q.Enqueue(start); while (q.Count > 0) { int k = q.Dequeue(); l.Add(k); int x = k % W, z = k / W; if (x == 0 || z == 0 || x == W - 1 || z == H - 1) { edge = true; } foreach (int d in new[] { x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, z > 0 ? k - W : -1, z < H - 1 ? k + W : -1 }) if (d >= 0 && C[d] == 0) { C[d] = 2; q.Enqueue(d); } } if (!edge && l.Count * Cell * Cell > 0.8 && Fits(l, min)) o.Add(l); } return o;
+            }
+            bool Fits(List<int> l, double r) { var on = new HashSet<int>(l); int n = (int)(r / Cell); int step = Math.Max(1, l.Count / 4000); for (int i = 0; i < l.Count; i += step) { int k = l[i]; bool ok = true; for (int d = 2; d <= n && ok; d += 3) ok = on.Contains(k + d) && on.Contains(k - d) && on.Contains(k + d * W) && on.Contains(k - d * W) && on.Contains(k + d * 7 / 10 * (W + 1)) && on.Contains(k - d * 7 / 10 * (W + 1)) && on.Contains(k + d * 7 / 10 * (W - 1)) && on.Contains(k - d * 7 / 10 * (W - 1)); if (ok) return true; } return false; }
+            /// Обвід порожнини кутами клітинок, за годинниковою стрілкою на екрані.
+            public List<P2> Ring(List<int> l)
+            {
+                var on = new HashSet<int>(l); bool O(int x, int z) => x >= 0 && z >= 0 && x < W && z < H && on.Contains(z * W + x); int s = l.Min(); int sx = s % W, sz = s / W, cx = sx, cz = sz, dir = 0; var o = new List<P2>(); int guard = 0; do { o.Add(new P2(X + cx * Cell, Z + cz * Cell)); if (dir == 0) { cx++; if (O(cx, cz - 1)) dir = 3; else if (!O(cx, cz)) dir = 1; } else if (dir == 1) { cz++; if (O(cx, cz)) dir = 0; else if (!O(cx - 1, cz)) dir = 2; } else if (dir == 2) { cx--; if (O(cx - 1, cz)) dir = 1; else if (!O(cx - 1, cz - 1)) dir = 3; } else { cz--; if (O(cx - 1, cz - 1)) dir = 2; else if (!O(cx, cz - 1)) dir = 0; } } while ((cx != sx || cz != sz) && guard++ < 4000000); return o;
+            }
+        }
+        void Storey(double y, double top, int floor)
+        {
+            var near = body.Where(s => s.Box[4] > y + 0.3 && s.Box[1] < top).ToList(); if (near.Count == 0) return; double h = top - y; Grid g = null; List<List<int>> best = null; List<(P2 a, P2 b)> cut = null; double score = -1;
+            // Розріз вище за двері ділить будинок на кімнати. Де перемичок немає, двері закривають самі полотна.
+            foreach (double at in new[] { 2.4, 2.3, 2.2, 2.12, 2.03, 1.8, 1.5, 1.1 }.Where(a => a < h - 0.03)) { var s = Slice(near, y + at); s.AddRange(Shut(doors.Concat(windows).Where(d => d.Box[1] < y + at && d.Box[4] > y + at))); if (at < 2.12) s.AddRange(Shut(doors.Where(d => d.Box[1] < y + 1 && d.Box[4] > y + 1))); if (s.Count < 3) continue; var t = new Grid(s); var r = t.Rooms(0.3); double v = r.Count + 0.001 * r.Sum(q => q.Count) * Cell * Cell / 10 + (at > 2 ? 0.3 : 0); if (v > score + 0.01) { score = v; best = r; g = t; cut = s; } } if (best == null || best.Count == 0) return;
+            foreach (var l in best)
+            {
+                var pts = Tidy(Snap(Tidy(Thin(g.Ring(l), 0.045)), cut)); if (pts == null || pts.Count < 3) continue; var r = new DraftRoom { Id = Plan.Next(), Floor = floor }; foreach (var p in pts) { r.Pts.Add(Math.Round(p.X, 4)); r.Pts.Add(Math.Round(p.Y, 4)); } if (r.Area < 0.8) continue; Called(r, y, top); r.Order(); Square(r); double roof = tall.TryGetValue(r.Id, out var known) ? y + known : Roof(r, y, top); r.H = Math.Round(Math.Max(2, Math.Min(6, roof - y)), 3); Plan.Rooms.Add(r); Holes(r, near, y); foreach (var d in doors) Leaf(r, d, y, "doors"); foreach (var w in windows) Leaf(r, w, y, "windows"); Stuff(r, y, roof);
+            }
+        }
+        /// Полотна дверей і рами вікон як тонкі перегородки: їхня власна товщина обводу кімнати не змінює.
+        static List<(P2, P2)> Shut(IEnumerable<Solid> what) { var o = new List<(P2, P2)>(); foreach (var d in what) { var (c, u, w, t) = Span(d); o.Add((c - u * (w / 2 + 0.06), c + u * (w / 2 + 0.06))); } return o; }
+        /// Найменший прямокутник навколо предмета на плані: центр, напрям довшого боку, довжина, товщина.
+        static (P2 c, P2 u, double w, double t) Span(Solid s)
+        {
+            var p = new List<P2>(); int step = Math.Max(1, s.V.Length / 3 / 3000); for (int i = 0; i + 2 < s.V.Length; i += 3 * step) p.Add(new P2(s.V[i], s.V[i + 2])); (P2, P2, double, double) best = (new P2(), new P2(1, 0), 0, 0); double area = 1e18; for (int a = 0; a < 90; a += 1) { var u = new P2(Math.Cos(a * Math.PI / 180), Math.Sin(a * Math.PI / 180)); var n = new P2(-u.Y, u.X); double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; foreach (var q in p) { double x = q.Dot(u), y = q.Dot(n); x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); } double w = x1 - x0, t = y1 - y0, k = (w + 0.02) * (t + 0.02); if (k < area - 1e-9) { area = k; var c = u * ((x0 + x1) / 2) + n * ((y0 + y1) / 2); best = w >= t ? (c, u, w, t) : (c, n, t, w); } } return best;
+        }
+        static List<P2> Thin(List<P2> p, double eps)
+        {
+            if (p.Count < 4) return p; int far = 0; double d = 0; for (int go = 0; go < 2; go++) { /* Найдальша точка – завжди справжній кут, тож обхід починаємо з неї. */ d = 0; for (int i = 0; i < p.Count; i++) if ((p[i] - p[0]).Length > d) { d = (p[i] - p[0]).Length; far = i; } if (go == 0) p = p.Skip(far).Concat(p.Take(far)).ToList(); } List<P2> Cut(int a, int b) { var keep = new List<int>(); var st = new Stack<(int, int)>(); st.Push((a, b)); keep.Add(a); while (st.Count > 0) { var (i, j) = st.Pop(); var u = p[j % p.Count] - p[i]; double l = u.Length, m = 0; int k = -1; for (int q = i + 1; q < j; q++) { double e = l < 1e-9 ? (p[q] - p[i]).Length : Math.Abs(u.Cross(p[q] - p[i])) / l; if (e > m) { m = e; k = q; } } if (m > eps) { st.Push((i, k)); st.Push((k, j)); keep.Add(k); } } return keep.OrderBy(x => x).Select(x => p[x]).ToList(); } var o = Cut(0, far); o.AddRange(Cut(far, p.Count)); return o;
+        }
+        /// Ставить грані точно на площини стін, а кути – на їхній перетин.
+        static List<P2> Snap(List<P2> p, List<(P2 a, P2 b)> cut)
+        {
+            // Дрібні зламані шматки біля кутів зникають, далі сусідні грані на одній прямій зливаються.
+            for (bool go = true; go && p.Count > 3;) { go = false; for (int i = 0; i < p.Count && p.Count > 3; i++) if ((p[(i + 1) % p.Count] - p[i]).Length < 0.05) { p[i] = (p[i] + p[(i + 1) % p.Count]) * 0.5; p.RemoveAt((i + 1) % p.Count); go = true; } } var line = new List<(P2 o, P2 u)>(); int n = p.Count; for (int i = 0; i < n; i++)
+            {
+                P2 a = p[i], b = p[(i + 1) % n], u = (b - a).Unit, m = (a + b) * 0.5; double len = (b - a).Length; (P2 o, P2 u) hit = (m, u); double best = 0; var near = cut.Select(s => (s, d: (s.b - s.a).Unit)).Where(s => Math.Abs(s.d.Cross(u)) < (len > 0.5 ? 0.1 : 0.25) && Math.Abs(u.Cross(s.s.a - m)) < 0.07 && Math.Abs(u.Cross(s.s.b - m)) < 0.07).ToList();
+                foreach (var s in near) { double x0 = (s.s.a - a).Dot(u), x1 = (s.s.b - a).Dot(u), over = Math.Min(len, Math.Max(x0, x1)) - Math.Max(0, Math.Min(x0, x1)); double all = near.Where(q => Math.Abs(s.d.Cross(q.s.a - s.s.a)) < 0.004 && Math.Abs(s.d.Cross(q.d)) < 0.01).Sum(q => (q.s.b - q.s.a).Length); if (over > 0.01 && Math.Min(all, len) * 10 + over > best) { best = Math.Min(all, len) * 10 + over; hit = (s.s.a, s.d.Dot(u) < 0 ? s.d * -1 : s.d); } } line.Add(hit);
+            }
+            for (int i = 0; i < line.Count && line.Count > 3; i++) { var a = line[i]; var b = line[(i + 1) % line.Count]; if (Math.Abs(a.u.Cross(b.u)) < 0.03 && Math.Abs(a.u.Cross(b.o - a.o)) < 0.03) { line.RemoveAt((i + 1) % line.Count); i = -1; } }
+            var r = new List<P2>(); for (int i = 0; i < line.Count; i++) { var a = line[(i - 1 + line.Count) % line.Count]; var b = line[i]; double c = a.u.Cross(b.u); if (Math.Abs(c) < 0.03) { var foot = b.o + b.u * (a.o - b.o).Dot(b.u); var mid = p.OrderBy(q => Math.Abs(a.u.Cross(q - a.o)) + Math.Abs(b.u.Cross(q - b.o))).First(); r.Add(a.o + a.u * (mid - a.o).Dot(a.u)); r.Add(b.o + b.u * (mid - b.o).Dot(b.u)); } else r.Add(a.o + a.u * ((b.o - a.o).Cross(b.u) / c)); } return r.Count >= 3 ? r : null;
+        }
+        /// Сколоті кути й уступи в кілька сантиметрів – сліди сітки та стиків, а не справжні стіни.
+        static List<P2> Tidy(List<P2> p)
+        {
+            for (int guard = 0; p != null && p.Count > 3 && guard < 200; guard++)
+            {
+                int n = p.Count, k = Enumerable.Range(0, n).Where(i => (p[(i + 1) % n] - p[i]).Length < 0.08).OrderBy(i => (p[(i + 1) % n] - p[i]).Length).Cast<int?>().FirstOrDefault(i => { P2 a = p[(i.Value - 1 + n) % n], b = p[i.Value], c = p[(i.Value + 1) % n], d = p[(i.Value + 2) % n]; return Math.Abs((b - a).Unit.Cross((d - c).Unit)) > 0.1 || (c - b).Length < 0.04 && n > 4; }) ?? -1; if (k < 0) break; int ka = (k - 1 + n) % n, kc = (k + 1) % n, kd = (k + 2) % n; P2 u = (p[k] - p[ka]).Unit, w = (p[kd] - p[kc]).Unit; double x = u.Cross(w);
+                if (Math.Abs(x) > 0.1) { var at = p[ka] + u * ((p[kc] - p[ka]).Cross(w) / x); if ((at - p[k]).Length > 0.3) break; p[k] = at; p.RemoveAt(kc); }
+                else { bool first = (p[k] - p[ka]).Length >= (p[kd] - p[kc]).Length; if (first) p[kd] = p[ka] + u * (p[kd] - p[ka]).Dot(u); else p[ka] = p[kc] + w * (p[ka] - p[kc]).Dot(w); foreach (int i in new[] { k, kc }.OrderByDescending(i => i)) p.RemoveAt(i); }
+            }
+            return p;
+        }
+        /// Майже прямі кути стають прямими.
+        static void Square(DraftRoom r) { for (int i = 0; i < r.N; i++) { var a = r.P(i); var b = r.P(i + 1); if (Math.Abs(a.X - b.X) < 0.004 && a.X != b.X) { r.Put(i + 1, new P2(a.X, b.Y)); } else if (Math.Abs(a.Y - b.Y) < 0.004 && a.Y != b.Y) r.Put(i + 1, new P2(b.X, a.Y)); } }
+        double Roof(DraftRoom r, double y, double top)
+        {
+            var o = new List<double>(); var c = r.Mid; foreach (var p in new[] { c }.Concat(Enumerable.Range(0, r.N).Select(i => c + (r.P(i) - c) * 0.6)).Where(r.Inside)) { double low = 1e9; foreach (var s in body) { if (s.Box[0] > p.X || s.Box[3] < p.X || s.Box[2] > p.Y || s.Box[5] < p.Y || s.Box[4] < y + 1.9) continue; var v = s.V; for (int i = 0; i < v.Length; i += 9) { double d = (v[i + 5] - v[i + 8]) * (v[i] - v[i + 6]) + (v[i + 6] - v[i + 3]) * (v[i + 2] - v[i + 8]); if (Math.Abs(d) < 1e-9) continue; double a = ((v[i + 5] - v[i + 8]) * (p.X - v[i + 6]) + (v[i + 6] - v[i + 3]) * (p.Y - v[i + 8])) / d, b = ((v[i + 8] - v[i + 2]) * (p.X - v[i + 6]) + (v[i] - v[i + 6]) * (p.Y - v[i + 8])) / d; if (a < -1e-6 || b < -1e-6 || a + b > 1 + 1e-6) continue; double h = a * v[i + 1] + b * v[i + 4] + (1 - a - b) * v[i + 7]; if (h > y + 1.9 && h < low) low = h; } } if (low < 1e8) o.Add(low); } o.Sort(); return o.Count > 0 ? Math.Min(o[o.Count / 2], Math.Max(top, y + 2)) : top;
+        }
+
+        // MARK: отвори
+
+        void Holes(DraftRoom r, List<Solid> walls, double y)
+        {
+            const double c = 0.025; for (int e = 0; e < r.N; e++)
+            {
+                var a = r.P(e); var u = r.U(e); var n = new P2(u.Y, -u.X); double len = r.Len(e); if (len < 0.4) continue; int w = (int)Math.Ceiling(len / c), h = (int)Math.Ceiling(r.H / c); var on = new bool[w, h]; var xs = new List<double>(); var hs = new List<double>(); double box = len + 1; var mid = a + u * (len / 2);
+                foreach (var s in walls)
+                {
+                    if (s.Box[0] > mid.X + box || s.Box[3] < mid.X - box || s.Box[2] > mid.Y + box || s.Box[5] < mid.Y - box) continue; var v = s.V; for (int i = 0; i < v.Length; i += 9)
+                    {
+                        double[] x = new double[3], z = new double[3], d = new double[3]; for (int k = 0; k < 3; k++) { var p = new P2(v[i + 3 * k], v[i + 3 * k + 2]) - a; x[k] = p.Dot(u); d[k] = p.Dot(n); z[k] = v[i + 3 * k + 1] - y; } if (d.Min() < -0.1 || d.Max() > 0.75 || x.Max() < 0 || x.Min() > len || z.Max() < 0 || z.Min() > r.H) continue; for (int k = 0; k < 3; k++) { xs.Add(x[k]); hs.Add(z[k]); }
+                        double area = (x[1] - x[0]) * (z[2] - z[0]) - (x[2] - x[0]) * (z[1] - z[0]); if (Math.Abs(area) < 1e-6) continue; int x0 = Math.Max(0, (int)(x.Min() / c - 0.5)), x1 = Math.Min(w - 1, (int)(x.Max() / c)), z0 = Math.Max(0, (int)(z.Min() / c - 0.5)), z1 = Math.Min(h - 1, (int)(z.Max() / c)); for (int i0 = x0; i0 <= x1; i0++) for (int j0 = z0; j0 <= z1; j0++) { if (on[i0, j0]) continue; double px = (i0 + 0.5) * c, pz = (j0 + 0.5) * c; double Side(int p, int q) => ((x[q] - x[p]) * (pz - z[p]) - (px - x[p]) * (z[q] - z[p])) * Math.Sign(area); if (Side(0, 1) >= -1e-9 && Side(1, 2) >= -1e-9 && Side(2, 0) >= -1e-9) on[i0, j0] = true; }
+                    }
+                }
+                var seen = new bool[w, h]; for (int i = 0; i < w; i++) for (int j = 0; j < h; j++)
+                    {
+                        if (on[i, j] || seen[i, j]) continue; var q = new Queue<(int x, int z)>(); q.Enqueue((i, j)); seen[i, j] = true; int x0 = i, x1 = i, z0 = j, z1 = j, count = 0; while (q.Count > 0) { var (x, z) = q.Dequeue(); count++; x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); z0 = Math.Min(z0, z); z1 = Math.Max(z1, z); foreach (var (p, t) in new[] { (x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1) }) if (p >= 0 && t >= 0 && p < w && t < h && !on[p, t] && !seen[p, t]) { seen[p, t] = true; q.Enqueue((p, t)); } }
+                        double Near(List<double> l, double v) => l.Where(k => Math.Abs(k - v) < 0.04).OrderBy(k => Math.Abs(k - v)).Cast<double?>().FirstOrDefault() ?? v; double left = Near(xs, x0 * c), right = Near(xs, (x1 + 1) * c), low = Near(hs, z0 * c), high = Near(hs, (z1 + 1) * c), wide = right - left, tall = high - low; if (wide < 0.35 || tall < 0.3 || count < 0.6 * (x1 - x0 + 1) * (z1 - z0 + 1) || low > r.H - 0.35 && high > r.H - 0.06) continue;
+                        bool whole = low < 0.15; if (whole) low = 0; if (whole && high > r.H - 0.06) { var mark = a + u * ((left + right) / 2); var d = doors.FirstOrDefault(q => q.Box[1] < y + 1 && q.Box[4] > y + 1 && Away(q, mark) < 0.3); if (d != null) { high = Math.Min(high, d.Box[4] - y); tall = high; } } if (whole && high > r.H - 0.06 && wide > len - 0.1) { Put(r, e, 0.01, len - 0.02, 0, r.H - 0.01, "openings"); continue; } var at = a + u * ((left + right) / 2); bool leaf = doors.Any(d => d.Box[1] < y + 1 && d.Box[4] > y + 1 && Away(d, at) < 0.45), glass = windows.Any(d => d.Box[1] < y + high && d.Box[4] > y + low && Away(d, at) < 0.45);
+                        Put(r, e, left, wide, low, tall, !whole ? "windows" : leaf || wide <= 1.25 && tall < 2.6 || glass ? "doors" : "openings");
+                    }
+            }
+        }
+        static double Away(Solid s, P2 p) { double x = Math.Max(0, Math.Max(s.Box[0] - p.X, p.X - s.Box[3])), z = Math.Max(0, Math.Max(s.Box[2] - p.Y, p.Y - s.Box[5])); return Math.Sqrt(x * x + z * z); }
+        bool Put(DraftRoom r, int e, double x, double w, double low, double tall, string kind)
+        {
+            var u = r.U(e); var at = r.P(e) + u * (x + w / 2); if (r.Holes.Any(h => h.Edge == e && x < h.X + h.W - 0.02 && h.X < x + w - 0.02)) return false;
+            // Ті самі двері вже записано з боку сусідньої кімнати.
+            if (kind != "windows") foreach (var q in Plan.Rooms.Where(q => q != r && q.Floor == r.Floor)) foreach (var h in q.Holes.Where(h => h.Kind != "windows")) { var o = q.P(h.Edge) + q.U(h.Edge) * (h.X + h.W / 2); if (q.U(h.Edge).Dot(u) < -0.98 && Math.Abs((o - at).Dot(u)) < 0.3 && Math.Abs((o - at).Cross(u)) < 0.65) return false; }
+            r.Holes.Add(new DraftHole { Id = Plan.Next(), Edge = e, X = Math.Round(Math.Max(0, x), 4), W = Math.Round(Math.Min(w, r.Len(e) - Math.Max(0, x)), 4), Bottom = Math.Round(low, 4), H = Math.Round(Math.Min(tall, r.H - low), 4), Kind = kind }); return true;
+        }
+        /// Двері чи вікно окремим предметом, коли в стіні отвору не прорізано.
+        void Leaf(DraftRoom r, Solid s, double y, string kind)
+        {
+            double low = s.Box[1] - y, high = s.Box[4] - y, tall = high - low; if (high < 0.5 || low > r.H - 0.3 || tall < 0.4) return; var (c, u, w, t) = Span(s); if (w < 0.35 || w > 6 || t > 1.2) return; int best = -1; double near = 0.5; for (int e = 0; e < r.N; e++) { if (Math.Abs(r.U(e).Dot(u)) < 0.9) continue; var v = c - r.P(e); double x = v.Dot(r.U(e)), d = Math.Abs(v.Cross(r.U(e))); if (x < 0.1 || x > r.Len(e) - 0.1 || d > near) continue; near = d; best = e; } if (best < 0) return; double at = (c - r.P(best)).Dot(r.U(best)), from = Math.Max(0, at - w / 2), to = Math.Min(r.Len(best), at + w / 2); if (to - from < 0.35) return; if (kind == "doors" || low < 0.15) low = Math.Max(0, low < 0.25 ? 0 : low); Put(r, best, from, to - from, low, Math.Min(high, r.H) - low, kind == "windows" && low < 0.15 ? "doors" : kind);
+        }
+
+        // MARK: меблі, точки, назви
+
+        void Stuff(DraftRoom r, double y, double roof)
+        {
+            foreach (var s in gear) { double x = (s.Box[0] + s.Box[3]) / 2, z = (s.Box[2] + s.Box[5]) / 2; if (!r.Inside(new P2(x, z)) || s.Box[1] > roof - 0.2 || s.Box[4] < y + 0.05) continue; string name = s.Note.StartsWith("gear:") ? s.Note.Substring(5) : Gear.First(g => Has(s.Name.Replace('_', ' ').Replace('.', ' '), g.words)).name; var (c, u, w, d) = Span(s); if (w < 0.15 || w > 6) continue; if (r.Things.Any(t => t.Name == name && (new P2(t.X, t.Y) - c).Length < 0.35)) continue; r.Things.Add(new DraftThing { Name = name, X = Math.Round(c.X, 3), Y = Math.Round(c.Y, 3), W = Math.Round(w, 3), D = Math.Round(Math.Max(0.05, d), 3), H = Math.Round(s.Box[4] - s.Box[1], 3), Ux = Math.Round(u.X, 5), Uy = Math.Round(u.Y, 5) }); }
+            foreach (var s in marks) { var p = new P2((s.Box[0] + s.Box[3]) / 2, (s.Box[2] + s.Box[5]) / 2); double h = (s.Box[1] + s.Box[4]) / 2; if (h < y - 0.1 || h > roof + 0.1) continue; bool mine = r.Inside(p) || Enumerable.Range(0, r.N).Any(e => { var v = p - r.P(e); double x = v.Dot(r.U(e)); return x > 0 && x < r.Len(e) && Math.Abs(v.Cross(r.U(e))) < 0.05; }); if (mine && !Marks.Any(m => m.r.Floor == r.Floor && m.note == s.Note && (m.at - p).Length < 0.01)) Marks.Add((r, p, h - y, s.Note, s.Name)); }
+        }
+        void Names()
+        {
+            var used = new Dictionary<string, int>(); string Free(string n) { used.TryGetValue(n, out int k); used[n] = k + 1; return k == 0 ? n : n + " " + (k + 1); } var flat = body.Concat(gear).Concat(doors).ToList(); foreach (var r in Plan.Rooms)
+            {
+                string n = null; if (own.TryGetValue(r.Id, out var o)) n = o; if (n == null) { var t = new HashSet<string>(r.Things.Select(q => q.Name)); n = t.Contains("Ванна") || t.Contains("Душ") ? "Ванна кімната" : t.Contains("Унітаз") ? "Туалет" : t.Contains("Плита") || t.Contains("Холодильник") || t.Contains("Духовка") ? "Кухня" : t.Contains("Ліжко") ? "Спальня" : t.Contains("Диван") ? "Вітальня" : null; } r.Name = n == null ? "" : Free(n);
+            }
+            foreach (var r in Plan.Rooms.Where(r => r.Name == "")) r.Name = Free("Кімната");
+        }
+        readonly Dictionary<int, string> own = new Dictionary<int, string>(); readonly Dictionary<int, double> tall = new Dictionary<int, double>();
+        /// Точка, що напевно лежить на підлозі, хоч би якої форми вона була.
+        static P2 Middle(Solid s) { int at = 0; double most = -1; for (int i = 0; i < s.V.Length; i += 9) { var (n, a) = Normal(s.V, i); if (Math.Abs(n.y) > 0.9 && a > most) { most = a; at = i; } } return new P2((s.V[at] + s.V[at + 3] + s.V[at + 6]) / 3, (s.V[at + 2] + s.V[at + 5] + s.V[at + 8]) / 3); }
+        /// Назва кімнати з назви її підлоги, групи чи колекції.
+        void Called(DraftRoom r, double y, double top)
+        {
+            foreach (var s in scene)
+            {
+                if (s.Box[1] > top - 0.2 || s.Box[4] < y - 0.3) continue; var c = s.Note.StartsWith("floor:") ? Middle(s) : new P2((s.Box[0] + s.Box[3]) / 2, (s.Box[2] + s.Box[5]) / 2); if (!r.Inside(c)) continue; if (s.Note.StartsWith("floor:")) { var w = s.Note.Split(new[] { ':' }, 3); own[r.Id] = w[w.Length - 1]; if (w.Length == 3 && double.TryParse(w[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var h)) tall[r.Id] = h; return; } if ((s.Box[3] - s.Box[0]) * (s.Box[5] - s.Box[2]) > r.Area * 2 || own.ContainsKey(r.Id)) continue;
+                string t = (s.Name + " " + s.Group).Replace('_', ' ').Replace('.', ' ').Replace('/', ' '); var p = Places.FirstOrDefault(q => Has(t, q.words)); if (p.name != null && Of(s) == Sort.Body) own[r.Id] = p.name;
+            }
+        }
+    }
+}

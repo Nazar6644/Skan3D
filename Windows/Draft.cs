@@ -15,17 +15,20 @@ namespace Skan3D
     /// Двері чи вікно на кресленні. Edge – стіна, X – відступ від її лівого кута, якщо дивитися з кімнати. Slave – той самий отвір із боку сусідньої кімнати.
     class DraftHole { public int Id, Edge, Side; public double X, W, H, Bottom; public string Kind = "doors"; public bool Slave; public DraftHole Copy() => (DraftHole)MemberwiseClone(); }
 
+    /// Меблі чи техніка, прийняті з тривимірної сцени: центр, розміри й напрям довшого боку.
+    class DraftThing { public string Name = ""; public double X, Y, W, D, H, Ux = 1, Uy; }
+
     /// Кімната чи двір, накреслені вручну. Pts – внутрішні кути за годинниковою стрілкою, пари x, y у метрах, спільні для всього проєкту.
     class DraftRoom
     {
-        public int Id, Floor = 1; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>();
+        public int Id, Floor = 1; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>(); public List<DraftThing> Things = new List<DraftThing>();
         internal int N => Pts.Count / 2; internal P2 P(int i) { i = (i % N + N) % N; return new P2(Pts[2 * i], Pts[2 * i + 1]); } internal void Put(int i, P2 p) { i = (i % N + N) % N; Pts[2 * i] = Math.Round(p.X, 4); Pts[2 * i + 1] = Math.Round(p.Y, 4); }
         internal int First => Room.First(Enumerable.Range(0, N).Select(i => (P(i), P(i + 1))).ToList()); internal int No(int e) => (e - First + N) % N + 1;
         internal double Len(int i) => (P(i + 1) - P(i)).Length; internal P2 U(int i) => (P(i + 1) - P(i)).Unit; internal double Signed { get { double s = 0; for (int i = 0; i < N; i++) s += P(i).Cross(P(i + 1)); return s / 2; } } internal double Area => Math.Abs(Signed);
         internal P2 Mid { get { double x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (int i = 0; i < N; i++) { var p = P(i); x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y); } return new P2((x0 + x1) / 2, (y0 + y1) / 2); } }
         internal bool Inside(P2 q) { bool o = false; for (int i = 0, j = N - 1; i < N; j = i++) { P2 a = P(i), b = P(j); if (a.Y > q.Y != b.Y > q.Y && q.X < (b.X - a.X) * (q.Y - a.Y) / (b.Y - a.Y) + a.X) o = !o; } return o; }
         internal string Title => Name != "" ? Name : Yard ? "Двір" : "Кімната " + Id;
-        internal void Move(P2 d) { for (int i = 0; i < N; i++) Put(i, P(i) + d); }
+        internal void Move(P2 d) { for (int i = 0; i < N; i++) Put(i, P(i) + d); foreach (var t in Things) { t.X += d.X; t.Y += d.Y; } }
         /// Стіна зсувається вбік; якщо сусідня лежить на тій самій прямій, між ними з'являється уступ.
         internal int Push(int e, double d)
         {
@@ -41,11 +44,11 @@ namespace Skan3D
         internal void Remove(int v) { if (N <= 3) return; v = (v % N + N) % N; int e = (v - 1 + N) % N; double add = Len(e); foreach (var h in Holes.Where(h => h.Edge == v)) { h.Edge = e; h.X += add; } Pts.RemoveRange(2 * v, 2); foreach (var h in Holes) if (h.Edge > v || h.Edge >= N) h.Edge = (h.Edge - 1 + N) % N; Trim(); }
         /// Довжина стіни: далі за годинниковою стрілкою зсуваються два кути, тож прямі кути лишаються прямими.
         internal void Resize(int e, double len) { var d = U(e) * (len - Len(e)); bool square = Math.Abs(U(e).Dot(U(e + 1))) < 0.05; Put(e + 1, P(e + 1) + d); if (square && N > 3) Put(e + 2, P(e + 2) + d); Trim(); }
-        internal void Turn() { var c = Mid; for (int i = 0; i < N; i++) { var q = P(i) - c; Put(i, c + new P2(-q.Y, q.X)); } }
+        internal void Turn() { var c = Mid; for (int i = 0; i < N; i++) { var q = P(i) - c; Put(i, c + new P2(-q.Y, q.X)); } foreach (var t in Things) { var q = new P2(t.X, t.Y) - c; t.X = c.X - q.Y; t.Y = c.Y + q.X; double k = t.Ux; t.Ux = -t.Uy; t.Uy = k; } }
         internal void Mirror()
         {
             var c = Mid; var p = Enumerable.Range(0, N).Select(i => new P2(2 * c.X - P(i).X, P(i).Y)).Reverse().ToList(); var len = Enumerable.Range(0, N).Select(Len).ToArray(); int n = N; for (int i = 0; i < n; i++) Put(i, p[i]);
-            foreach (var h in Holes) { h.X = len[h.Edge] - h.X - h.W; h.Edge = (2 * n - 2 - h.Edge) % n; h.Side ^= 1; }
+            foreach (var h in Holes) { h.X = len[h.Edge] - h.X - h.W; h.Edge = (2 * n - 2 - h.Edge) % n; h.Side ^= 1; } foreach (var t in Things) { t.X = 2 * c.X - t.X; t.Ux = -t.Ux; }
         }
         /// Отвори не вилазять за стіну.
         internal void Trim() { foreach (var h in Holes) { h.Edge = Math.Min(h.Edge, N - 1); double l = Len(h.Edge); h.W = Math.Max(0.3, Math.Min(h.W, Math.Max(0.3, l - 0.02))); h.X = Math.Round(Math.Max(0, Math.Min(l - h.W, h.X)), 4); } }
@@ -76,7 +79,7 @@ namespace Skan3D
         static string Text(DraftRoom d, string project)
         {
             object[] Holes(string kind) => d.Holes.Where(h => h.Kind == kind).Select(h => { var a = d.P(h.Edge) + d.U(h.Edge) * h.X; return Plane(a, a + d.U(h.Edge) * h.W, h.H, h.Bottom); }).ToArray();
-            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = new object[0] });
+            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = d.Things.Select(t => new Dictionary<string, object> { ["name"] = t.Name, ["center"] = new[] { t.X, t.H / 2, t.Y }, ["axis"] = new[] { t.Ux, 0, t.Uy }, ["size"] = new[] { t.W, t.H, t.D } }).ToArray() });
         }
         static string Bin(string root) => Path.Combine(root, "Прибрані кімнати");
         /// Записує креслення теками кімнат – такими самими, як надсилає телефон. Розетки й світло лишаються на своїх стінах. Повертає, чи щось змінилося.
@@ -139,7 +142,7 @@ namespace Skan3D
         public void Straight() { int e = SelEdge; if (e >= 0) { EditRoom(r => r.Remove(e + 1)); SelEdge = -1; Changed?.Invoke(); } }
         public void EditHole(Action<DraftHole> a) { int id = SelHole; Edit(n => { foreach (var r in n.Rooms) foreach (var h in r.Holes.Where(h => h.Id == id && !h.Slave)) a(h); }); }
         public void EditWall(double len) { int e = SelEdge; if (e >= 0) EditRoom(r => r.Resize(e, len)); }
-        static void Fresh(DraftRoom r) { var t = DateTime.Now; r.At = t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture); r.Dir = $"Креслення {t:yyyy-MM-dd HH-mm-ss} {r.Id}"; }
+        internal static void Fresh(DraftRoom r) { var t = DateTime.Now; r.At = t.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture); r.Dir = $"Креслення {t:yyyy-MM-dd HH-mm-ss} {r.Id}"; }
         void Add(List<P2> p, bool yard)
         {
             int id = 0; Edit(n => { var r = new DraftRoom { Id = id = n.Next(), Floor = Floor, Yard = yard, H = yard ? 2 : n.H }; foreach (var q in p) { r.Pts.Add(0); r.Pts.Add(0); r.Put(r.N - 1, q); } r.Order(); int no = 1; while (!yard && n.Rooms.Any(z => z.Title == "Кімната " + no)) no++; r.Name = yard ? "Двір" : "Кімната " + no; Fresh(r); n.Rooms.Add(r); }); SelRoom = id; SelEdge = SelHole = -1; if (Zoom <= 1.01f) Whole(); Changed?.Invoke(); Say?.Invoke("Готово. Клацни стіну й набери її довжину в сантиметрах, щоб уточнити");
