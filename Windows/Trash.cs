@@ -43,6 +43,8 @@ namespace Skan3D
         }
         void DropOne(Room r, string key) { if (Cur?.Key == key) Flush(); if (Try(() => Trash.Put(Folder, r.Title, new[] { r.Folder }, null))) { if (key != null) Forget0(key); Gone(key); Say?.Invoke($"«{r.Title}» у кошику"); } else Reload(); }
         void Gone(string key) { room = null; empty = null; set = new NetSettings(); synced.Clear(); Reload(); if (room == null && empty == null) { net = null; Bind(); } GoProject(key != null && projects.Any(p => p.Key == key) ? key : null); }
+        /// Прилад із картки під щитом – на плані, хай у якій кімнаті.
+        void FindDot(Dot d) { int id = d.M.Id; if (d.R != room) Choose(d.R.Folder); var m = room?.Marks.FirstOrDefault(q => q.Id == id); if (m == null) return; Plan.SelMark = m; Plan.Sel = m.Wall < 0 ? null : room.Walls[m.Wall]; Plan.SelLine = null; WantPlan?.Invoke(); }
         /// Програма лише пропонує: коробки можна пересунути, прибрати або скасувати все одним кроком.
         void PutBoxes() { var o = net.Suggest(room); if (o.Count == 0) return; Change(() => room.Marks.AddRange(o)); Say?.Invoke($"Поставлено коробок: {o.Count}. Їх можна перетягнути, Ctrl+Z скасовує"); }
         /// Свій кабель лишається в каталозі для всіх проєктів.

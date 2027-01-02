@@ -68,7 +68,7 @@ namespace Skan3D
             Plan.FitHint = "Показати весь план"; Wall.FitHint = "Показати всю стіну"; Board.FitHint = "Показати весь щит"; Wall.OpenPanel += () => WantBoard?.Invoke();
             Docs.Make = Render; Docs.Changed += Side; Docs.Tick += id => { var l = new HashSet<string>(Docs.On); if (!l.Remove(id)) l.Add(id); set.Docs = Docs.All.Select(d => d.Id).Where(l.Contains).ToList(); Docs.On = l; Keep(); Remember(); Docs.Stale(); Side(); };
             Draw.Kit = DrawKit; Draw.Near1 = DrawNear; Draw.Say += t => Say?.Invoke(t); Draw.Changed += () => { if (draw) Side(); }; Draw.Commit = d => Settings(() => set.Plan = d); Draw.Under = () => { try { using (var b = new Bitmap(Path.Combine(Folder, set.Plan.Back))) return new Bitmap(b); } catch (ArgumentException) { return null; } };
-            Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Rewire = Rewire; Plan.Lay = LayCable;
+            Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Find += FindDot; Board.Rewire = Rewire; Plan.Lay = LayCable;
             Wall.Jogged = (m, d) => { var k = Net.DirOf(room) + "|" + m.Id; Settings(() => { if (!set.Ways.TryGetValue(k, out var w)) set.Ways[k] = w = new Way(); w.Jog = Math.Abs(d) < 0.02 ? 0 : d; }); Say?.Invoke("Спуск кабелю пересунуто"); };
             Wall.Lifted = h => { Settings(() => set.Heights[Net.DirOf(room) + "|" + Wall.Wall.Id] = h); Say?.Invoke("Висота траси на цій стіні: " + Ink.M(h) + " м"); }; Board.Move = PutCables; Board.Slide = (q, at, first) => Settings(() => Spec0.PutBus(q, at, first)); Ask = t => MessageBox.Show(FindForm(), t, "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK; Room.Edited += OnRoom; Disposed += (s, e) => { Room.Edited -= OnRoom; Flush(); }; Board.Changed += Side; Board.Edit = EditBoard;
             rooms.SelectedIndexChanged += (s, e) => { if (!filling && rooms.SelectedIndex >= 0) Open(listed[rooms.SelectedIndex].folder); };
@@ -81,7 +81,7 @@ namespace Skan3D
         /// Кімнати одного об'єкта рахуються разом: щит у них спільний.
         void Recalc()
         {
-            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
+            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; if (net == null) Board.GoLive(false); else Board.Live?.Attach(net); Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
             if (Chart.Sel != null) Chart.Sel = net?.Lines.FirstOrDefault(l => l.Key == Chart.Sel.Key); Plan.SelLine = Plan.SelLine == null ? null : net?.Lines.FirstOrDefault(l => l.Key == Plan.SelLine.Key); Chart.Invalidate(); Plan.Invalidate();
         }
         void Mates()
@@ -167,11 +167,11 @@ void EditBoard(Action<BoardSpec> a)
         {
             Tip T(string icon, string text, string hint, bool on, Action a, bool gap = false) => new Tip { Icon = icon, Text = text, Hint = hint, On = on, Do = () => { a(); Board.Stale(); }, Gap = gap };
             var o = new List<Tip> { T("board", "Спереду", "Модулі й проводи, як у справжньому щиті", !Board.Scheme, () => { Board.Scheme = false; Board.Fit(); }), T("docs", "Схема", "Однолінійна схема того самого щита", Board.Scheme, () => { Board.Scheme = true; Board.Fit(); }) };
-            if (Board.Whole) return new List<Tip>(); if (Board.Scheme) return o; o.Add(T("sock", "Фаза", "Показати чи сховати фазні проводи", Board.ShowL, () => Board.ShowL = !Board.ShowL, true)); o.Add(T("sock", "Нуль", "Показати чи сховати нульові проводи", Board.ShowN, () => Board.ShowN = !Board.ShowN)); o.Add(T("sock", "Земля", "Показати чи сховати провід заземлення", Board.ShowPe, () => Board.ShowPe = !Board.ShowPe)); return o;
+            if (Board.Whole) return new List<Tip>(); var live = T("load", "Живий щит", "Клацай автомати й прилади: видно, що під напругою і що вимкнеться", Board.Live != null, () => Board.GoLive(Board.Live == null)); if (Board.Live != null) return new List<Tip> { new Tip { Icon = "arrow", Text = "Редагувати", Hint = "Повернутися до складання щита (Esc)", Do = () => Board.GoLive(false) }, live }; o.Add(live); if (Board.Scheme) return o; if (net.Cur.Lines.Count > 0) o.Add(T("look", "Прилади", "Картки груп під щитом: що на кожній лінії", BoardView.ShowLoads, () => { BoardView.ShowLoads = !BoardView.ShowLoads; Board.Fit(); })); o.Add(T("sock", "Фаза", "Показати чи сховати фазні проводи", Board.ShowL, () => Board.ShowL = !Board.ShowL, true)); o.Add(T("sock", "Нуль", "Показати чи сховати нульові проводи", Board.ShowN, () => Board.ShowN = !Board.ShowN)); o.Add(T("sock", "Земля", "Показати чи сховати провід заземлення", Board.ShowPe, () => Board.ShowPe = !Board.ShowPe)); return o;
         }
         List<Tip> BoardActions()
         {
-            var o = new List<Tip>(); Tip T(string icon, string text, Action a) => new Tip { Icon = icon, Text = text, Do = a }; if (Board.Many.Count > 1) { o.Add(T("copy", "Ще такі", () => { CopyMods(); PasteMods(); })); o.Add(T("del", "Прибрати всі", DropBoard)); return o; } if (Board.SelWire?.Comb == true) { int id = Board.SelWire.Id; o.Add(T("misc", "На перемички", () => EditBoard(b => { foreach (var w in b.CombOf(b.Wires.First(w => w.Id == id))) { w.Comb = false; w.Bar = 0; } }))); o.Add(T("del", "Прибрати", DropBoard)); }
+            var o = new List<Tip>(); if (Board.Live != null) return o; Tip T(string icon, string text, Action a) => new Tip { Icon = icon, Text = text, Do = a }; if (Board.Many.Count > 1) { o.Add(T("copy", "Ще такі", () => { CopyMods(); PasteMods(); })); o.Add(T("del", "Прибрати всі", DropBoard)); return o; } if (Board.SelWire?.Comb == true) { int id = Board.SelWire.Id; o.Add(T("misc", "На перемички", () => EditBoard(b => { foreach (var w in b.CombOf(b.Wires.First(w => w.Id == id))) { w.Comb = false; w.Bar = 0; } }))); o.Add(T("del", "Прибрати", DropBoard)); }
             else if (Board.SelWire != null) { if (Board.SelWire.Via != null) { int id = Board.SelWire.Id; o.Add(T("undo", "Авто", () => EditBoard(b => b.Wires.First(w => w.Id == id).Via = null))); } o.Add(T("del", "Від'єднати", DropBoard)); }
             else if (Board.SelMod != null) { int id = Board.SelMod.Id; var row = net.Board.Spec.Row(Board.SelMod); if (row.Count > 1 && Enumerable.Range(1, row.Count - 1).Any(i => !net.Board.Spec.Wires.Any(w => w.Comb && w.Has($"m{row[i].Id}:1") && w.Has($"m{row[i - 1].Id}:1")))) o.Add(T("board", "Гребінка", () => EditBoard(b => b.Comb(b.Mods.First(m => m.Id == id))))); if (net.Board.Spec.Wires.Any(w => BoardNet.ModOf(w.A) == id || BoardNet.ModOf(w.B) == id)) o.Add(T("misc", "Від'єднати все", () => EditBoard(b => b.Wires.RemoveAll(w => BoardNet.ModOf(w.A) == id || BoardNet.ModOf(w.B) == id)))); o.Add(T("del", "Прибрати", DropBoard)); } return o;
         }
@@ -604,6 +604,7 @@ void EditBoard(Action<BoardSpec> a)
         }
         void BoardMenu(Point at)
         {
+            if (Board.Live != null) return;
             var menu = MenuColors.Make(Font); foreach (var t in BoardActions()) Item(menu, t.Text, true, t.Do); if (menu.Items.Count > 0) menu.Items.Add(new ToolStripSeparator());
             Key(menu, "Копіювати модулі", "Ctrl+C", Board.SelMod != null || Board.Many.Count > 1, CopyMods); Key(menu, "Вставити модулі", "Ctrl+V", mods.Count > 0, PasteMods); Key(menu, "Вибрати всі модулі", "Ctrl+A", true, All); Key(menu, "Вмістити все", "F", true, Board.Fit); menu.Show(Board, at);
         }
@@ -644,10 +645,11 @@ void EditBoard(Action<BoardSpec> a)
             if (room == null || text) return base.ProcessCmdKey(ref msg, k);
             if (on != null && on.Typed != "") { if (k == Keys.Enter) { on.Enter0(); return true; } if (k == Keys.Escape) { on.Typed = ""; on.Invalidate(); return true; } if (k == Keys.Back) { on.Typed = on.Typed.Substring(0, on.Typed.Length - 1); on.Invalidate(); return true; } if (k == Keys.Tab) { on.Second = !on.Second; on.Invalidate(); return true; } }
             if (k == Keys.Escape && plan && Plan.Wire != null) { Plan.Wire = null; Plan.Invalidate(); return true; } if (k == Keys.Back && plan && Plan.StepBack()) return true;
-            if (k == Keys.Escape) { if (board) { Board.Cancel(); return true; } Plan.Many.Clear(); Wall.Tool = Plan.Tool = null; Chart.Sel = Plan.SelLine = null; Wall.Sel = null; Plan.Sel = null; Plan.SelMark = null; Fresh(); return true; }
+            if (k == Keys.Escape) { if (board && Board.Live != null) { Board.GoLive(false); Tools(); Side(); return true; } if (board) { Board.Cancel(); return true; } Plan.Many.Clear(); Wall.Tool = Plan.Tool = null; Chart.Sel = Plan.SelLine = null; Wall.Sel = null; Plan.Sel = null; Plan.SelMark = null; Fresh(); return true; }
             if (on == null || pick) return base.ProcessCmdKey(ref msg, k);
             if (k == (Keys.Control | Keys.A)) { All(); return true; }
             bool big = (k & Keys.Shift) != 0; var bare = k & ~Keys.Shift; int dx = bare == Keys.Left ? -1 : bare == Keys.Right ? 1 : 0, dy = bare == Keys.Up ? -1 : bare == Keys.Down ? 1 : 0;
+            if (board && Board.Live != null) return base.ProcessCmdKey(ref msg, k);
             if (board)
             {
                 if (k == Keys.Delete && (Board.SelMod != null || Board.SelWire != null || Board.Many.Count > 1)) { DropBoard(); return true; } if (k == Keys.Back && Board.StepBack()) return true;
@@ -689,6 +691,16 @@ void EditBoard(Action<BoardSpec> a)
             }
             /// Кнопка з меню каталогу кабелів.
             void CordBtn(string label, string now, string id, bool low, Action<string> set0) { Button b = null; b = Btn(now + " ▾", () => { var m = MenuColors.Make(Font); Cords.Menu(m, id, low, set0, () => OwnCord(low, set0)); MenuColors.Open(m, b, 0, b.Height); }); Ink.Tip(b, Cords.Of(id).What); Pair(label, b); }
+            /// Живий щит: мережа, аварії, журнал.
+            void LiveSide(Live v)
+            {
+                void Act(Action a) { a(); Board.Invalidate(); Side(); } void Group(params (string t, Action a, bool on)[] b) { var p = new FlowLayoutPanel { AutoSize = true, MaximumSize = new Size(wide, 0), Margin = new Padding(0, 0, 0, 6) }; foreach (var q in b) { var x = Btn(q.t, () => Act(q.a), q.on); x.Margin = new Padding(0, 0, 5, 5); p.Controls.Add(x); } side.Controls.Add(p); }
+                Text("Живий щит", true); double sum = net.Lines.Where(l => !l.Feeder).Sum(l => v.Flows[l.Key].W); Row("Споживання", Net.Kw(sum)); int on = net.Lines.Count(l => v.Flows[l.Key].On); Row("Ліній під напругою", on + " з " + net.Lines.Count);
+                Text("Мережа", true); var g = new List<(string, Action, bool)> { ("230 В", () => v.Grid(230), v.Volt == 230 && !v.Torn), ("Немає світла", () => v.Grid(0), v.Volt == 0), ("160 В", () => v.Grid(160), v.Volt == 160), ("280 В", () => v.Grid(280), v.Volt == 280), ("Відгорів нуль", v.Tear, v.Torn) }; if (net.Backed?.Gen == true) g.Add((v.Gen ? "Генератор працює" : "Завести генератор", () => { v.Gen = !v.Gen; v.Solve(); v.Settle(); }, v.Gen)); Group(g.ToArray());
+                Text("Аварія на лінії", true); var ls = net.Cur.Lines.Where(l => !l.Feeder).ToList(); var sel = ls.FirstOrDefault(l => l.Key == Board.SelLine) ?? ls.FirstOrDefault();
+                if (sel != null) { Pick("Лінія", ls.Select(l => (l.Key, l.No + ". " + l.Name)).ToArray(), sel.Key, k => Act(() => Board.SelLine = k)); Group(("Коротке замикання", () => v.Short(sel), false), ("Фаза на корпус", () => v.Leak(sel, 5000), false), ("Витік 30 мА", () => v.Leak(sel, 30), false), ("Ще +2 кВт", () => { v.Heavy[sel.Key] = (v.Heavy.TryGetValue(sel.Key, out var h) ? h : 0) + 2000; v.Solve(); v.Settle(); }, false)); var f = v.Flows[sel.Key]; Row("Струм зараз", Net.Am(f.I)); Row("Струм замикання в кінці", Faults.Min(net, sel).ToString("0") + " А"); }
+                side.Controls.Add(Btn("Скинути все", () => Act(v.Reset), true)); Text("Журнал", true); if (v.Log.Count == 0) Text("Клацай автомати, прилади в картках або кнопки аварій. Тут з'явиться, що вимкнулося й чому."); foreach (var q in v.Log.Take(12)) { Text(q.Title, false, q.Bad ? Ink.Alert : Ink.Text); Text(q.Why); } Text("Це навчальний розрахунок. На справжньому щиті аварій не влаштовуй.");
+            }
             void CordOf(string key, Cord now, string lay, double s, bool low, double[] sizes, double need)
             {
                 LineCord own = set.Cables != null && set.Cables.TryGetValue(key, out var c0) ? c0 : null; void Put(Action<LineCord> a) => Settings(() => { if (set.Cables == null) set.Cables = new Dictionary<string, LineCord>(); if (!set.Cables.TryGetValue(key, out var c)) set.Cables[key] = c = new LineCord(); a(c); if (c.Id == "" && c.Lay == "" && c.S == 0) set.Cables.Remove(key); });
@@ -876,6 +888,7 @@ void EditBoard(Action<BoardSpec> a)
             }
             void BoardSide()
             {
+                if (Board.Live != null) { LiveSide(Board.Live); return; }
                 if (Board.Whole) { Text("Усі щити", true); Text("Клацни щит, щоб його відкрити."); foreach (var q in net.Nodes) { Row(q.Name, $"{Net.Kw(q.Demand)}"); } side.Controls.Add(Btn("Додати ще один щит", AddPanel)); return; }
                 var b = net.Board.Spec; var m = Board.SelMod; var w = Board.SelWire;
                 if (Board.Many.Count > 1) { Text($"Вибрано модулів: {Board.Many.Count}", true); Text("Тягни будь-який: рухаються всі. Стрілки зсувають точно."); side.Controls.Add(Btn("Прибрати всі", DropBoard)); return; }

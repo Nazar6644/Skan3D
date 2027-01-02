@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace Skan3D
 {
     /// Щит спереду: модулі перетягуються по рейках, проводи – клацанням клеми на клему. Одиниця – ширина модуля, 17,5 мм.
-    class BoardView : Sheet
+    partial class BoardView : Sheet
     {
         public Net Net; public Mod SelMod; public Wire SelWire; public string SelLine; public bool Scheme, Whole, ShowL = true, ShowN = true, ShowPe = true;
         public event Action Changed; public event Action<string> Say; public event Action<int> OpenPanel; public event Action<Point> WantMenu;
@@ -23,9 +23,9 @@ namespace Skan3D
 
         /// Ширина списку модулів; Shut – згорнуто до вузької смужки.
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string t);
-        public static float PalW = 226; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Width < 520 * U);
+        public static float PalW = 226; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Live != null || Width < 520 * U);
         protected override float PadL => !palette ? 0 : (Shut ? 30 : Math.Min(PalW, Width * 0.45f / (U * Ink.Scale))) * U * Ink.Scale;
-        protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(-0.35f, -0.35f, W + 0.7f, total + 0.5f); } }
+        protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(-0.35f, -0.35f, W + 0.7f, total + deep + 0.5f); } }
 
         // MARK: розкладка
 
@@ -44,7 +44,7 @@ namespace Skan3D
             // Другий прохід – коли вже відомо, скільки проводів іде бічними каналами.
             lost.Clear(); for (int pass = 0; pass < 2; pass++) { runs.Clear(); nodes.Clear(); var (l, q) = Plan(b); if (pass == 0) { Duct = Math.Max(1.5f, 0.75f + l * Lane); DuctR = Math.Max(1.5f, 0.75f + q * Lane); } }
             // Прокладений вручну провід, якому вже немає дороги повз модулі, веде програма. Ручний шлях лишається збереженим.
-            for (int i = 0; i < 3 && runs.Any(q => q.W.Via != null && !lost.Contains(q.W.Id) && Walks(q.P) > 0); i++) { foreach (var q in runs.Where(q => q.W.Via != null && Walks(q.P) > 0).ToList()) lost.Add(q.W.Id); runs.Clear(); nodes.Clear(); Plan(b); }
+            for (int i = 0; i < 3 && runs.Any(q => q.W.Via != null && !lost.Contains(q.W.Id) && Walks(q.P) > 0); i++) { foreach (var q in runs.Where(q => q.W.Via != null && Walks(q.P) > 0).ToList()) lost.Add(q.W.Id); runs.Clear(); nodes.Clear(); Plan(b); } Deal();
         }
         readonly HashSet<int> lost = new HashSet<int>(); readonly List<RectangleF> solid = new List<RectangleF>();
         bool Own(Wire w) => w.Via != null && !lost.Contains(w.Id);
@@ -254,7 +254,7 @@ namespace Skan3D
         Mod Target(string kind, PointF p) { var m = B.Mods.FirstOrDefault(x => p.X >= ModX(x) && p.X < ModX(x) + x.K.W && p.Y >= RailY(x.Rail) - 0.7f && p.Y < RailY(x.Rail) + MH); return m != null && (kind == "comb2" ? m.Kind == "rcd" || m.Kind == "rcbo" : m.Kind == "cb") ? m : null; }
         protected override bool Grab(PointF m)
         {
-            if (Whole || !Any || Scheme) return false; Lay(); grab = m; drag = null; fresh = null; comb = null; tabbed = false; plug = null; busDrag = 0; var px = Px(m.X, m.Y);
+            if (Whole || !Any || Scheme || Live != null) return false; Lay(); if (from == null && CardAt(m).c != null) return false; grab = m; drag = null; fresh = null; comb = null; tabbed = false; plug = null; busDrag = 0; var px = Px(m.X, m.Y);
             sizing = false; if (palette)
             {
                 if (Knob.Contains(px)) { tabbed = true; Shut = !Shut; Sized?.Invoke(); Invalidate(); return true; } if (!Shut && Math.Abs(px.X - PadL) < 6 * U) { sizing = true; return true; }
@@ -304,7 +304,7 @@ namespace Skan3D
         }
         protected override void Pick(PointF m)
         {
-            if (Whole) { var t = forest.FirstOrDefault(q => q.r.Contains(m)); if (t.n != null) OpenPanel?.Invoke(t.n.Id); return; } pull = null; sprout = null; plug = null; int bus0 = busDrag; busDrag = 0; var chip = fresh; drag = null; fresh = null; bend = null; comb = null; sizing = false; if (tabbed) { tabbed = false; return; } if (!Any) return;
+            if (Whole) { var t = forest.FirstOrDefault(q => q.r.Contains(m)); if (t.n != null) OpenPanel?.Invoke(t.n.Id); return; } pull = null; sprout = null; plug = null; int bus0 = busDrag; busDrag = 0; var chip = fresh; drag = null; fresh = null; bend = null; comb = null; sizing = false; if (tabbed) { tabbed = false; return; } if (!Any) return; if (!Scheme && from == null && Tap(m)) return; if (Live != null) { var lm = ModAt(m); if (lm != null) { Live.Toggle(Net.Cur, lm); SelMod = lm; SelLine = lm.Line != "" ? lm.Line : null; } else { SelMod = null; SelLine = GlandAt(m).l?.Key; } Changed?.Invoke(); Invalidate(); return; }
             if (chip != null) { if (chip.StartsWith("comb")) Say?.Invoke("Потягни гребінку на ряд автоматів"); else Add(chip); return; }
             if (Plus && !Scheme && from == null && NodeAt(m) == null && ModAt(m) is Mod pm) { if (Many.Count == 0 && SelMod != null) Many.Add(SelMod.Id); if (!Many.Remove(pm.Id)) Many.Add(pm.Id); Settle(); return; } Many.Clear(); if (Scheme) { var s = tree.FirstOrDefault(t => Math.Abs(m.X - t.x) < 0.9f && Math.Abs(m.Y - t.y) < 0.9f); Choose(s.m, null, null); return; }
             var n = from == null && CombAt(m) != null ? null : NodeAt(m); if (n != null) { if (from == null) { from = n; draft.Clear(); mouse = m; Choose(null, null, null); Say?.Invoke($"Від: {Title(n)}. Клацни другу клему або веди провід: кожне клацання – поворот. Esc скасовує"); } else Join(from, n); return; }
@@ -322,7 +322,7 @@ namespace Skan3D
                 var c0 = e.X < PadL && !Shut ? Rows().FirstOrDefault(q => q.kind != null && q.r.Contains(e.Location)).kind : null; if (c0 != hotChip) { hotChip = c0; if (c0 != null) { var k0 = c0.StartsWith("comb") ? null : ModKind.Of(c0); Ink.Tip(this, k0 == null ? "Тягни на ряд автоматів" : $"{k0.Name}, {k0.W} мод." + (k0.What != "" ? "\n" + k0.What : "")); } else Ink.Tip(this, null); Invalidate(); }
                 if (!Shut && Math.Abs(e.X - PadL) < 6 * U) { Cursor = Cursors.SizeWE; return; } if (e.X < PadL) { Cursor = c0 != null || Knob.Contains(e.Location) || Rows().Any(q => q.shelf != null && q.r.Contains(e.Location)) ? Cursors.Hand : Cursors.Default; over = "pal"; return; }
             }
-            if (Whole) { if (Net != null && e.Button == MouseButtons.None) Cursor = forest.Any(q => q.n != null && q.r.Contains(At(e.Location))) ? Cursors.Hand : Cursors.Default; return; } if (!Any || Scheme || Room == null) return; var m = At(e.Location); Lay(); var n = NodeAt(m); if (from != null) { mouse = m; Invalidate(); }
+            if (Whole) { if (Net != null && e.Button == MouseButtons.None) Cursor = forest.Any(q => q.n != null && q.r.Contains(At(e.Location))) ? Cursors.Hand : Cursors.Default; return; } if (!Any || Scheme || Room == null) return; var m = At(e.Location); Lay(); var n = NodeAt(m); if (from != null) { mouse = m; Invalidate(); } Hover(m, e.Button == MouseButtons.None); if (hotItem != null) { over = "card"; return; } if (Live != null) { var lm = ModAt(m); Cursor = lm != null ? Cursors.Hand : Cursors.Default; string lk = lm == null ? null : "!" + lm.Id; if (lk != over) { over = lk; Ink.Tip(this, lm == null ? null : Net.Board.NameOf(lm) + (lm.K.Breaks || lm.K.Rcd ? $": {Net.Am(Live.In(Net.Cur, lm))} з {lm.A} А" : "") + ". Клацни, щоб перемкнути"); } return; }
             var hm = n == null ? ModAt(m) : null; var (hr, hi) = n == null && hm == null && from == null ? SegAt(m) : (null, 0); if (hr != null && e.Button == MouseButtons.None) Cursor = Flat(hr.P[hi].X, hr.P[hi + 1].X) ? Cursors.SizeWE : Cursors.SizeNS; var gl = n == null && hm == null && hr == null ? GlandAt(m) : default; int bu = n == null && hm == null && hr == null && gl.key == null ? BusAt(m) : 0; string key = bu != 0 ? "+" + bu : gl.key != null ? "=" + gl.key : n ?? (hm != null ? "@" + hm.Id : hr != null ? "~" + hr.W.Id : null);
             if (key != over) { over = key; if (n != null) Cursor = Cursors.Hand; else if (e.Button == MouseButtons.None && hr == null) Cursor = Cursors.Default; var hl = Net.Cur.Lines.FirstOrDefault(x => x.Key == hm?.Line); if (n != null) Ink.Tip(this, Title(n)); else if (bu != 0) { Ink.Tip(this, (bu == -1 ? "Нульові шини" : "Шина заземлення") + ". Потягни вгору чи вниз, щоб переставити"); Cursor = Cursors.SizeNS; } else if (gl.key != null) { Ink.Tip(this, (gl.key.StartsWith("e:") ? BoardSpec.Earthing.First(w => "e:" + w.id == gl.key).name : gl.l == null ? "Ввідний кабель" : gl.l.No + ". " + gl.l.Name) + ". Потягни, щоб переставити"); Cursor = Cursors.SizeAll; } else if (hr != null) Ink.Tip(this, Title(hr.W.A) + " → " + Title(hr.W.B)); else if (hm == null) Ink.Tip(this, null); else Ink.Tip(this, hl != null ? $"{hl.No}. {hl.Name}: {hl.Curve}, {hl.Cable}" : hm.K.Name); Invalidate(); }
         }
@@ -383,7 +383,7 @@ namespace Skan3D
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            if (Whole && Net != null) { DrawForest(g); Over(g); return; } if (Room == null || !Any) { Empty(g, "Постав на плані розетки, світло й щит –\nтут з'явиться зібраний щит."); return; }
+            if (Boost <= 1) Dots0(g); if (Whole && Net != null) { DrawForest(g); Over(g); return; } if (Room == null || !Any) { Empty(g, "Постав на плані розетки, світло й щит –\nтут з'явиться зібраний щит."); return; }
             Draw(g); Finder(); if (palette) Chips(g); Over(g);
         }
         void Chips(Graphics g)
@@ -427,7 +427,7 @@ namespace Skan3D
                 // Кабелі ліній заходять знизу; кольоровий номер – та сама група, що й на плані.
                 foreach (var q in glands)
                 {
-                    int n = Cores(q.key).Length; bool pale = Focused0 && !(SelLine != null && q.l?.Key == SelLine); var tag = Tag(q); if (plug == q.key && Moved) { tag.X = mouse.X - tag.Width / 2; tag.Y = mouse.Y - tag.Height / 2; } var a = R(tag.X, tag.Y, tag.Width, tag.Height); using (var p = Ink.Round(a, 0.1f * s)) using (var br = new SolidBrush(Color.FromArgb(pale ? 90 : 255, q.key.StartsWith("e:") ? Core("PE") : q.key.StartsWith("s:") ? Core(Cores(q.key)[0]) : q.key.StartsWith("x:") ? Color.FromArgb(150, 92, 30) : q.l == null ? Color.FromArgb(70, 84, 81) : Ink.Of(q.l)))) g.FillPath(br, p);
+                    int n = Cores(q.key).Length; bool pale = Live != null ? q.l != null && Live.Flows.TryGetValue(q.l.Key, out var lf) && !lf.On : Focused0 && !(SelLine != null && q.l?.Key == SelLine); var tag = Tag(q); if (plug == q.key && Moved) { tag.X = mouse.X - tag.Width / 2; tag.Y = mouse.Y - tag.Height / 2; } var a = R(tag.X, tag.Y, tag.Width, tag.Height); using (var p = Ink.Round(a, 0.1f * s)) using (var br = new SolidBrush(Color.FromArgb(pale ? 90 : 255, q.key.StartsWith("e:") ? Core("PE") : q.key.StartsWith("s:") ? Core(Cores(q.key)[0]) : q.key.StartsWith("x:") ? Color.FromArgb(150, 92, 30) : q.l == null ? Color.FromArgb(70, 84, 81) : Ink.Of(q.l)))) g.FillPath(br, p);
                     if (q.key.StartsWith("e:"))
                     {
                         // Знак заземлення й куди веде провід за межами щита.
@@ -438,9 +438,10 @@ namespace Skan3D
                     string t = q.l == null ? "Ввід" : q.l.No + (q.key[0] == 'd' ? " св." : ""); using (var w = new SolidBrush(Ink.Dark && q.l != null ? Ink.OnPetrol : Color.White)) g.DrawString(t, f, w, a.X + a.Width / 2, a.Y + a.Height / 2, c);
                 }
             }
-            if (busDrag != 0 && Moved) using (var pen = new Pen(Ink.Tape, 3 * U) { DashStyle = DashStyle.Dash }) { float z = BusTo(mouse.Y).y; g.DrawLine(pen, Px(Duct - 0.2f, z), Px(W - DuctR + 0.2f, z)); }
+            Cards(g); if (busDrag != 0 && Moved) using (var pen = new Pen(Ink.Tape, 3 * U) { DashStyle = DashStyle.Dash }) { float z = BusTo(mouse.Y).y; g.DrawLine(pen, Px(Duct - 0.2f, z), Px(W - DuctR + 0.2f, z)); }
             if (plug != null && Moved) using (var pen = new Pen(Ink.Tape, 2.5f * U) { DashStyle = DashStyle.Dash }) { bool up = mouse.Y < (head + body) / 2; g.DrawLine(pen, Px(Duct, up ? head : body), Px(W - DuctR, up ? head : body)); }
-            Combs(g); foreach (var r in runs.Where(r => Seen(r.W)).OrderBy(r => Hot(r.W)).ThenBy(r => r.W.Pole == "L" ? 1 : 0)) Cord(g, r.P.Select(q => Px(q.X, q.Y)).ToArray(), r.W.Pole, r.W == SelWire, Focused0 && !Hot(r.W), (float)Math.Sqrt(r.W.S / 4));
+            Combs(g); foreach (var r in runs.Where(r => Seen(r.W)).OrderBy(r => Hot(r.W)).ThenBy(r => r.W.Pole == "L" ? 1 : 0)) Cord(g, r.P.Select(q => Px(q.X, q.Y)).ToArray(), r.W.Pole, r.W == SelWire, Live != null ? !Alive(r.W) : Focused0 && !Hot(r.W), (float)Math.Sqrt(r.W.S / 4));
+            if (Live != null) using (var pen = new Pen(Color.FromArgb(235, 255, 255, 255), Math.Max(1.2f * U, 0.05f * s)) { DashPattern = new[] { 1.2f, 7f }, DashCap = DashCap.Round }) foreach (var r in runs.Where(r => Seen(r.W) && (r.W.Pole == "L" || r.W.Pole == "N") && Busy(r.W) && Alive(r.W))) { bool back = BoardNet.ModOf(r.W.A) == 0 && !r.W.A.StartsWith("in:") && !r.W.A.StartsWith("b:") && !r.W.A.StartsWith("x:"); pen.DashOffset = (back == (r.W.Pole == "L") ? 1 : -1) * beat * 0.9f % 8.2f; using (var way = Soft(r.P.Select(q => Px(q.X, q.Y)).ToArray(), 0.17f * s)) g.DrawPath(pen, way); }
             Nodes(g); if (from != null && Boost <= 1) { var a = nodes.First(n => n.id == from); using (var pen = new Pen(Core(a.pole), 3 * U) { DashStyle = DashStyle.Dash, LineJoin = LineJoin.Round }) { var t = Ortho(a.p, draft, mouse, false); if (t.Length > 1) g.DrawLines(pen, t.Select(q => Px(q.X, q.Y)).ToArray()); } using (var dot = new SolidBrush(Ink.Tape)) foreach (var q in draft) { var z = Px(q.X, q.Y); g.FillEllipse(dot, z.X - 4 * U, z.Y - 4 * U, 8 * U, 8 * U); } }
             if ((pull != null || sprout != null) && Moved) { string far = sprout ?? (pull.Value.a ? pull.Value.w.B : pull.Value.w.A); var a = nodes.First(n => n.id == far); var t = NodeAt(mouse); var z = t != null && nodes.First(n => n.id == t).pole == a.pole ? nodes.First(n => n.id == t).p : mouse; using (var pen = new Pen(Core(a.pole), 3 * U) { DashStyle = DashStyle.Dash }) g.DrawLine(pen, Px(a.p.X, a.p.Y), Px(z.X, z.Y)); using (var pen = new Pen(Ink.Tape, 2.5f * U)) { var q = Px(z.X, z.Y); g.DrawEllipse(pen, q.X - 9 * U, q.Y - 9 * U, 18 * U, 18 * U); } }
             if (moved != null) Face(g, moved, R(ModX(moved) + mouse.X - grab.X, RailY(moved.Rail) + mouse.Y - grab.Y, moved.K.W - 0.04f, MH), true, true); else if (flock) foreach (var q in b.Mods.Where(q => Many.Contains(q.Id))) Face(g, q, R(ModX(q) + mouse.X - grab.X, RailY(q.Rail) + mouse.Y - grab.Y, q.K.W - 0.04f, MH), true, true); else if (fresh != null && fresh.StartsWith("comb") && Moved) { var z = Px(mouse.X, mouse.Y); Comb0(g, fresh, new RectangleF(z.X - 2 * s, z.Y - 0.3f * s, 4 * s, 0.6f * s)); var t = Target(fresh, mouse); if (t != null) foreach (var q in fresh == "comb3" ? b.Solid(t) : b.Row(t)) using (var pen = new Pen(Ink.Tape, 2.5f * U)) { var y = R(ModX(q) + 0.05f, RailY(q.Rail), q.K.W - 0.1f, MH); g.DrawRectangle(pen, y.X, y.Y, y.Width, y.Height); } } else if (fresh != null && Moved) { var k = ModKind.Of(fresh); Face(g, new Mod { Kind = fresh, A = k.A }, R(mouse.X - k.W / 2f, mouse.Y - MH / 2, k.W - 0.04f, MH), true, true); }
@@ -450,9 +451,9 @@ namespace Skan3D
         bool Hot(Wire w) => w == SelWire || SelMod != null && (BoardNet.ModOf(w.A) == SelMod.Id || BoardNet.ModOf(w.B) == SelMod.Id) || SelLine != null && new[] { w.A, w.B }.Any(n => n.StartsWith("c:" + SelLine + ":") || n.StartsWith("d:" + SelLine + ":"));
         void Cord(Graphics g, PointF[] p, string pole, bool on, bool pale, float thick)
         {
-            float w = Math.Max(1.6f * U, 0.075f * S * Math.Min(1.35f, thick)); var col = Color.FromArgb(pale ? 55 : 255, Core(pole));
-            if (on) using (var pen = new Pen(Ink.Tape, w + 5 * U) { LineJoin = LineJoin.Round }) g.DrawLines(pen, p); if (!pale) using (var pen = new Pen(Color.FromArgb(230, Ink.Dark ? Color.FromArgb(38, 51, 54) : Color.FromArgb(238, 242, 239)), w + 3.2f * U) { LineJoin = LineJoin.Round }) g.DrawLines(pen, p);
-            using (var pen = new Pen(col, w) { LineJoin = LineJoin.Round }) g.DrawLines(pen, p); if (pole == "PE") using (var pen = new Pen(Color.FromArgb(pale ? 55 : 255, 240, 205, 60), w * 0.5f) { LineJoin = LineJoin.Round, DashPattern = new[] { 5f, 5f } }) g.DrawLines(pen, p);
+            float w = Math.Max(1.6f * U, 0.075f * S * Math.Min(1.35f, thick)); using (var way = Soft(p, 0.17f * S)) { var col = Color.FromArgb(pale ? 55 : 255, Core(pole));
+            if (on) using (var pen = new Pen(Ink.Tape, w + 5 * U) { LineJoin = LineJoin.Round }) g.DrawPath(pen, way); if (!pale) using (var pen = new Pen(Color.FromArgb(230, Ink.Dark ? Color.FromArgb(38, 51, 54) : Color.FromArgb(238, 242, 239)), w + 3.2f * U) { LineJoin = LineJoin.Round }) g.DrawPath(pen, way);
+            using (var pen = new Pen(col, w) { LineJoin = LineJoin.Round }) g.DrawPath(pen, way); if (pole == "PE") using (var pen = new Pen(Color.FromArgb(pale ? 55 : 255, 240, 205, 60), w * 0.5f) { LineJoin = LineJoin.Round, DashPattern = new[] { 5f, 5f } }) g.DrawPath(pen, way); }
         }
         void Nodes(Graphics g)
         {
@@ -475,6 +476,7 @@ namespace Skan3D
             float s = r.Height / MH; var l = Net.Cur.Lines.FirstOrDefault(x => x.Key == m.Line); var k = m.K; var col = l != null ? Ink.Of(l) : k.Rcd ? Ink.Petrol : Color.FromArgb(70, 84, 81); RectangleF P(float x, float y, float w, float h) => new RectangleF(r.X + x, r.Y + y * s, w, h * s);
             using (var sh = new SolidBrush(Color.FromArgb(45, 0, 0, 0))) using (var p = Ink.Round(new RectangleF(r.X + 0.05f * s, r.Y + 0.08f * s, r.Width, r.Height), 0.08f * s)) g.FillPath(sh, p);
             using (var p = Ink.Round(r, 0.08f * s)) using (var b = new LinearGradientBrush(RectangleF.Inflate(r, 1, 1), Color.FromArgb(253, 253, 251), Color.FromArgb(219, 225, 222), 90f)) using (var e = new Pen(on ? Ink.Tape : Color.FromArgb(127, 138, 135), on ? Math.Max(2.5f * U, 0.1f * s) : Math.Max(0.8f, 0.03f * s))) { g.FillPath(b, p); g.DrawPath(e, p); }
+            string id = full && Live != null ? Net.Cur.Id + ":" + m.Id : null; bool down = id != null && !Live.Closed(Net.Cur, m), hit = id != null && Live.Hit.Contains(id); if (hit) using (var p = Ink.Round(RectangleF.Inflate(r, 0.05f * s, 0.05f * s), 0.12f * s)) using (var e = new Pen(Color.FromArgb(214, 84, 40), Math.Max(2 * U, 0.1f * s))) g.DrawPath(e, p);
             if (k.W == 1) using (var b = new SolidBrush(col)) g.FillRectangle(b, P(0, 0.9f, r.Width, 0.09f)); else using (var b = new SolidBrush(col)) g.FillRectangle(b, P(0, 0.9f, r.Width, 0.09f));
             if (k.Spread)
             {
@@ -483,7 +485,7 @@ namespace Skan3D
                 using (var f = new Font("Segoe UI Semibold", 0.32f * s, GraphicsUnit.Pixel)) using (var tf = new Font("Segoe UI Semibold", 0.24f * s, GraphicsUnit.Pixel)) using (var w = new SolidBrush(Color.White)) using (var t = new SolidBrush(Color.FromArgb(34, 48, 47))) using (var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap }) { g.DrawString(k.Bar ? k.Terms[0].Pole : "L", f, w, P(0, 1.25f, r.Width, 0.8f), c); foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (q.Top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); } return;
             }
             bool lever = (k.Breaks || k.Rcd) && k.Face != "fuse" || k.Face == "lever"; float lw = (k.W > 1 ? 0.8f : 0.46f) * s, lx = (r.Width - lw) / 2;
-            if (lever) { using (var d = new SolidBrush(Color.FromArgb(65, 76, 73))) using (var p = Ink.Round(P(lx, 1.45f, lw, 0.6f), 0.06f * s)) g.FillPath(d, p); using (var d = new SolidBrush(col)) using (var p = Ink.Round(P(lx + lw * 0.09f, 1.5f, lw * 0.82f, 0.25f), 0.04f * s)) g.FillPath(d, p); }
+            if (lever) { using (var d = new SolidBrush(Color.FromArgb(65, 76, 73))) using (var p = Ink.Round(P(lx, 1.45f, lw, 0.6f), 0.06f * s)) g.FillPath(d, p); using (var d = new SolidBrush(hit ? Color.FromArgb(214, 84, 40) : down ? Color.FromArgb(150, 160, 157) : col)) using (var p = Ink.Round(P(lx + lw * 0.09f, down ? 1.77f : 1.5f, lw * 0.82f, 0.25f), 0.04f * s)) g.FillPath(d, p); }
             else if (m.Kind.StartsWith("volt") || m.Kind == "meter" || m.Kind == "meter3")
             {
                 using (var d = new SolidBrush(Color.FromArgb(27, 43, 38))) using (var p = Ink.Round(P(r.Width * 0.14f, 1.42f, r.Width * (m.Kind.StartsWith("meter") ? 0.72f : 0.56f), 0.66f), 0.06f * s)) g.FillPath(d, p);
@@ -511,7 +513,7 @@ namespace Skan3D
             {
                 string a = Mark(m, l); if (k.Rcd) a += k.W > 1 ? ", " + Leak(m) : ""; if (k.Psu && m.Volt > 0) a = m.Volt + " В, " + a; if (m.Kind == "sock") { g.DrawString($"Розетка {m.A} А", tf, t, P(0, 0.42f, r.Width, 0.4f), c); foreach (var q in k.Terms) g.DrawString(q.Label, tf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); return; }
                 if (a != "") { float need = g.MeasureString(a, k.Rcd ? tf : big).Width, sc = Math.Min(1, (r.Width + 2) / Math.Max(1, need)); using (var af = new Font("Segoe UI Semibold", Math.Max(1, (k.Rcd ? 0.25f : 0.34f) * s * sc), GraphicsUnit.Pixel)) g.DrawString(a, af, t, P(-3, 1.0f, r.Width + 6, 0.42f), c); }
-                if (m.Kind.StartsWith("volt")) using (var d = new SolidBrush(Color.FromArgb(127, 224, 165))) g.DrawString("230 В", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.56f, 0.66f), c); if (m.Kind == "meter" || m.Kind == "meter3") using (var d = new SolidBrush(Color.FromArgb(170, 226, 190))) g.DrawString("000000 кВт·год", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.72f, 0.66f), c);
+                if (m.Kind.StartsWith("volt")) using (var d = new SolidBrush(Color.FromArgb(127, 224, 165))) g.DrawString(id != null ? (Live.Volt <= 0 ? "– – –" : $"{(Net.Cur.Phased == 3 ? Live.Phases.Max() : Live.Phases[0]):0} В") : "230 В", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.56f, 0.66f), c); if (m.Kind == "meter" || m.Kind == "meter3") using (var d = new SolidBrush(Color.FromArgb(170, 226, 190))) g.DrawString("000000 кВт·год", tf, d, P(r.Width * 0.14f, 1.42f, r.Width * 0.72f, 0.66f), c);
                 string name = l != null ? k.W == 1 ? "№ " + l.No : l.No + ". " + l.Name : !string.IsNullOrEmpty(m.Note) ? m.Note : k.Serves ? "Резерв" : m.Kind == "rcd" ? "ПЗВ " + (B.Mods.Where(x => x.Kind == "rcd").OrderBy(x => x.Id).ToList().IndexOf(m) + 1) : !string.IsNullOrEmpty(m.Note) ? m.Note : k.W == 1 && k.Short.Length > 8 ? "" : k.Short; g.DrawString(name + (Net.Cur.Phased == 3 && l != null ? $" L{l.Ph + 1}" : ""), f, t, P(1, 2.08f, r.Width - 2, 0.55f), c);
                 // Позначення клем – одразу біля гвинта; де тісно, дрібніше.
                 foreach (bool top in new[] { true, false }) { var side = k.Terms.Where(q => q.Top == top).OrderBy(q => q.X).ToList(); if (side.Count == 0) continue; double gap = side.Count < 2 ? 1 : Enumerable.Range(1, side.Count - 1).Min(i => side[i].X - side[i - 1].X); float cell = (float)gap * r.Width, sz = Math.Min(0.25f * s, cell / Math.Max(1, side.Max(q => q.Label.Length) * 0.62f)); if (sz < 1) continue; using (var sf = new Font("Segoe UI Semibold", sz, GraphicsUnit.Pixel)) foreach (var q in side) g.DrawString(q.Label, sf, t, new RectangleF(r.X + (float)q.X * r.Width - 1.2f * s, r.Y + (top ? 0.5f : MH - 0.84f) * s, 2.4f * s, 0.34f * s), c); }
