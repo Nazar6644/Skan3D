@@ -220,7 +220,7 @@ namespace Skan3D
         {
             using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Room == null) { Empty(g, "Кімнат ще немає.\nЗіскануй кімнату телефоном або відкрий приклад у меню «Кімната»."); return; }
-            Draw(g); Over(g);
+            Draw(g); Halo(g); Over(g);
         }
         public void Draw(Graphics g)
         {
@@ -369,7 +369,7 @@ namespace Skan3D
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            base.OnMouseMove(e); if (Room == null || Small) return; if (Wire != null) { Invalidate(); return; } if (e.Button != MouseButtons.None || Tool != null || Cursor == Cursors.Hand && spaceOn) return; var m = At(e.Location); var (l, i) = Near(m) == null ? LaneAt(m) : (null, 0);
+            base.OnMouseMove(e); if (Room == null || Small) return; if (Wire != null) { Invalidate(); return; } if (e.Button != MouseButtons.None || Tool != null || Cursor == Cursors.Hand && spaceOn) { Lit(null, null); return; } var m = At(e.Location); var (hr, hm) = OnTip(e.Location) ? (null, null) : Below(m); Lit(hr, hm); if (hm != null) { Cursor = Cursors.Hand; Ink.Tip(this, Tell(hm)); return; } var (l, i) = Near(m) == null ? LaneAt(m) : (null, 0);
             Cursor = l == null ? Cursors.Default : Math.Abs(l.P[i].X - l.P[i + 1].X) < Math.Abs(l.P[i].Y - l.P[i + 1].Y) ? Cursors.SizeWE : Cursors.SizeNS; Ink.Tip(this, l == null ? null : (l.L == null ? l.To.Title : l.L.No + ". " + l.L.Name) + ". Потягни, щоб прокласти по-своєму");
         }
     }

@@ -15,7 +15,8 @@ namespace Skan3D
         static readonly (string id, string name)[] Ips = { ("20", "IP20"), ("44", "IP44"), ("54", "IP54"), ("65", "IP65"), ("67", "IP67") }, Temps = { ("0", "Не вказано"), ("2700", "2700 К, теплий"), ("3000", "3000 К, теплий"), ("4000", "4000 К, нейтральний"), ("5000", "5000 К, холодний"), ("1", "Змінний") };
         public void GoLayer(string layer) { Plan.Tool = null; Plan.SelPiece = null; Plan.Sel = null; if (Plan.Layer != layer) { Plan.SelMark = null; Plan.Many.Clear(); } Plan.Layer = layer; if (!plan) WantPlan?.Invoke(); Space0(); Plan.Invalidate(); Tools(); Side(); }
         /// Кнопки виглядів: план, стеля, підлога.
-        void Layers0() { foreach (var (id, name, tip) in new[] { ("", "План", "Розетки, світло, кабелі"), ("top", "Стеля", "Світильники, короби, карнизи й що чим вмикається"), ("floor", "Підлога", "Тепла підлога, колектор, люки"), ("3d", "3D", "Об'ємний вигляд: покрутити, зрізати стіни, показати одну групу") }) { var b = Btn(name, () => GoLayer(id), plan && Plan.Layer == id); Ink.Tip(b, tip); tools.Controls.Add(b); } }
+        static readonly (string id, string name, string tip)[] LayerNames = { ("", "План", "Розетки, світло, кабелі"), ("top", "Стеля", "Світильники, короби, карнизи й що чим вмикається"), ("floor", "Підлога", "Тепла підлога, колектор, люки"), ("3d", "3D", "Об'ємний вигляд: покрутити, зрізати стіни, показати одну групу") };
+        void Layers0() => tools.Controls.Add(new Segments(LayerNames, plan ? Plan.Layer : null, GoLayer, Font));
 
         List<Tip> LayerKit(Action<string> take)
         {

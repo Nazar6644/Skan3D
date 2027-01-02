@@ -36,6 +36,12 @@ namespace Skan3D
         {
             using var calm = Still(); if (Near(m) != null) return null; Room hit = null; foreach (var r in Around) { var q = Seen(r, m); bool on = false; With(null, r, () => on = Near(q) != null); if (on) return r; if (hit == null && r.Loop > 2 && r.Inside(new P2(q.X, q.Y))) hit = r; } return hit != null && !(Room.Loop > 2 && Room.Inside(new P2(m.X, m.Y))) ? hit : null;
         }
+        // Прилад під мишею світиться, а підказка каже, що це й від якої групи живиться.
+        Mark glow; Room glowIn; void Lit(Room r, Mark m) { if (m == glow) return; glow = m; glowIn = r; Invalidate(); }
+        (Room, Mark) Below(PointF m) { using var calm = Still(); var k = Near(m); if (k != null) return (Room, k); if (!All) return (null, null); foreach (var r in Around) { var q = Seen(r, m); Mark f = null; With(null, r, () => f = Near(q)); if (f != null) return (r, f); } return (null, null); }
+        string Tell(Mark m) { var d = Net?.Dots.FirstOrDefault(x => x.M == m); var l = Net?.LineOf(m); string t = d?.Title ?? (m.Fit != "" ? Fixture.Of(m).Name : m.Kind); if (m.Note != "") t += ", " + m.Note; if (d != null && d.W > 0) t += ", " + Net.Kw(d.W); if (l != null) t += "\nГрупа " + l.No + ": " + l.Name; return t + (glowIn != null && glowIn != Room ? "\n" + glowIn.Title : ""); }
+        void Halo(Graphics g) { if (glow == null || glowIn == null || glowIn != Room && !Around.Contains(glowIn) || !glowIn.Marks.Contains(glow) || glow == SelMark) return; using var calm = Still(); With(g, glowIn, () => { var c = Icon(glow); float r = R * 1.34f; using (var p = new Pen(Color.FromArgb(190, Ink.Petrol), 2.2f * U)) g.DrawEllipse(p, c.X - r, c.Y - r, 2 * r, 2 * r); }); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); Lit(null, null); }
         protected override void OnMouseDown(MouseEventArgs e)
         {
             if (All && Room != null && Wire == null && !spaceOn && (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right) && !OnTip(e.Location) && Under(At(e.Location)) is Room r) Step(r); base.OnMouseDown(e);

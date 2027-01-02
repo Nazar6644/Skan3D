@@ -389,8 +389,10 @@ void EditBoard(Action<BoardSpec> a)
         {
             if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Space0(); Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw && (tab != "docs" || room == null); Docs.Visible = tab == "docs" && room != null; if (Docs.Visible) FillDocs(); else Docs.Stale(); Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
             if (first) { if (room != null) home.Forget(room.Folder); Cards(); }
-            if (walls) LoadPhoto(); Plan.Tool = null; Tools(); Side();
+            if (walls) LoadPhoto(); Plan.Tool = null; Tools(); if (Swift) { Parent?.Update(); Later(); } else Side();
         }
+        /// Сторінка спершу малює креслення, а панель збирає слідом. Перевірки це вимикають: їм потрібен готовий стан одразу.
+        public static bool Swift;
         /// Нова тема або розмір тексту: рядки інструментів і панель будуються заново.
         void Fold() { bool seen = tab != "home" || shown != null; grip.Visible = seen; grip.Shut = SideShut; panel.Visible = seen && !SideShut; panel.Width = (int)(LogicalToDeviceUnits(SideW) * Ink.Scale) + LogicalToDeviceUnits(26); grip.Invalidate(); }
         public void Restyle() { Fold(); home.Forget(); Tools(); Side(); Plan.Invalidate(); Wall.Invalidate(); Chart.Invalidate(); }
@@ -468,8 +470,12 @@ void EditBoard(Action<BoardSpec> a)
 
         void Clear(Control c) { var old = c.Controls.Cast<Control>().ToArray(); c.Controls.Clear(); foreach (var o in old) { (o as PictureBox)?.Image?.Dispose(); o.Dispose(); } }
 
+        void Whole0(bool all) { if (WholePlan == all) return; WholePlan = all; Around0(); Plan.Fit(); Tools(); }
+        string toolsKey; /// Від чого залежать кнопки над кресленням: поки це те саме, їх не чіпаємо.
+        string ToolsKey() => string.Join("|", tab, room?.Folder, room == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(room), plan ? Plan.Layer : "", Storey0.Count > 0, walls ? room?.Walls.Where(w => w.Real).Count() + "/" + Wall.Wall?.Id : "", Ink.Dark, Ink.Scale, Font.Size, net?.Problems.Count, Board.Live != null, Board.Whole, board && net != null ? string.Join(",", net.Nodes.Select(n => n.Id + n.Name + n.Depth)) + net.Cur?.Id : "", plan && Solid3 ? "" + CutWalls + Space.Gear + oneFloor + Space.Only + net?.Rooms.Select(r => r.Storey).Distinct().Count() + net?.Lines.FirstOrDefault(l => l.No == Space.Only)?.Name : "", net == null);
         void Tools()
         {
+            var tk = ToolsKey(); if (tk == toolsKey && tools.Controls.Count > 0) { Plan.Invalidate(); Wall.Invalidate(); Changed?.Invoke(); return; } toolsKey = tk;
             tools.SuspendLayout(); Clear(tools);
             if (room != null)
             {
@@ -488,14 +494,12 @@ void EditBoard(Action<BoardSpec> a)
                 {
                     Layers0(); if (Solid3) SpaceTools(); else {
                     tools.Controls.Add(Menu("Розставити ▾", m => { MenuColors.Head(m, "Розетки, світло, вимикачі за нормами"); string g = Assist.Guess(room); foreach (var t in Assist.Types) Item(m, t.name, true, () => Arrange(t.id), t.id == g); m.Items.Add(new ToolStripSeparator()); Item(m, "Разом зі слабкострумовими точками", true, () => { ArrangeLow = !ArrangeLow; }, ArrangeLow); Item(m, "Розподільчі коробки", net.Suggest(room).Count > 0, PutBoxes); })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Програма сама пропонує місця. Наявне не чіпає, Ctrl+Z скасовує");
-                    if (Storey0.Count > 0) { var wh = Btn(WholePlan ? "Лише ця кімната" : "Увесь поверх", () => { WholePlan = !WholePlan; Around0(); Plan.Fit(); Tools(); }); Ink.Tip(wh, WholePlan ? "Показати тільки робочу кімнату, з розмірами й номерами стін" : "Усі кімнати поверху разом, з електрикою"); tools.Controls.Add(wh); }
-                    tools.Controls.Add(Menu("Шари ▾", m =>
+                    tools.Controls.Add(Menu("Вигляд ▾", m =>
                     {
-                        void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on);
+                        void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on); if (Storey0.Count > 0) { Item(m, "Увесь поверх", true, () => Whole0(true), WholePlan); Item(m, "Лише ця кімната", true, () => Whole0(false), !WholePlan); } MenuColors.Head(m, "Що показувати");
                         L("Розетки", Plan.ShowPower, () => Plan.ShowPower = !Plan.ShowPower); L("Світло", Plan.ShowLight, () => Plan.ShowLight = !Plan.ShowLight); L("Слабкострумові системи", Plan.ShowLow, () => Plan.ShowLow = !Plan.ShowLow); L("Траси кабелю", Plan.ShowCables, () => Plan.ShowCables = !Plan.ShowCables);
-                        L("Розміри", Plan.ShowDims, () => Plan.ShowDims = !Plan.ShowDims); L("Меблі", Plan.ShowThings, () => Plan.ShowThings = !Plan.ShowThings);
-                    }));
-                    var sq = Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square); Ink.Tip(sq, "Вирівняти стіни під 90°: скан часто дає кут на 1–2° убік"); tools.Controls.Add(sq); Ink.Tip(tools.Controls[tools.Controls.Count - 2], "Що показувати на плані: розетки, світло, траси, меблі"); }
+                        L("Розміри", Plan.ShowDims, () => Plan.ShowDims = !Plan.ShowDims); L("Меблі", Plan.ShowThings, () => Plan.ShowThings = !Plan.ShowThings); MenuColors.Head(m, "Кімната"); Item(m, "Прямі кути стін", true, () => Change(() => room.Square = !room.Square), room.Square);
+                    })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Увесь поверх чи одна кімната, що показувати на плані, прямі кути"); }
                 }
             }
             if (room != null && net != null && (board || tab == "load") && Board.Live == null) { int n = net.Problems.Count; var c = Btn(n == 0 ? "✓ Схема в порядку" : $"Зауважень: {n}", () => { WantPlan?.Invoke(); checks = true; Fresh(); Side(); }); c.BackColor = n == 0 ? Ink.Good : Ink.Bad; c.ForeColor = n == 0 ? Ink.GoodText : Ink.Alert; c.FlatAppearance.BorderColor = c.BackColor; Ink.Tip(c, n == 0 ? "Програма не бачить помилок у групах, кабелях і щитах" : "Показати, що саме не так"); tools.Controls.Add(c); }
@@ -623,7 +627,7 @@ void EditBoard(Action<BoardSpec> a)
             ("План і стіна", new[] { ("S, B, C", "розетка, вимикач, світло"), ("V", "вибирати"), ("Цифри й Enter", "точна відстань у см, Tab – висота"), ("Стрілки", "на 1 см, із Shift на 10 см"), ("M", "віддзеркалити по стіні"), ("Тягнути за кабель", "прокласти по-своєму: на плані, а на стіні спуск і висоту") }),
             ("Креслення", new[] { ("K, W, P, D, N", "кімната, по стінах, перегородка, двері, вікно"), ("Цифри й Enter", "точний розмір у см, Tab – інший розмір"), ("R, M", "повернути, відбити"), ("Shift", "стіна під будь-яким кутом") }),
             ("Щит", new[] { ("Стрілки", "модуль рейкою чи на сусідню"), ("Backspace або Ctrl+Z", "забрати останній поворот проводу"), ("Тягнути за клему", "перепідключити провід"), ("Тягнути за шину N чи PE", "переставити між рядами"), ("Тягнути за номер кабелю", "переставити вгору, вниз, убік"), ("Край гребінки", "потягни, щоб змінити довжину") }),
-            ("Усюди", new[] { ("Ctrl+Z, Ctrl+Y", "скасувати, повернути; годинник угорі – усі дії"), ("Ctrl+C, Ctrl+V, Ctrl+D", "копіювати, вставити, ще одну поруч"), ("Ctrl+A", "вибрати все"), ("Delete", "видалити"), ("Esc", "скинути вибір"), ("F", "вмістити все"), ("F1", "цей перелік") }) };
+            ("Усюди", new[] { ("Ctrl+K", "знайти будь-що: прилад, кімнату, документ, дію"), ("Ctrl+Z, Ctrl+Y", "скасувати, повернути; годинник угорі – усі дії"), ("Ctrl+C, Ctrl+V, Ctrl+D", "копіювати, вставити, ще одну поруч"), ("Ctrl+A", "вибрати все"), ("Delete", "видалити"), ("Esc", "скинути вибір"), ("F", "вмістити все"), ("F1", "цей перелік") }) };
         public void Keys0()
         {
             using (var f = new Form { Text = "Миша й клавіші", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font, BackColor = Ink.Paper, ForeColor = Ink.Text })
@@ -670,7 +674,9 @@ void EditBoard(Action<BoardSpec> a)
 
         bool sideWait;
         /// Спершу видно відгук на кресленні, одразу за ним оновлюється бокова панель – один раз, скільки б змін не сталося за клацання.
-        void Later() { if (!IsHandleCreated) { Side(); return; } if (sideWait) return; sideWait = true; BeginInvoke((Action)(() => { if (!sideWait || IsDisposed) return; Side(); })); }
+        void Later() { if (!IsHandleCreated) { Side(); return; } if (sideWait) return; sideWait = true; BeginInvoke((Action)(() => { if (!sideWait || IsDisposed) return; Seen0(); Side(); })); }
+        /// Одразу показує зміни на кресленні, не чекаючи панелі.
+        void Seen0() { foreach (var c in new Control[] { Plan, Wall, Board, Chart, Draw, Space }) if (c.Visible) c.Update(); }
         public static double[] Lap = new double[4];
         void Side()
         {

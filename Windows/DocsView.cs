@@ -14,7 +14,7 @@ namespace Skan3D
     /// Сторінка «Документи»: ліворуч мініатюри пакета, посередині аркуші один під одним. Поля змінюються просто на аркуші.
     class DocsView : Control
     {
-        class Leaf { public Bitmap B, Thumb; public int W, H; public List<Spot> Spots; }
+        class Leaf { public Bitmap B, Thumb, Crisp; public void Free() { B.Dispose(); Thumb.Dispose(); Crisp?.Dispose(); } public int W, H; public List<Spot> Spots; }
         class Cache { public List<Leaf> P; public bool Old = true, Busy; public int Ver, Bad; }
         public static readonly (string id, string name)[] Packs = { ("client", "Клієнту"), ("work", "Монтажнику"), ("end", "Здача") }; public string Pack = "client";
         public List<Doc> All = new List<Doc>(); public HashSet<string> On = new HashSet<string>(); public string Sel = "title"; public event Action Changed; public event Action<string> Tick, Packed, Press; public Func<Doc, List<Bitmap>> Make; /// Складає документ у фоні й повертає готове у потік вікна; false – фону немає, складати тут.
@@ -25,7 +25,7 @@ namespace Skan3D
         /// Порожні поля документа, які варто заповнити.
         public List<Spot> Empty(Doc d) => d != null && made.TryGetValue(Key(d), out var c) && c.P != null ? c.P.SelectMany(p => p.Spots).Where(s => s.Value == "" && s.Hint != "").GroupBy(s => s.Key).Select(g => g.First()).ToList() : new List<Spot>();
         public void Stale() { foreach (var c in made.Values) { c.Old = true; c.Ver++; } if (Visible) idle.Start(); Invalidate(); }
-        static void Drop(Cache c) { if (c.P != null) foreach (var p in c.P) { p.B.Dispose(); p.Thumb.Dispose(); } c.P = null; }
+        static void Drop(Cache c) { if (c.P != null) foreach (var p in c.P) p.Free(); c.P = null; }
         protected override void Dispose(bool d) { if (d) { idle.Dispose(); foreach (var c in made.Values) Drop(c); } base.Dispose(d); }
         protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (Visible) idle.Start(); else Close0(false); }
         /// Складає один документ, найближчий до видимого. false – усе готово.
@@ -34,7 +34,7 @@ namespace Skan3D
         bool Ask(Doc d)
         {
             if (Later == null || still) return false; if (made.Values.Any(q => q.Busy)) return true; if (!made.TryGetValue(Key(d), out var c)) made[Key(d)] = c = new Cache(); int ver = c.Ver; float u = U, k = Ink.Scale; c.Busy = true;
-            bool went = Later(d.Id, l => Leaves(l, u, k), o => { c.Busy = false; if (IsDisposed) { if (o is List<Leaf> x) foreach (var p in x) { p.B.Dispose(); p.Thumb.Dispose(); } return; } if (o is List<Leaf> now) { Drop(c); c.P = now; c.Old = c.Ver != ver; c.Bad = 0; } else if (++c.Bad > 2) { c.Old = false; c.P = c.P ?? new List<Leaf>(); } if (Visible) idle.Start(); Invalidate(); if (d.Id == Sel) Changed?.Invoke(); });
+            bool went = Later(d.Id, l => Leaves(l, u, k), o => { c.Busy = false; if (IsDisposed) { if (o is List<Leaf> x) foreach (var p in x) p.Free(); return; } if (o is List<Leaf> now) { Drop(c); c.P = now; c.Old = c.Ver != ver; c.Bad = 0; } else if (++c.Bad > 2) { c.Old = false; c.P = c.P ?? new List<Leaf>(); } if (Visible) idle.Start(); Invalidate(); if (d.Id == Sel) Changed?.Invoke(); });
             if (!went) c.Busy = false; return went;
         }
         /// Чи складається зараз щось у фоні.
@@ -86,12 +86,12 @@ namespace Skan3D
             float u = U, k = u * Ink.Scale, lw = ListW; using (var st = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter }) using (var text = new SolidBrush(Ink.Text)) using (var soft = new SolidBrush(Ink.Soft)) using (var bold = new Font("Segoe UI Semibold", Font.Size)) using (var small = new Font("Segoe UI", Font.Size * 0.92f))
             {
                 // Аркуші.
-                g.SetClip(new RectangleF(lw, 0, Width - lw, Height)); foreach (var d in All)
+                bool sharpened = false, more = false; g.SetClip(new RectangleF(lw, 0, Width - lw, Height)); foreach (var d in All)
                 {
-                    float y = tops[d.Id] - pageY; if (!made.TryGetValue(Key(d), out var c) || c.P == null) { float w = Math.Min(Room0, 800 * u), h = w * 1.414f; if (y < Height && y + h > 0) { Ink.Card(g, new RectangleF(Left + (Room0 - w) / 2, y, w, h), 3 * u, Color.White, u); g.DrawString(d.Name, bold, Brushes.Gray, new RectangleF(Left, Math.Max(y, 0), Room0, Math.Min(h, Height)), st); } continue; }
-                    if (c.P.Count == 0 && y < Height && y > -90 * u) g.DrawString(d.Name + ": ще немає даних. Постав на плані розетки, світло й щит.", Font, soft, new RectangleF(Left, y, Room0, 80 * u), st); foreach (var p in c.P) { var (w, h) = SizeOf(p); var r = new RectangleF(Left + (Room0 - w) / 2, y, w, h); if (r.Bottom > 0 && r.Y < Height) { Ink.Card(g, r, 3 * u, Color.White, u); g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(p.B, r); float z = w / p.W; foreach (var s in p.Spots) { var q = new RectangleF(r.X + s.R.X * z, r.Y + s.R.Y * z, s.R.Width * z, s.R.Height * z); spots.Add((q, s, d.Id)); if (lit == "s" + s.Key) using (var pen = new Pen(Color.FromArgb(11, 100, 112), 1.4f * u)) using (var path = Ink.Round(RectangleF.Inflate(q, 3 * u, 1 * u), 4 * u)) g.DrawPath(pen, path); } } y += h + 16 * u; }
+                    float y = tops[d.Id] - pageY; if (!made.TryGetValue(Key(d), out var c) || c.P == null) { float w = Math.Min(Room0, 800 * u), h = w * 1.414f; if (y < Height && y + h > 0) { Ink.Card(g, new RectangleF(Left + (Room0 - w) / 2, y, w, h), 3 * u, Color.White, u); g.DrawString(d.Name + "\nскладається…", bold, Brushes.Gray, new RectangleF(Left, Math.Max(y, 0), Room0, Math.Min(h, Height)), st); } continue; }
+                    if (c.P.Count == 0 && y < Height && y > -90 * u) g.DrawString(d.Name + ": ще немає даних. Постав на плані розетки, світло й щит.", Font, soft, new RectangleF(Left, y, Room0, 80 * u), st); foreach (var p in c.P) { var (w, h) = SizeOf(p); var r = new RectangleF(Left + (Room0 - w) / 2, y, w, h); if (r.Bottom > 0 && r.Y < Height) { Ink.Card(g, r, 3 * u, Color.White, u); g.InterpolationMode = InterpolationMode.HighQualityBilinear; int cw0 = (int)Math.Round(w), ch0 = (int)Math.Round(h); if (p.B.Width > w * 1.04f && (p.Crisp == null || p.Crisp.Width != cw0)) { if (sharpened) more = true; else { p.Crisp?.Dispose(); p.Crisp = Fit(p.B, cw0, ch0); sharpened = true; } } if (p.Crisp != null && p.Crisp.Width == cw0) g.DrawImage(p.Crisp, (float)Math.Round(r.X), (float)Math.Round(r.Y)); else g.DrawImage(p.B, r); float z = w / p.W; foreach (var s in p.Spots) { var q = new RectangleF(r.X + s.R.X * z, r.Y + s.R.Y * z, s.R.Width * z, s.R.Height * z); spots.Add((q, s, d.Id)); if (lit == "s" + s.Key) using (var pen = new Pen(Color.FromArgb(11, 100, 112), 1.4f * u)) using (var path = Ink.Round(RectangleF.Inflate(q, 3 * u, 1 * u), 4 * u)) g.DrawPath(pen, path); } } y += h + 16 * u; }
                 }
-                g.ResetClip();
+                g.ResetClip(); if (more && IsHandleCreated) BeginInvoke(new Action(Invalidate));
                 // Мініатюри.
                 using (var b = new SolidBrush(Ink.Panel)) g.FillRectangle(b, 0, 0, lw, Height); using (var p = new Pen(Ink.Line, u)) g.DrawLine(p, lw, 0, lw, Height); float top = 56 * k, cw = (lw - 42 * u) / 2, ch = Cell, y0 = top + 8 * k - listY; g.SetClip(new RectangleF(0, top, lw, Height - top)); for (int i = 0; i < All.Count; i++)
                 {

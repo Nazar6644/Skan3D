@@ -208,9 +208,9 @@ namespace Skan3D
             var body = new Panel { Dock = DockStyle.Fill };
             body.Controls.Add(rooms);
             body.Controls.Add(filesPage);
-            steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "look") LookMenu(); else if (id == "hist") { var z = steps.Spot("hist"); var m = rooms.HistoryMenu(); MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z); } else Show(id); };
+            steps.Go += id => { if (id == "undo") rooms.Undo(); else if (id == "redo") rooms.Redo(); else if (id == "find") Seek(); else if (id == "look") LookMenu(); else if (id == "hist") { var z = steps.Spot("hist"); var m = rooms.HistoryMenu(); MenuColors.Open(m, steps, z.Right - m.PreferredSize.Width, steps.Height, z); } else Show(id); };
             rooms.Changed += () => { steps.CanUndo = rooms.CanUndo; steps.CanRedo = rooms.CanRedo; steps.Invalidate(); };
-            steps.Hint = id => id == "undo" ? rooms.UndoName : id == "redo" ? rooms.RedoName : id == "hist" ? "Історія: усі дії в проєкті" : id == "look" ? "Вигляд" : null;
+            steps.Hint = id => id == "undo" ? rooms.UndoName : id == "redo" ? rooms.RedoName : id == "hist" ? "Історія: усі дії в проєкті" : id == "look" ? "Вигляд" : id == "find" ? "Знайти дію, прилад, кімнату чи документ (Ctrl+K)" : null;
             steps.Fix();
             var foot = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = Ink.Panel, ForeColor = Ink.Soft, Padding = new Padding(10, 0, 0, 0) };
             foot.Controls.Add(bar);
@@ -242,7 +242,7 @@ namespace Skan3D
                 return;
             }
 
-            tray.Icon = Icon;
+            RoomPage.Swift = true; tray.Icon = Icon;
             tray.Text = "VOLTUM";
             tray.Visible = true;
             tray.DoubleClick += (s, e) => Restore();
@@ -266,6 +266,11 @@ namespace Skan3D
                 await Loop();
             };
         }
+
+        /// Пошук по всій програмі.
+        List<Deed> Deeds() { var o = steps.Steps.Select(s => new Deed { Icon = s.id, Name = s.name, What = "сторінка", Do = () => Show(s.id) }).Concat(rooms.Deeds(Show)).ToList(); o.Add(new Deed { Icon = "undo", Name = rooms.UndoName, What = "Ctrl+Z", Do = rooms.Undo }); o.Add(new Deed { Icon = "redo", Name = rooms.RedoName, What = "Ctrl+Y", Do = rooms.Redo }); foreach (var (id, t) in new[] { ("light", "Світла тема"), ("dark", "Темна тема") }) o.Add(new Deed { Icon = "look", Name = t, What = "вигляд програми", Do = () => { Set("theme", id); Restyle(id == "dark"); } }); return o; }
+        void Seek() { if (OwnedForms.OfType<Seeker>().Any()) return; new Seeker(Deeds(), this).Show(); }
+        protected override bool ProcessCmdKey(ref Message msg, Keys k) { if (k == (Keys.Control | Keys.K)) { Seek(); return true; } return base.ProcessCmdKey(ref msg, k); }
 
         static void StyleButton(Button b, string text, bool main)
         {
@@ -376,6 +381,7 @@ namespace Skan3D
                 f.Show("draw"); f.rooms.Draw.Tool = "cut"; f.rooms.Draw.Aim(new P2(2, 0.3)); f.rooms.Restyle(); Save("46");
                 // Версія 5: стеля, підлога, об'єм, пакет документів.
                 f.rooms.Demo5(); f.Show("plan"); f.rooms.GoLayer(""); Save("47"); f.rooms.GoLayer("top"); Save("48"); f.rooms.GoLayer("floor"); Save("49"); f.rooms.GoLayer("3d"); Save("50"); f.rooms.GoLayer(""); f.Show("docs"); f.rooms.GoDoc("title"); f.rooms.Docs.Finish(); Save("51"); f.rooms.GoDoc("general"); Save("52"); f.rooms.GoDoc("estimate"); Save("53"); File.WriteAllBytes(Path.ChangeExtension(path, null) + "5.docx", f.rooms.WordOf(f.rooms.Docs.All)); File.WriteAllBytes(Path.ChangeExtension(path, null) + "5.xlsx", f.rooms.ExcelAll()); f.rooms.Draw.Tool = null;
+                f.Show("plan"); { var all = f.Deeds(); int N(string q) => Seeker.Match(all, q).Count; if (all.Count < 90 || N("кошторис") == 0 || N("розетк") < 3 || N("тепла підлога") == 0 || N("щось неіснуюче") != 0 || Seeker.Match(all, "договір")[0].Name != "Договір") throw new Exception("Пошук дій: " + all.Count); foreach (var q in new[] { "договір", "кухня", "план стелі", "люстра", "вимикач" }) { Seeker.Match(all, q)[0].Do(); Application.DoEvents(); } } f.rooms.GoLayer(""); f.rooms.Plan.Tool = null; Save("54"); using (var k = new Seeker(f.Deeds(), f)) { k.Show(); k.Type0("світ"); Wait(300); using (var b = new Bitmap(k.Width, k.Height)) { k.DrawToBitmap(b, new Rectangle(Point.Empty, k.Size)); b.Save(Path.ChangeExtension(path, null) + "55.png"); } }
                 Speed(f, Path.ChangeExtension(path, null) + ".png.txt");
             }
         }

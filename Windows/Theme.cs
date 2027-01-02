@@ -107,7 +107,7 @@ namespace Skan3D
             ["draw"] = "M4 18l1 -4L15 4l3 3L8 17zM13 6l3 3", ["room"] = "M3 4h16v14H3z", ["cut"] = "M3 4h16v14H3zM11 4v14", ["yard"] = "M11 2l5 7h-3l4 6H5l4 -6H6zM11 15v4", ["poly"] = "M4 18V4h8v7h6v7z", ["win"] = "M3 7h16v8H3zM11 7v8", ["gap"] = "M2 11h5M15 11h5M7 7v8M15 7v8", ["mirror"] = "M11 3v16M8 6L3 16h5zM14 6l5 10h-5z", ["under"] = "M3 4h16v14H3zM3 15l5 -5l4 4l3 -3l4 4",
             ["home"] = "M3 10l8 -7l8 7v9H3zM8 19v-6h6v6", ["plan"] = "M3 3h16v16H3zM3 11h7M10 3v5M10 14v5", ["wall"] = "M3 4h16v14H3zM3 9h16M3 14h16M9 4v5M14 9v5M9 14v4", ["load"] = "M12 2L5 13h6l-1 7l7 -11h-6z", ["board"] = "M3 3h16v16H3zM7 6v10M11 6v10M15 6v10",
             ["docs"] = "M5 2h8l4 4v14H5zM8 11h6M8 15h6", ["phone"] = "M6 2h10v18H6zM10 17h2", ["look"] = "M3 6h9M16 6h3M3 11h3M10 11h9M3 16h9M16 16h3M12 4v4h4V4zM6 9v4h4V9zM12 14v4h4v-4z",
-            ["hist"] = "M11 3Q19 3 19 11Q19 19 11 19Q3 19 3 11M3 11l-2 -3M3 11l3 -2M11 7v4l3 2", ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["plus"] = "M11 4v14M4 11h14", ["minus"] = "M4 11h14", ["fit"] = "M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
+            ["find"] = "O9.5 9.5 6M14 14l5 5", ["hist"] = "M11 3Q19 3 19 11Q19 19 11 19Q3 19 3 11M3 11l-2 -3M3 11l3 -2M11 7v4l3 2", ["undo"] = "M8 5L4 9l4 4M4 9h9Q18 9 18 14Q18 19 13 19h-3", ["redo"] = "M14 5l4 4l-4 4M18 9H9Q4 9 4 14Q4 19 9 19h3", ["arrow"] = "M5 3l12 8l-6 1l-3 6z", ["more"] = "M5 11h0.1M11 11h0.1M17 11h0.1", ["plus"] = "M11 4v14M4 11h14", ["minus"] = "M4 11h14", ["fit"] = "M3 8V3h5M14 3h5v5M19 14v5h-5M8 19H3v-5", ["ruler"] = "M2 14L14 2l6 6L8 20zM6 10l2 2M9 7l3 3M12 4l2 2", ["del"] = "M4 6h14M8 6V4h6v2M6 6l1 13h8l1 -13", ["copy"] = "M4 4h10v10H4zM8 14v4h10V8h-4", ["left"] = "M13 5l-6 6l6 6", ["right"] = "M9 5l6 6l-6 6",
             ["a-gen"] = "O11 11 8M8 11h0.1M14 11h0.1", ["a-fridge"] = "M6 2h10v18H6zM6 9h10M8 5v2M8 11v3", ["a-kettle"] = "M6 8h9l1 10H5zM8 8Q10.5 3 13 8M15 10h3v5M6 10L3 8", ["a-micro"] = "M3 5h16v12H3zM5 7h9v8H5zM16.5 8h0.1M16.5 11h0.1", ["a-dish"] = "M4 3h14v16H4zM4 7h14M7 5h2O11 13 3", ["a-oven"] = "M4 3h14v16H4zM4 8h14M7 11h8v5H7zM7 5.5h1M11 5.5h1", ["a-hob"] = "M3 3h16v16H3zO7.5 7.5 2O14.5 7.5 2O7.5 14.5 2O14.5 14.5 2", ["a-hood"] = "M9 3h4v6l5 5v3H4v-3l5 -5z",
             ["a-wash"] = "M4 3h14v16H4zM7 5.5h2O11 12 4", ["a-boiler"] = "M7 2h8v15H7zM9 17v3M13 17v3O11 12 2", ["a-ac"] = "M2 5h18v7H2zM5 9h12M6 15v3M11 15v4M16 15v3", ["a-floor"] = "M3 5h13Q19 5 19 8Q19 11 16 11H6Q3 11 3 14Q3 17 6 17h13", ["a-tvs"] = "M2 4h18v11H2zM8 19h6M11 15v4", ["a-pc"] = "M3 4h16v10H3zM8 18h6M11 14v4", ["a-gas"] = "M5 2h12v15H5zO11 8 3M8 17v3M14 17v3", ["a-router"] = "M3 12h16v6H3zM6 12V5M16 12V5M6 15h0.1M9 15h0.1",
             ["a-iron"] = "M3 16h16V10Q19 7 15 7H9M3 16Q3 10 11 10h8", ["a-hair"] = "O9 8 5M14 6l5 2l-5 2M8 13v6h3v-6", ["a-heater"] = "M3 6h16v11H3zM7 6v11M11 6v11M15 6v11M5 17v2M17 17v2", ["a-printer"] = "M4 3h14v16H4zM4 6h14M11 6v4M9 10h4M7 13h8v3H7z", ["a-pump"] = "O10 12 6M10 6V3h8M7 12h6M10 9v6", ["a-ev"] = "M3 13l2 -5h12l2 5v4H3zO7 17 1.6O15 17 1.6M11 2v4M9 4h4",
@@ -156,7 +156,7 @@ namespace Skan3D
             using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.Clear(Ink.Rail); hits.Clear(); float u = U, h = 36 * u, y = (Height - h) / 2, x = 14 * u;
             using (var f = new Font("Segoe UI", 10f * Ink.Scale)) using (var b = new Font("Segoe UI Semibold", 10f * Ink.Scale)) using (var logo = new Font("Segoe UI Semibold", 11f * Ink.Scale)) using (var t = new SolidBrush(Ink.RailText)) using (var on = new SolidBrush(Ink.RailText)) using (var dark = new SolidBrush(Color.FromArgb(18, 71, 79))) using (var hv = new SolidBrush(Color.FromArgb(34, 255, 255, 255)))
             {
-                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 4 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
+                float W(string s, bool sel) => g.MeasureString(s, sel ? b : f).Width + 46 * u; float right = Width - 5 * 40 * u - 10 * u, left = x + g.MeasureString("VOLTUM", logo).Width + 14 * u; need = Steps.Sum(s => W(s.name, s.id == On));
                 bool tight = need > right - left; var mid = new StringFormat { LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
                 g.DrawString("VOLTUM", logo, t, new RectangleF(x, 0, left, Height), mid); x = tight ? left : left + (right - left - need) / 2;
                 foreach (var s in Steps)
@@ -168,9 +168,9 @@ namespace Skan3D
                     if (sel && Focused && ShowFocusCues) using (var p = Ink.Round(RectangleF.Inflate(r, 2 * u, 2 * u), h / 2)) using (var pen = new Pen(Ink.Tape, 2 * u)) g.DrawPath(pen, p);
                     x += w;
                 }
-                x = right; foreach (var id in new[] { "undo", "redo", "hist", "look" })
+                x = right; foreach (var id in new[] { "find", "undo", "redo", "hist", "look" })
                 {
-                    var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || (id == "undo" ? CanUndo : id == "redo" ? CanRedo : CanUndo || CanRedo); if (can && (hot == id || id != "look")) g.FillEllipse(hv, r); if (hot == id && can) g.FillEllipse(hv, r);
+                    var r = new RectangleF(x, y, h, h); hits.Add((r, id)); bool can = id == "look" || id == "find" || (id == "undo" ? CanUndo : id == "redo" ? CanRedo : CanUndo || CanRedo); if (can && (hot == id || id != "look" && id != "find")) g.FillEllipse(hv, r); if (hot == id && can) g.FillEllipse(hv, r);
                     Ink.Icon(g, id, x + h / 2 - 9.5f * u, Height / 2f - 9.5f * u, 19 * u, Color.FromArgb(can ? 255 : 90, Ink.RailText)); x += 40 * u;
                 }
             }
@@ -251,6 +251,26 @@ class Pick : ComboBox
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); int l = (int)(Width * 0.44f); var z = TextRenderer.MeasureText(label, Font, new Size(l, 0), Wrap); TextRenderer.DrawText(e.Graphics, label, Font, new Rectangle(0, Math.Max(0, (Height - z.Height) / 2), l, Height), Ink.Soft, Wrap); }
     }
     /// Поле вводу такої самої висоти й форми, як списки та кнопки; текст – посередині.
+    /// Перемикач із кількох частин в одній рамці.
+    class Segments : Control
+    {
+        readonly (string id, string name, string tip)[] items; readonly string on; readonly Action<string> go; int hot = -1; readonly int[] ends;
+        public Segments((string, string, string)[] items, string on, Action<string> go, Font f) { this.items = items; this.on = on; this.go = go; Font = f; DoubleBuffered = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; Cursor = Cursors.Hand; Margin = new Padding(3, 2, 6, 2); AccessibleRole = AccessibleRole.PageTabList; AccessibleName = "Шар"; ends = new int[items.Length]; int x = 0, u = (int)(24 * DeviceDpi / 96f * Ink.Scale); using (var b = new Font("Segoe UI Semibold", f.Size)) for (int i = 0; i < items.Length; i++) ends[i] = x += TextRenderer.MeasureText(this.items[i].name, b).Width + u; Size = new Size(x + 1, Ink.Row(this)); }
+        int At(int x) => Array.FindIndex(ends, e => x < e); int On => Array.FindIndex(items, q => q.id == on);
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); int i = At(e.X); if (i != hot) { hot = i; Ink.Tip(this, i < 0 ? null : items[i].tip); Invalidate(); } }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hot = -1; Invalidate(); } protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); int i = At(e.X); if (i >= 0 && e.Button == MouseButtons.Left) go(items[i].id); }
+        protected override bool IsInputKey(Keys k) => k == Keys.Left || k == Keys.Right || base.IsInputKey(k); protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); int d = e.KeyCode == Keys.Right ? 1 : e.KeyCode == Keys.Left ? -1 : 0; if (d != 0) go(items[(On + d + items.Length) % items.Length].id); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); } protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; float u = DeviceDpi / 96f; g.Clear(Parent?.BackColor ?? Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; using (var p = Ink.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 8 * u)) using (var b = new SolidBrush(Ink.Line)) g.FillPath(b, p); using (var bold = new Font("Segoe UI Semibold", Font.Size)) for (int i = 0; i < items.Length; i++)
+            {
+                int x = i == 0 ? 0 : ends[i - 1]; var r = new Rectangle(x, 0, ends[i] - x, Height); bool sel = items[i].id == on; if (sel || hot == i) using (var p = Ink.Round(new RectangleF(x + 2.5f * u, 2.5f * u, r.Width - 5 * u, Height - 6 * u), 6 * u)) using (var b = new SolidBrush(sel ? Ink.Petrol : Color.FromArgb(120, Ink.Field))) g.FillPath(b, p); if (sel && Focused && ShowFocusCues) using (var p = Ink.Round(new RectangleF(x + 5 * u, 5 * u, r.Width - 10 * u, Height - 11 * u), 4 * u)) using (var pen = new Pen(Ink.Tape, 1.5f * u)) g.DrawPath(pen, p);
+                TextRenderer.DrawText(g, items[i].name, sel ? bold : Font, r, sel ? Ink.OnPetrol : Ink.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            }
+        }
+    }
+
     class Entry : Panel
     {
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ink.Field, ForeColor = Ink.Text };
