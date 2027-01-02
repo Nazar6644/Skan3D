@@ -28,9 +28,11 @@ namespace Skan3D
         /// Починає кадр. Для друку вікна в картинку малюємо у її контекст, для екрана – просто у вікно.
         public static Graphics Begin(Control c, PaintEventArgs e)
         {
-            if (!Ready || c.Width < 1 || c.Height < 1) return e.Graphics; var dc = e.Graphics.GetHdc(); bool screen = WindowFromDC(dc) != IntPtr.Zero; if (screen) { e.Graphics.ReleaseHdc(dc); var f = faces.GetValue(c, q => new Face()); var g = f.Open(c.Handle, IntPtr.Zero, c.Width, c.Height, c.DeviceDpi); return g ?? (Graphics)e.Graphics; }
-            var one = new Face(); var p = one.Open(IntPtr.Zero, dc, c.Width, c.Height, c.DeviceDpi); if (p == null) { e.Graphics.ReleaseHdc(dc); return e.Graphics; } p.Done = () => { one.Dispose(); e.Graphics.ReleaseHdc(dc); }; return p;
+            if (!Ready || c.Width < 1 || c.Height < 1) return e.Graphics; var dc = e.Graphics.GetHdc(); bool screen = WindowFromDC(dc) != IntPtr.Zero; if (screen) { e.Graphics.ReleaseHdc(dc); var f = faces.GetValue(c, q => new Face()); var g = f.Open(c.Handle, IntPtr.Zero, c.Width, c.Height, c.DeviceDpi); if (g == null) return e.Graphics; g.Clear(Back(c)); return g; }
+            var one = new Face(); var p = one.Open(IntPtr.Zero, dc, c.Width, c.Height, c.DeviceDpi); if (p == null) { e.Graphics.ReleaseHdc(dc); return e.Graphics; } p.Done = () => { one.Dispose(); e.Graphics.ReleaseHdc(dc); }; p.Clear(Back(c)); return p;
         }
+        /// Відеокарта лишає попередній кадр, тому кожен новий починається з тла.
+        static Color Back(Control c) { var b = c.BackColor; for (var p = c.Parent; b.A < 255 && p != null; p = p.Parent) b = p.BackColor; return Color.FromArgb(255, b); }
         public static void* Slot(IntPtr o, int n) => (*(void***)o)[n]; public static void Free(ref IntPtr o) { if (o == IntPtr.Zero) return; ((delegate* unmanaged[Stdcall]<IntPtr, uint>)Slot(o, 2))(o); o = IntPtr.Zero; } public static void Free(IntPtr o) { if (o != IntPtr.Zero) ((delegate* unmanaged[Stdcall]<IntPtr, uint>)Slot(o, 2))(o); }
     }
 
