@@ -385,11 +385,12 @@ void EditBoard(Action<BoardSpec> a)
             Reload(); Choose(d); WantPlan?.Invoke();
         }
 
-        public void ShowTab(string name)
+        public void ShowTab(string name) { Ink.Hold(this, true); try { ShowTab0(name); } finally { Ink.Hold(this, false); } if (Swift) { Parent?.Update(); Seen0(); } }
+        void ShowTab0(string name)
         {
             if (draw && name != "draw") SyncDraft(); if (draw && name != "draw" && Draw.R0 is DraftRoom dr && room != null && Path.GetFileName(room.Folder) != dr.Dir) Open(Path.Combine(Folder, dr.Dir)); bool into = name == "draw" && !draw; tab = name; if (into) PullDraft(); Draw.Visible = draw; bool first = tab == "home"; if (first && !stay) shown = null; checks = checks && (plan || walls); home.Visible = first; top.Visible = !first; shelf.Visible = first; Fold(); Space0(); Wall.Visible = walls; Chart.Visible = !plan && !walls && !first && !board && !draw && (tab != "docs" || room == null); Docs.Visible = tab == "docs" && room != null; if (Docs.Visible) FillDocs(); else Docs.Stale(); Board.Visible = board; Chart.Page = name; Chart.Top0(); if (walls && Plan.Sel != null) Wall.Wall = Plan.Sel;
             if (first) { if (room != null) home.Forget(room.Folder); Cards(); }
-            if (walls) LoadPhoto(); Plan.Tool = null; Tools(); if (Swift) { Parent?.Update(); Later(); } else Side();
+            if (walls) LoadPhoto(); Plan.Tool = null; Tools(); if (Swift) Later(); else Side();
         }
         /// Сторінка спершу малює креслення, а панель збирає слідом. Перевірки це вимикають: їм потрібен готовий стан одразу.
         public static bool Swift;

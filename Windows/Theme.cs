@@ -181,6 +181,8 @@ namespace Skan3D
     class CardPanel : Panel
     {
         public CardPanel() { DoubleBuffered = true; ResizeRedraw = true; BackColor = Ink.Field; }
+        /// Панель з усіма полями з'являється одним кадром, а не поле за полем.
+        protected override CreateParams CreateParams { get { var c = base.CreateParams; c.ExStyle |= 0x02000000; return c; } }
         protected override void OnPaintBackground(PaintEventArgs e) { var g = e.Graphics; g.Clear(Ink.Paper); g.SmoothingMode = SmoothingMode.AntiAlias; float u = DeviceDpi / 96f; Ink.Card(g, new RectangleF(3 * u, 2 * u, Width - 7 * u, Height - 8 * u), 11 * u, BackColor, u); }
     }
 
