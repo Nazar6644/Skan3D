@@ -84,6 +84,7 @@ targets:
       - Sources/ModelSize.swift
       - Sources/Modes.swift
       - Sources/Plan2D.swift
+      - Sources/RoomDetail.swift
       - Sources/ScanDetail.swift
       - Sources/ScanStore.swift
       - Sources/SecureLink.swift

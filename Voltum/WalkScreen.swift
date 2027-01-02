@@ -137,8 +137,8 @@ struct WalkMap: View {
     let map: PhotoMap
     var body: some View {
         Canvas { ctx, size in
-            let done = rooms.map { r in r.room.floors.first.map { f in f.polygonCorners.map { let p = f.transform * SIMD4<Float>($0.x, $0.y, $0.z, 1); return SIMD2<Float>(p.x, p.z) } } ?? [] }
-            let live = map.strips.flatMap { [$0.a, $0.b] }, all = done.flatMap { $0 } + live + (live.isEmpty ? [] : [map.eye])
+            let done = rooms.map(\.outline)
+            let live = map.strips.flatMap { [$0.a, $0.b] }, all: [SIMD2<Float>] = done.flatMap { $0 } + live + (live.isEmpty ? [] : [map.eye])
             guard !all.isEmpty else { ctx.draw(Text("План").font(.footnote).foregroundColor(.white.opacity(0.7)), at: CGPoint(x: size.width / 2, y: size.height / 2)); return }
             let w = rooms.last?.room.walls.max { $0.dimensions.x < $1.dimensions.x }?.transform.columns.0, turn = w.map { -atan2($0.z, $0.x) } ?? 0, c = cos(turn), s = sin(turn)
             func t(_ p: SIMD2<Float>) -> SIMD2<Float> { SIMD2(p.x * c - p.y * s, p.x * s + p.y * c) }

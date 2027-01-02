@@ -94,12 +94,12 @@ jobs:
             xcrun simctl io $D screenshot /tmp/s.png; sips -Z 1000 -s format jpeg -s formatOptions 65 /tmp/s.png --out /tmp/s.jpg >/dev/null
             echo "PIC $1-$3-$4 $(base64 -i /tmp/s.jpg)"
           }
-          if [ -d pre/Build/Products/Debug-iphonesimulator/Preview.app ]; then
+          if [ -f pre/Build/Products/Debug-iphonesimulator/Preview.app/Preview ]; then
             xcrun simctl install $D pre/Build/Products/Debug-iphonesimulator/Preview.app
             for s in home library detail link record; do shoot s ua.skan3d.preview $s light; done
             shoot s ua.skan3d.preview guide dark
           fi
-          if [ -d pre/Build/Products/Debug-iphonesimulator/PreviewV.app ]; then
+          if [ -f pre/Build/Products/Debug-iphonesimulator/PreviewV.app/PreviewV ]; then
             xcrun simctl install $D pre/Build/Products/Debug-iphonesimulator/PreviewV.app
             for s in empty home plan point jobs board measure more notes note docs client link menu wall tie mark xray hidden place; do shoot v ua.skan3d.previewv $s light; done
             for s in plan jobs board more; do shoot v ua.skan3d.previewv $s dark; done

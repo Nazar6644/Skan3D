@@ -151,6 +151,11 @@ final class WalkController: UIViewController, RoomCaptureViewDelegate, RoomCaptu
     @Published fileprivate(set) var ready = false
     let room: CapturedRoom, photos: [RoomPhoto], seen: Float
     fileprivate(set) var pieces: [RoomPiece] = []
+    /// Контур підлоги згори.
+    var outline: [SIMD2<Float>] {
+        guard let f = room.floors.first else { return [] }
+        return f.polygonCorners.map { let p = f.transform * SIMD4<Float>($0.x, $0.y, $0.z, 1); return SIMD2(p.x, p.z) }
+    }
     var area: Float { room.floors.map(RoomReport.area).reduce(0, +) }
 
     init(_ room: CapturedRoom, _ name: String, _ floor: Int, _ photos: [RoomPhoto], _ anchors: [ARMeshAnchor], seen: Float) {
