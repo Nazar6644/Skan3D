@@ -72,7 +72,7 @@ namespace Skan3D
         {
             base.OnMouseUp(e); if (Room == null) return; if (framing && Moved && e.Button == MouseButtons.Left) { framing = false; Frame(RectangleF.FromLTRB(Math.Min(corner.X, edge.X), Math.Min(corner.Y, edge.Y), Math.Max(corner.X, edge.X), Math.Max(corner.Y, edge.Y)), Plus); Invalidate(); return; } framing = false; if (space && e.Button == MouseButtons.Left) return; if (down != null) { var t = down; down = null; if (Hit(e.Location) == t && e.Button == MouseButtons.Left) t.Do(); return; } if (!Moved && e.Button == MouseButtons.Left) Pick(At(e.Location)); else if (!Moved && e.Button == MouseButtons.Right) Menu(At(e.Location), e.Location); else if (!pan) Drop(At(e.Location));
         }
-        Tip Hit(Point p) => tips.LastOrDefault(t => t.R.Contains(p));
+        protected bool OnTip(Point p) => Hit(p) != null; Tip Hit(Point p) => tips.LastOrDefault(t => t.R.Contains(p));
         public Rectangle Spot(string text) => Rectangle.Round(tips.FirstOrDefault(t => t.Text == text)?.R ?? RectangleF.Empty);
 
         /// Панель інструментів унизу та дії над вибраним предметом.
@@ -134,7 +134,7 @@ namespace Skan3D
         }
     }
 
-    class PlanView : Sheet
+    partial class PlanView : Sheet
     {
         public Wall Sel; public Mark SelMark; public bool ShowThings = true, ShowDims = true, ShowPower = true, ShowLight = true, ShowLow = true, ShowCables = true;
         public Net Net; public Line SelLine; public string Tool; Mark drag;
@@ -161,7 +161,7 @@ namespace Skan3D
         {
             get
             {
-                if (Room == null || Room.Walls.Count == 0) return new RectangleF(0, 0, 4, 3);
+                if (pinned != null) return pinned.Value; if (Room == null || Room.Walls.Count == 0) return new RectangleF(0, 0, 4, 3); if (All) return Bounds0();
                 var p = Room.Walls.SelectMany(w => new[] { w.A, w.B }).ToArray(); float a = (float)p.Min(q => q.X) - 0.6f, b = (float)p.Min(q => q.Y) - 0.6f;
                 return new RectangleF(a, b, (float)p.Max(q => q.X) + 0.6f - a, (float)p.Max(q => q.Y) + 0.6f - b);
             }
@@ -219,7 +219,7 @@ namespace Skan3D
         }
         public void Draw(Graphics g)
         {
-            PointF P(P2 p) => Px(p.X, p.Y);
+            if (All) { DrawAll(g); return; } PointF P(P2 p) => Px(p.X, p.Y);
             var loop = Room.Walls.Take(Room.Loop).Select(w => P(w.A)).ToArray(); float th = Math.Max(5 * U, 0.13f * S);
             if (loop.Length > 2)
             {
@@ -258,7 +258,12 @@ namespace Skan3D
                         Label(g, Ink.M(w.Length) + (w.Tape.HasValue ? " ✓" : ""), dim, w.Tape.HasValue ? Ink.Petrol : Ink.Text, new PointF((a.X + b.X) / 2, (a.Y + b.Y) / 2), Math.Atan2(u.Y, u.X) * 180 / Math.PI, true);
                     }
                 var hot = SelLine ?? Net?.Lines.FirstOrDefault(l => SelMark != null && l.Dots.Any(d => d.M == SelMark));
-                if (ShowCables && Net != null) Cables(g, hot);
+                if (ShowCables && Net != null) Cables(g, hot); Marks0(g, hot);
+            }
+        }
+        void Marks0(Graphics g, Line hot)
+        {
+            {
                 using (var no = F(8.5f, true)) foreach (var m in Room.Marks.Where(Shown))
                     {
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;

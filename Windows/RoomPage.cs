@@ -75,14 +75,14 @@ namespace Skan3D
             rooms.SelectedIndexChanged += (s, e) => { if (!filling && rooms.SelectedIndex >= 0) Open(listed[rooms.SelectedIndex].folder); };
             Chart.Changed += () => { Plan.SelLine = Chart.Sel; Later(); }; Plan.WantMenu += (m, at) => MarkMenu(Plan, m, at); Wall.Many = Plan.Many; Wall.WantMenu += (m, at) => MarkMenu(Wall, m, at); Board.WantMenu += BoardMenu;
             Plan.Changed += () => { Recalc(); Tools(); Later(); }; Wall.Changed += () => { Recalc(); if (Wall.Tool != null && Wall.Tool != "measure") { Wall.Tool = null; Tools(); } Later(); };
-            Plan.OpenWall += () => ShowWall(Plan.Sel);
+            Plan.OpenWall += () => ShowWall(Plan.Sel); Plan.Enter = Swap;
             Tools(); Side();
         }
 
         /// Кімнати одного об'єкта рахуються разом: щит у них спільний.
         void Recalc()
         {
-            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; if (net == null) Board.GoLive(false); else Board.Live?.Attach(net); Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
+            net = room == null ? null : new Net(new[] { room }.Concat(mates).ToList(), set); if (net != null) { net.Cur = net.Nodes.FirstOrDefault(n => n.Id == panelId) ?? net.Root; try { foreach (var r in net.Touched) r.Save(); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Say?.Invoke("Правку не збережено: " + e.Message); } if (net.Renewed) Keep(); } Plan.Net = Wall.Net = Chart.Net = Board.Net = net; Around0(); if (net == null) Board.GoLive(false); else Board.Live?.Attach(net); Board.Room = room; if (Board.SelMod != null) Board.SelMod = net?.Board.Spec.Mods.FirstOrDefault(m => m.Id == Board.SelMod.Id); if (Board.SelWire != null) Board.SelWire = net?.Board.Spec.Wires.FirstOrDefault(w => w.Id == Board.SelWire.Id); Board.Stale();
             if (Chart.Sel != null) Chart.Sel = net?.Lines.FirstOrDefault(l => l.Key == Chart.Sel.Key); Plan.SelLine = Plan.SelLine == null ? null : net?.Lines.FirstOrDefault(l => l.Key == Plan.SelLine.Key); Chart.Invalidate(); Plan.Invalidate();
         }
         void Mates()
@@ -374,7 +374,7 @@ void EditBoard(Action<BoardSpec> a)
         void Bind()
         {
             set = room == null ? empty?.Set ?? new NetSettings() : Net.Load(Folder ?? "", room); panelId = 0; Board.SelMod = null; Board.SelWire = null; Board.SelLine = null; Board.Fit(); Mates(); Draw.D = set.Plan ?? new Draft(); Draw.SelRoom = Draw.SelEdge = Draw.SelHole = -1; Draw.Tool = null; Draw.Forget(); synced = new HashSet<string>(Draw.D.Rooms.Select(r => r.Dir)); Draw.Whole(); Plan.SelLine = null; Chart.Sel = null; Chart.Top0(); Recalc(); Recall();
-            Plan.Room = Wall.Room = room; Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
+            Plan.Room = Wall.Room = room; Around0(); Plan.Sel = null; Plan.SelMark = null; Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null;
             Wall.Wall = room?.Walls.FirstOrDefault(w => w.Real); Plan.Fit(); Wall.Fit(); if (tab == "docs") { Docs.Visible = room != null; if (room != null) FillDocs(); } if (walls) LoadPhoto(); Tools(); Side();
         }
 
@@ -487,6 +487,7 @@ void EditBoard(Action<BoardSpec> a)
                 else if (plan)
                 {
                     tools.Controls.Add(Menu("Розставити ▾", m => { MenuColors.Head(m, "Розетки, світло, вимикачі за нормами"); string g = Assist.Guess(room); foreach (var t in Assist.Types) Item(m, t.name, true, () => Arrange(t.id), t.id == g); m.Items.Add(new ToolStripSeparator()); Item(m, "Разом зі слабкострумовими точками", true, () => { ArrangeLow = !ArrangeLow; }, ArrangeLow); Item(m, "Розподільчі коробки", net.Suggest(room).Count > 0, PutBoxes); })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Програма сама пропонує місця. Наявне не чіпає, Ctrl+Z скасовує");
+                    if (Storey0.Count > 0) { var wh = Btn(WholePlan ? "Лише ця кімната" : "Увесь поверх", () => { WholePlan = !WholePlan; Around0(); Plan.Fit(); Tools(); }); Ink.Tip(wh, WholePlan ? "Показати тільки робочу кімнату, з розмірами й номерами стін" : "Усі кімнати поверху разом, з електрикою"); tools.Controls.Add(wh); }
                     tools.Controls.Add(Menu("Шари ▾", m =>
                     {
                         void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on);

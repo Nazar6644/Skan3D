@@ -53,7 +53,7 @@ namespace Skan3D
             if (Plan.Rooms.Count == 0) throw new System.IO.InvalidDataException("У цьому файлі не видно будинку зі стінами: схоже на дах чи окрему деталь, або між стінами є щілини. Вибери файл з усім будинком, найкраще .blend");
             // Креслення починається біля нуля, хоч би де стояв будинок у сцені.
             double x0 = Plan.Rooms.Min(r => Enumerable.Range(0, r.N).Min(i => r.P(i).X)), z0 = Plan.Rooms.Min(r => Enumerable.Range(0, r.N).Min(i => r.P(i).Y)); var d = new P2(-x0, -z0); foreach (var r in Plan.Rooms) r.Move(d); for (int i = 0; i < Marks.Count; i++) { var m = Marks[i]; m.at += d; Marks[i] = m; } Wide = Plan.Rooms.Max(r => Enumerable.Range(0, r.N).Max(i => r.P(i).X)); Long = Plan.Rooms.Max(r => Enumerable.Range(0, r.N).Max(i => r.P(i).Y));
-            Names(); Plan.H = Math.Round(Plan.Rooms.Average(r => r.H), 2); Plan.Pair(); Doors = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind != "windows" && !h.Slave)); Windows = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind == "windows"));
+            Names(); Outers(); Plan.H = Math.Round(Plan.Rooms.Average(r => r.H), 2); Plan.Pair(); Doors = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind != "windows" && !h.Slave)); Windows = Plan.Rooms.Sum(r => r.Holes.Count(h => h.Kind == "windows" && !h.Slave));
             if (Shell) Notes.Add("У файлі лише зовнішня модель, без кімнат усередині. Кожен поверх став одним приміщенням: поділи його в кресленні інструментом «Перегородка»."); if (guess && Marks.Count > 0) Notes.Add("Світло, вимикачі й розетки взято за назвами предметів. Потужність світильників приблизна."); if (Doors == 0) Notes.Add("Дверей не знайдено: постав їх у кресленні."); if (!Shell && Plan.Rooms.Count == 1 && Plan.Rooms[0].Area > 45) Notes.Add("Знайдено одну велику кімнату. Якщо в будинку їх більше, у дверей немає верхньої перемички: поділи кімнату в кресленні інструментом «Перегородка».");
         }
         static double Tall(Solid s) { double a = 0; for (int i = 0; i < s.V.Length; i += 9) { var (n, area) = Normal(s.V, i); if (Math.Abs(n.y) < 0.2) a += area; } return a; }
@@ -132,7 +132,7 @@ namespace Skan3D
             var made = new List<List<P2>>(); int nth = 0; for (int k = 0; k < l.Count; k++)
             {
                 // Найбільший шматок, що лишився цьому об'єму після більших сусідів.
-                for (int i = 0; i < g.C.Length; i++) g.C[i] = (byte)(own0[i] == k + 1 ? 0 : 1); var piece = g.Rooms(0.9).OrderByDescending(q => q.Count).FirstOrDefault(); if (piece == null || piece.Count * Cell * Cell < 4) continue; var pts = Tidy(Snap(Tidy(Thin(g.Ring(piece), 0.045)), all)); if (pts == null || pts.Count < 3) continue; double area = 0; for (int i = 0; i < pts.Count; i++) area += pts[i].Cross(pts[(i + 1) % pts.Count]); if (area < 0) pts.Reverse(); made.Add(pts);
+                for (int i = 0; i < g.C.Length; i++) g.C[i] = (byte)(own0[i] == k + 1 ? 0 : 1); var piece = g.Rooms(0.9, true).OrderByDescending(q => q.Count).FirstOrDefault(); if (piece == null || piece.Count * Cell * Cell < 4) continue; var pts = Tidy(Snap(Tidy(Thin(g.Ring(piece), 0.045)), all)); if (pts == null || pts.Count < 3) continue; double area = 0; for (int i = 0; i < pts.Count; i++) area += pts[i].Cross(pts[(i + 1) % pts.Count]); if (area < 0) pts.Reverse(); made.Add(pts);
                 int n = pts.Count; var line = new List<(P2 o, P2 u)>(); for (int i = 0; i < n; i++) { var a = pts[i]; var b = pts[(i + 1) % n]; var u = (b - a).Unit; double len = (b - a).Length, both = 0; foreach (var m in made.Where(m => m != pts)) for (int j = 0; j < m.Count; j++) { var c = m[j]; var d = m[(j + 1) % m.Count]; if (Math.Abs((d - c).Unit.Cross(u)) > 0.02 || Math.Abs((c - a).Cross(u)) > 0.06) continue; double x0 = (c - a).Dot(u), x1 = (d - a).Dot(u); both += Math.Max(0, Math.Min(len, Math.Max(x0, x1)) - Math.Max(0, Math.Min(x0, x1))); } double inset = both > 0.5 * len ? 0 : Outer; line.Add((a + new P2(-u.Y, u.X) * inset, u)); }
                 var r = new DraftRoom { Id = Plan.Next(), Floor = floor }; for (int i = 0; i < n; i++) { var a = line[(i - 1 + n) % n]; var b = line[i]; double c = a.u.Cross(b.u); var p = Math.Abs(c) < 0.02 ? b.o : a.o + a.u * ((b.o - a.o).Cross(b.u) / c); r.Pts.Add(Math.Round(p.X, 4)); r.Pts.Add(Math.Round(p.Y, 4)); } if (r.Signed < 2) continue;
                 var s = l[k]; double eaves = s.Box[1] + Eaves(s) - y, peak = s.Box[4] - y; r.H = Math.Round(Math.Max(2, Math.Min(6, high > 0 ? high : Math.Min(eaves > 2 ? (eaves + peak) / 2 : Math.Max(2.3, (eaves + peak) / 2), 6))), 2); Square(r); own[r.Id] = nth++ == 0 ? !upper ? "Основна частина" : eaves < 2 ? "Мансарда" : Room.FloorName(floor) : "Прибудова" + (nth > 2 ? " " + (nth - 1) : ""); Plan.Rooms.Add(r); foreach (var d in doors) Leaf(r, d, y, "doors"); foreach (var w in windows.OrderByDescending(w => w.Box[4] - w.Box[1])) Leaf(r, w, y, "windows"); Stuff(r, y, y + r.H);
@@ -152,21 +152,27 @@ namespace Skan3D
 
         List<(P2 a, P2 b)> Slice(IEnumerable<Solid> what, double y)
         {
-            var o = new List<(P2, P2)>(); foreach (var s in what) { if (s.Box[1] > y || s.Box[4] < y) continue; var v = s.V; for (int i = 0; i < v.Length; i += 9) { P2? a = null, b = null; for (int k = 0; k < 3; k++) { int p = i + 3 * k, q = i + 3 * ((k + 1) % 3); double u = v[p + 1] - y, w = v[q + 1] - y; if (u >= 0 == w >= 0) continue; double t = u / (u - w); var c = new P2(v[p] + (v[q] - v[p]) * t, v[p + 2] + (v[q + 2] - v[p + 2]) * t); if (a == null) a = c; else b = c; } if (a != null && b != null && (a.Value - b.Value).Length > 1e-4) o.Add((a.Value, b.Value)); } } return o;
+            var o = new List<(P2, P2)>(); foreach (var s in what) { if (s.Box[1] > y || s.Box[4] < y) continue; var v = s.V; for (int i = 0; i < v.Length; i += 9) { P2? a = null, b = null; for (int k = 0; k < 3; k++) { int p = i + 3 * k, q = i + 3 * ((k + 1) % 3); double u = v[p + 1] - y, w = v[q + 1] - y; if (u >= 0 == w >= 0) continue; double t = u / (u - w); var c = new P2(v[p] + (v[q] - v[p]) * t, v[p + 2] + (v[q + 2] - v[p + 2]) * t); if (a == null) a = c; else b = c; } if (a == null || b == null || (a.Value - b.Value).Length <= 1e-4) continue; /* Напрям відрізка: грань дивиться ліворуч від нього. */ double nx = (v[i + 4] - v[i + 1]) * (double)(v[i + 8] - v[i + 2]) - (v[i + 5] - v[i + 2]) * (double)(v[i + 7] - v[i + 1]), nz = (v[i + 3] - v[i]) * (double)(v[i + 7] - v[i + 1]) - (v[i + 4] - v[i + 1]) * (double)(v[i + 6] - v[i]); var d = b.Value - a.Value; if (-d.Y * nx + d.X * nz >= 0) o.Add((a.Value, b.Value)); else o.Add((b.Value, a.Value)); } } return o;
         }
         class Grid
         {
             public int W, H; public double X, Z; public byte[] C; public Grid(List<(P2 a, P2 b)> s)
             {
+                seg = s;
                 X = s.Min(q => Math.Min(q.a.X, q.b.X)) - 0.2; Z = s.Min(q => Math.Min(q.a.Y, q.b.Y)) - 0.2; W = (int)((s.Max(q => Math.Max(q.a.X, q.b.X)) + 0.2 - X) / Cell) + 1; H = (int)((s.Max(q => Math.Max(q.a.Y, q.b.Y)) + 0.2 - Z) / Cell) + 1; if ((long)W * H > 60000000) throw new System.IO.InvalidDataException("Сцена завелика: лиши у файлі лише будинок"); C = new byte[W * H];
                 foreach (var (a, b) in s) { double l = (b - a).Length; int n = Math.Max(1, (int)(l / (Cell * 0.45))); for (int i = 0; i <= n; i++) { var p = a + (b - a) * ((double)i / n); int x = (int)((p.X - X) / Cell), z = (int)((p.Y - Z) / Cell); for (int dx = 0; dx < 2; dx++) for (int dz = 0; dz < 2; dz++) { int k = (z + dz) * W + x + dx; if (k >= 0 && k < C.Length) C[k] = 1; } } }
             }
             /// Замкнені порожнини, у які вміщається людина. Товща стіни й щілини відпадають.
-            public List<List<int>> Rooms(double min)
+            public List<List<int>> Rooms(double min, bool solid = false)
             {
-                var o = new List<List<int>>(); var q = new Queue<int>(); for (int start = 0; start < C.Length; start++) { if (C[start] != 0) continue; var l = new List<int>(); bool edge = false; C[start] = 2; q.Enqueue(start); while (q.Count > 0) { int k = q.Dequeue(); l.Add(k); int x = k % W, z = k / W; if (x == 0 || z == 0 || x == W - 1 || z == H - 1) { edge = true; } foreach (int d in new[] { x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, z > 0 ? k - W : -1, z < H - 1 ? k + W : -1 }) if (d >= 0 && C[d] == 0) { C[d] = 2; q.Enqueue(d); } } if (!edge && l.Count * Cell * Cell > 0.8 && Fits(l, min)) o.Add(l); } return o;
+                var o = new List<List<int>>(); var q = new Queue<int>(); for (int start = 0; start < C.Length; start++) { if (C[start] != 0) continue; var l = new List<int>(); bool edge = false; C[start] = 2; q.Enqueue(start); while (q.Count > 0) { int k = q.Dequeue(); l.Add(k); int x = k % W, z = k / W; if (x == 0 || z == 0 || x == W - 1 || z == H - 1) { edge = true; } foreach (int d in new[] { x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, z > 0 ? k - W : -1, z < H - 1 ? k + W : -1 }) if (d >= 0 && C[d] == 0) { C[d] = 2; q.Enqueue(d); } } if (!edge && l.Count * Cell * Cell > 0.8 && Fits(l, min) && (solid || !Mass(l))) o.Add(l); } return o;
             }
             bool Fits(List<int> l, double r) { var on = new HashSet<int>(l); int n = (int)(r / Cell); int step = Math.Max(1, l.Count / 4000); for (int i = 0; i < l.Count; i += step) { int k = l[i]; bool ok = true; for (int d = 2; d <= n && ok; d += 3) ok = on.Contains(k + d) && on.Contains(k - d) && on.Contains(k + d * W) && on.Contains(k - d * W) && on.Contains(k + d * 7 / 10 * (W + 1)) && on.Contains(k - d * 7 / 10 * (W + 1)) && on.Contains(k + d * 7 / 10 * (W - 1)) && on.Contains(k - d * 7 / 10 * (W - 1)); if (ok) return true; } return false; }
+            /// Товща стін, а не приміщення: усі грані дивляться з неї назовні.
+            readonly List<(P2 a, P2 b)> seg; bool Mass(List<int> l)
+            {
+                var on = new HashSet<int>(l); double from = 0, into = 0; foreach (var (a, b) in seg) { double len = (b - a).Length; if (len < 0.02) continue; var n = (b - a).Unit; n = new P2(-n.Y, n.X) * (2.5 * Cell); for (int k = 0; k < 3; k++) { var m = a + (b - a) * (0.25 + 0.25 * k); bool In(P2 q) { int x = (int)((q.X - X) / Cell), z = (int)((q.Y - Z) / Cell); return x >= 0 && z >= 0 && x < W && z < H && on.Contains(z * W + x); } if (In(m + n)) into += len; if (In(m - n)) from += len; } } return from > 0.85 * (from + into);
+            }
             /// Обвід порожнини кутами клітинок, за годинниковою стрілкою на екрані.
             public List<P2> Ring(List<int> l)
             {
@@ -180,7 +186,7 @@ namespace Skan3D
             foreach (double at in new[] { 2.4, 2.3, 2.2, 2.12, 2.03, 1.8, 1.5, 1.1 }.Where(a => a < h - 0.03)) { var s = Slice(near, y + at); s.AddRange(Shut(doors.Concat(windows).Where(d => d.Box[1] < y + at && d.Box[4] > y + at))); if (at < 2.12) s.AddRange(Shut(doors.Where(d => d.Box[1] < y + 1 && d.Box[4] > y + 1))); if (s.Count < 3) continue; var t = new Grid(s); var r = t.Rooms(0.3); double v = r.Count + 0.001 * r.Sum(q => q.Count) * Cell * Cell / 10 + (at > 2 ? 0.3 : 0); if (v > score + 0.01) { score = v; best = r; g = t; cut = s; } } if (best == null || best.Count == 0) return;
             foreach (var l in best)
             {
-                var pts = Tidy(Snap(Tidy(Thin(g.Ring(l), 0.045)), cut)); if (pts == null || pts.Count < 3) continue; var r = new DraftRoom { Id = Plan.Next(), Floor = floor }; foreach (var p in pts) { r.Pts.Add(Math.Round(p.X, 4)); r.Pts.Add(Math.Round(p.Y, 4)); } if (r.Area < 0.8) continue; Called(r, y, top); r.Order(); Square(r); double roof = tall.TryGetValue(r.Id, out var known) ? y + known : Roof(r, y, top); r.H = Math.Round(Math.Max(2, Math.Min(6, roof - y)), 3); Plan.Rooms.Add(r); Holes(r, near, y); foreach (var d in doors) Leaf(r, d, y, "doors"); foreach (var w in windows) Leaf(r, w, y, "windows"); Stuff(r, y, roof);
+                var pts = Tidy(Snap(Tidy(Thin(g.Ring(l), 0.045)), cut)); if (pts == null || pts.Count < 3) continue; var r = new DraftRoom { Id = Plan.Next(), Floor = floor }; foreach (var p in pts) { r.Pts.Add(Math.Round(p.X, 4)); r.Pts.Add(Math.Round(p.Y, 4)); } if (r.Area < 0.8) continue; Called(r, y, top); r.Order(); Square(r); Measure(r, cut); double roof = tall.TryGetValue(r.Id, out var known) ? y + known : Roof(r, y, top); r.H = Math.Round(Math.Max(2, Math.Min(6, roof - y)), 3); Plan.Rooms.Add(r); Holes(r, near, y); foreach (var d in doors) Leaf(r, d, y, "doors"); foreach (var w in windows) Leaf(r, w, y, "windows"); Stuff(r, y, roof);
             }
         }
         /// Полотна дверей і рами вікон як тонкі перегородки: їхня власна товщина обводу кімнати не змінює.
@@ -250,12 +256,23 @@ namespace Skan3D
                     }
             }
         }
+        /// Товщина стін кімнати за розрізом: від внутрішньої грані до найближчої паралельної за нею.
+        readonly Dictionary<int, double[]> walls = new Dictionary<int, double[]>(); void Measure(DraftRoom r, List<(P2 a, P2 b)> cut)
+        {
+            var t = new double[r.N]; for (int e = 0; e < r.N; e++) { var u = r.U(e); var n = new P2(u.Y, -u.X); double len = r.Len(e); var got = new List<double>(); foreach (double k in new[] { 0.15, 0.3, 0.5, 0.7, 0.85 }) { var p = r.P(e) + u * (len * k); double best = 9; foreach (var (a, b) in cut) { var d = (b - a).Unit; if (Math.Abs(d.Cross(u)) > 0.05) continue; double s = (a - p).Dot(u), q = (b - p).Dot(u), h = (a - p).Dot(n); if (Math.Min(s, q) < 0.01 && Math.Max(s, q) > -0.01 && h > 0.045 && h < 0.85) best = Math.Min(best, h); } if (best < 9) got.Add(best); } got.Sort(); t[e] = got.Count > 0 ? got[got.Count / 2] : 0; } walls[r.Id] = t;
+        }
+        /// Зовнішня товщина – найчастіша серед стін, за якими немає інших приміщень.
+        void Outers()
+        {
+            foreach (var r in Plan.Rooms) { if (!walls.TryGetValue(r.Id, out var t)) { if (Shell) r.Outer = Math.Round(Outer, 3); continue; } var free = Enumerable.Range(0, r.N).Where(e => t.Length == r.N && t[e] > 0 && Lone(r, e)).Select(e => (w: t[e], l: r.Len(e))).OrderBy(x => x.w).ToList(); double half = free.Sum(x => x.l) / 2; foreach (var (w, l) in free) { half -= l; if (half <= 0) { r.Outer = Math.Round(w, 3); break; } } } var thin = Plan.Rooms.Where(r => walls.ContainsKey(r.Id)).SelectMany(r => walls[r.Id].Where((w, e) => w > 0 && e < r.N && !Lone(r, e))).OrderBy(w => w).ToList(); if (thin.Count > 0) Plan.Thick = Math.Round(Math.Max(0.05, Math.Min(0.3, thin[thin.Count / 2])), 3); var ext = Plan.Rooms.Where(r => r.Outer > 0).Select(r => r.Outer).OrderBy(w => w).ToList(); if (ext.Count > 0) Plan.Outer = ext[ext.Count / 2];
+        }
+        bool Lone(DraftRoom r, int e) { var was = r.Outer; r.Outer = 7; double d = Plan.Deep(r, e, 0, r.Len(e)); r.Outer = was; return d > 6; }
         static double Away(Solid s, P2 p) { double x = Math.Max(0, Math.Max(s.Box[0] - p.X, p.X - s.Box[3])), z = Math.Max(0, Math.Max(s.Box[2] - p.Y, p.Y - s.Box[5])); return Math.Sqrt(x * x + z * z); }
         bool Put(DraftRoom r, int e, double x, double w, double low, double tall, string kind)
         {
             var u = r.U(e); var at = r.P(e) + u * (x + w / 2); if (r.Holes.Any(h => h.Edge == e && x < h.X + h.W - 0.02 && h.X < x + w - 0.02)) return false;
             // Ті самі двері вже записано з боку сусідньої кімнати.
-            if (kind != "windows") foreach (var q in Plan.Rooms.Where(q => q != r && q.Floor == r.Floor)) foreach (var h in q.Holes.Where(h => h.Kind != "windows")) { var o = q.P(h.Edge) + q.U(h.Edge) * (h.X + h.W / 2); if (q.U(h.Edge).Dot(u) < -0.98 && Math.Abs((o - at).Dot(u)) < 0.3 && Math.Abs((o - at).Cross(u)) < 0.65) return false; }
+            foreach (var q in Plan.Rooms.Where(q => q != r && q.Floor == r.Floor)) foreach (var h in q.Holes.Where(h => h.Kind == "windows" == (kind == "windows"))) { var o = q.P(h.Edge) + q.U(h.Edge) * (h.X + h.W / 2); if (q.U(h.Edge).Dot(u) < -0.98 && Math.Abs((o - at).Dot(u)) < 0.3 && Math.Abs((o - at).Cross(u)) < 0.65) return false; }
             r.Holes.Add(new DraftHole { Id = Plan.Next(), Edge = e, X = Math.Round(Math.Max(0, x), 4), W = Math.Round(Math.Min(w, r.Len(e) - Math.Max(0, x)), 4), Bottom = Math.Round(low, 4), H = Math.Round(Math.Min(tall, r.H - low), 4), Kind = kind }); return true;
         }
         /// Двері чи вікно окремим предметом, коли в стіні отвору не прорізано.
