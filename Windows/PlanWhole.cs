@@ -76,24 +76,4 @@ namespace Skan3D
                 } }
         }
     }
-
-    partial class RoomPage
-    {
-        /// Чи показувати на плані весь поверх.
-        public bool WholePlan = true;
-        /// Кімнати без спільного креслення лягають поруч у ряд.
-        public static Dictionary<Room, P2> Spread(IEnumerable<Room> rooms) { var l = rooms.ToList(); var at = new Dictionary<Room, P2>(); var drawn = l.Where(r => r.Drawn).ToList(); double next = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).X)).DefaultIfEmpty(0).Max() + 1.2 : 0; double top = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).Y)).DefaultIfEmpty(0).Min() : 0; foreach (var r in l.Where(r => !r.Drawn && r.Walls.Count > 0).OrderBy(r => r.Folder)) { var b = r.Box(); at[r] = new P2(next - b.lo.X, top - b.lo.Y); next += b.size.X + 0.8; } return at; }
-        List<Room> Storey0 => room == null ? new List<Room>() : mates.Where(r => r.Storey == room.Storey && r.Walls.Any(w => w.Real)).OrderBy(r => r.Folder).ToList();
-        DraftRoom Plan0(Room r) => r.Drawn ? set.Plan?.Rooms.FirstOrDefault(d => d.Dir == Path.GetFileName(r.Folder)) : null;
-        void Around0()
-        {
-            Plan.Around = WholePlan ? Storey0 : new List<Room>(); Plan.Places = Spread(room == null ? new Room[0] : Plan.Around.Concat(new[] { room })); var wide = new Dictionary<Room, double>(); Plan.Band = r => { if (wide.TryGetValue(r, out var b)) return b; var d = Plan0(r); return wide[r] = d == null ? 0.12 : set.Plan.Band(d); };
-            Plan.Deep = (r, w, h) => { var d = Plan0(r); if (d == null) return 0.12; P2 a = r.Back(w.A + (w.B - w.A).Unit * (h.X * w.K)), b = r.Back(w.A + (w.B - w.A).Unit * ((h.X + h.W) * w.K)); var m = (a + b) * 0.5; int e = Enumerable.Range(0, d.N).OrderBy(i => { var v = m - d.P(i); double x = v.Dot(d.U(i)); return x < -0.05 || x > d.Len(i) + 0.05 ? 99 : Math.Abs(v.Cross(d.U(i))); }).FirstOrDefault(); double x0 = (a - d.P(e)).Dot(d.U(e)), x1 = (b - d.P(e)).Dot(d.U(e)); return set.Plan.Deep(d, e, Math.Min(x0, x1), Math.Max(x0, x1)); };
-        }
-        /// Робоча кімната міняється без перечитування з диска: лінії й вибір лишаються.
-        bool Swap(Room r)
-        {
-            if (r == null || r == room || !mates.Contains(r)) return false; foreach (var p in photos.Values) p.Image.Dispose(); photos.Clear(); var old = room; mates.Remove(r); mates.Add(old); room = r; Plan.Leave(old); Plan.Room = Wall.Room = Board.Room = r; Plan.Sel = null; Plan.SelMark = null; Plan.SelPiece = null; Plan.Many.Clear(); Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null; Wall.Wall = r.Walls.FirstOrDefault(w => w.Real); Around0(); List(); return true;
-        }
-    }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -128,6 +129,26 @@ namespace Skan3D
             var p = new Pages().Title("Тепла підлога", Cur?.Title ?? room.Title); var all = Heat.All(net.Rooms).ToList(); var w = all.Where(h => h.Water).ToList(); var e = all.Where(h => !h.Water).ToList();
             if (w.Count > 0) { p.Head("Водяна").Table(new[] { "Приміщення", "Зона", "Площа, м²", "Крок, см", "Контурів", "Труби, м", "Тепло, Вт" }, new[] { 22.0, 18, 12, 11, 12, 12, 13 }, w.Select(h => new[] { h.R.Title, h.Title, Dec(h.Area), Dec(h.Step * 100), h.Loops.ToString(), $"{h.Len:0}", $"{h.W:0}" }).Concat(new[] { new[] { "Разом", "", Dec(w.Sum(h => h.Area)), "", w.Sum(h => h.Loops).ToString(), $"{w.Sum(h => h.Len):0}", $"{w.Sum(h => h.W):0}" } })); p.Item($"Колектор на {w.Sum(h => h.Loops)} контурів із витратомірами, насосом і приводами."); p.Item("Контур не довший за 90 м. Перед стяжкою – опресування, під час заливання тиск тримають."); p.Item("Теплова потужність орієнтовна: вода близько 40 °C. Якщо підлога має бути єдиним опаленням, потрібен розрахунок тепловтрат."); }
             if (e.Count > 0) { p.Head("Електрична").Table(new[] { "Приміщення", "Зона", "Вид", "Площа, м²", "Потужність", "Струм", "Опір, Ом", "Виміряно, Ом" }, new[] { 17.0, 14, 21, 10, 11, 8, 9, 10 }, e.Select(h => new[] { h.R.Title, h.Title, Heat.Name(h.P.Way), Dec(h.Area), Net.Kw(h.W), Net.Am(h.Amp), Dec(h.Ohm), "" })); p.Item("Опір вимірюють до укладання, після укладання й після стяжки або плитки. Відхилення понад 10% – зупинити роботу."); p.Item("Лінія має ПЗВ на 30 мА, екран мата з'єднано із захисним провідником."); p.Item("Датчик температури – у трубці, посередині між витками, щоб його можна було замінити."); } return p;
+        }
+    }
+
+    partial class RoomPage
+    {
+        /// Чи показувати на плані весь поверх.
+        public bool WholePlan = true;
+        /// Кімнати без спільного креслення лягають поруч у ряд.
+        public static Dictionary<Room, P2> Spread(IEnumerable<Room> rooms) { var l = rooms.ToList(); var at = new Dictionary<Room, P2>(); var drawn = l.Where(r => r.Drawn).ToList(); double next = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).X)).DefaultIfEmpty(0).Max() + 1.2 : 0; double top = drawn.Count > 0 ? drawn.SelectMany(r => r.Walls.Select(w => r.Back(w.A).Y)).DefaultIfEmpty(0).Min() : 0; foreach (var r in l.Where(r => !r.Drawn && r.Walls.Count > 0).OrderBy(r => r.Folder)) { var b = r.Box(); at[r] = new P2(next - b.lo.X, top - b.lo.Y); next += b.size.X + 0.8; } return at; }
+        List<Room> Storey0 => room == null ? new List<Room>() : mates.Where(r => r.Storey == room.Storey && r.Walls.Any(w => w.Real)).OrderBy(r => r.Folder).ToList();
+        DraftRoom Plan0(Room r) => r.Drawn ? set.Plan?.Rooms.FirstOrDefault(d => d.Dir == Path.GetFileName(r.Folder)) : null;
+        void Around0()
+        {
+            Plan.Around = WholePlan ? Storey0 : new List<Room>(); Plan.Places = Spread(room == null ? new Room[0] : Plan.Around.Concat(new[] { room })); var wide = new Dictionary<Room, double>(); Plan.Band = r => { if (wide.TryGetValue(r, out var b)) return b; var d = Plan0(r); return wide[r] = d == null ? 0.12 : set.Plan.Band(d); };
+            Plan.Deep = (r, w, h) => { var d = Plan0(r); if (d == null) return 0.12; P2 a = r.Back(w.A + (w.B - w.A).Unit * (h.X * w.K)), b = r.Back(w.A + (w.B - w.A).Unit * ((h.X + h.W) * w.K)); var m = (a + b) * 0.5; int e = Enumerable.Range(0, d.N).OrderBy(i => { var v = m - d.P(i); double x = v.Dot(d.U(i)); return x < -0.05 || x > d.Len(i) + 0.05 ? 99 : Math.Abs(v.Cross(d.U(i))); }).FirstOrDefault(); double x0 = (a - d.P(e)).Dot(d.U(e)), x1 = (b - d.P(e)).Dot(d.U(e)); return set.Plan.Deep(d, e, Math.Min(x0, x1), Math.Max(x0, x1)); };
+        }
+        /// Робоча кімната міняється без перечитування з диска: лінії й вибір лишаються.
+        bool Swap(Room r)
+        {
+            if (r == null || r == room || !mates.Contains(r)) return false; foreach (var p in photos.Values) p.Image.Dispose(); photos.Clear(); var old = room; mates.Remove(r); mates.Add(old); room = r; Plan.Leave(old); Plan.Room = Wall.Room = Board.Room = r; Plan.Sel = null; Plan.SelMark = null; Plan.SelPiece = null; Plan.Many.Clear(); Wall.Photo = null; Wall.Sel = null; Wall.Spot = Wall.From = Wall.To = null; Wall.Wall = r.Walls.FirstOrDefault(w => w.Real); Around0(); List(); return true;
         }
     }
 }
