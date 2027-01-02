@@ -27,10 +27,15 @@ namespace Skan3D
 
         readonly List<Solid> body = new List<Solid>(), doors = new List<Solid>(), windows = new List<Solid>(), gear = new List<Solid>(), marks = new List<Solid>();
         /// unit – скільки метрів в одиниці файлу; 0 – визначити самому.
-        public static House Find(List<Solid> all, double unit = 0) { var h = new House(); h.Read(all, unit); return h; }
+        public static House Find(List<Solid> all, double unit = 0)
+        {
+            if (!all.Any(s => s.Loose)) { var h = new House(); h.Read(all, unit); return h; }
+            // OBJ буває і з віссю Z угору, а сам файл про це не каже: пробуємо обидва й беремо той, де кімнати людської висоти.
+            var turned = all.Select(s => new Solid { Name = s.Name, Group = s.Group, Note = s.Note, V = (float[])s.V.Clone() }).ToList(); foreach (var s in turned) s.Map((x, y, z) => (x, z, -y)); House best = null; double most = -1; Exception bad = null; foreach (var what in new[] { all, turned }) { try { var h = new House(); h.Read(what, unit); double v = h.Plan.Rooms.Sum(r => r.Area * (r.H > 3.7 ? 0.2 : 1)); if (v > most * 1.05) { most = v; best = h; } } catch (System.IO.InvalidDataException e) { bad = bad ?? e; } } return best ?? throw bad;
+        }
         List<Solid> scene; void Read(List<Solid> all, double unit)
         {
-            scene = all; Upright(all); foreach (var s in all) { var k = Of(s); (k == Sort.Body ? body : k == Sort.Door ? doors : k == Sort.Window ? windows : k == Sort.Gear ? gear : k == Sort.Mark ? marks : null)?.Add(s); } if (body.Count == 0) throw new System.IO.InvalidDataException("Не знайдено стін: у файлі лише меблі чи окремі предмети");
+            scene = all; foreach (var s in all) { var k = Of(s); (k == Sort.Body ? body : k == Sort.Door ? doors : k == Sort.Window ? windows : k == Sort.Gear ? gear : k == Sort.Mark ? marks : null)?.Add(s); } if (body.Count == 0) throw new System.IO.InvalidDataException("Не знайдено стін: у файлі лише меблі чи окремі предмети");
             // Коли стіни названо, решту безіменного до них не беремо: там можуть бути меблі.
             var named = body.Where(s => Has(s.Name.Replace('_', ' ') + " " + s.Group.Replace('_', ' ').Replace('/', ' '), "стін|стен|wall|wand|перегород|partition")).ToList(); var flat = body.Where(s => s.Box[4] - s.Box[1] < 0.06 * Math.Max(s.Box[3] - s.Box[0], s.Box[5] - s.Box[2])).ToList(); if (named.Sum(s => Tall(s)) > 0.35 * body.Sum(s => Tall(s))) { var keep = new HashSet<Solid>(named.Concat(flat)); foreach (var s in body.ToList()) if (!keep.Contains(s) && !Has(s.Name.Replace('_', ' '), "floor|підлог|slab|ceiling|стел|перемич|lintel|house|home|будин|дім|building")) body.Remove(s); }
             Scale(all, unit); var stories = Stories(); if (stories.Count == 0) throw new System.IO.InvalidDataException("Не знайдено жодного поверху"); int no = 0; foreach (var (y, top) in stories) { int was = Plan.Rooms.Count; Storey(y, top, no + 1); if (Plan.Rooms.Count > was) no++; } Floors = no;
@@ -42,11 +47,6 @@ namespace Skan3D
         }
         static double Tall(Solid s) { double a = 0; for (int i = 0; i < s.V.Length; i += 9) { var (n, area) = Normal(s.V, i); if (Math.Abs(n.y) < 0.2) a += area; } return a; }
         static ((double x, double y, double z) n, double area) Normal(float[] v, int i) { double ax = v[i + 3] - v[i], ay = v[i + 4] - v[i + 1], az = v[i + 5] - v[i + 2], bx = v[i + 6] - v[i], by = v[i + 7] - v[i + 1], bz = v[i + 8] - v[i + 2], x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.Sqrt(x * x + y * y + z * z); return l < 1e-12 ? ((0, 0, 0), 0) : ((x / l, y / l, z / l), l / 2); }
-        /// OBJ буває і з віссю Z угору: будинок завжди ширший, ніж вищий, а найбільші рівні площини – підлога.
-        static void Upright(List<Solid> all)
-        {
-            double up = 0, side = 0; foreach (var s in all) for (int i = 0; i < s.V.Length; i += 9) { var (n, a) = Normal(s.V, i); if (Math.Abs(n.y) > 0.99) up += a; if (Math.Abs(n.z) > 0.99) side += a; } double H(int k) => all.Max(s => s.Box[3 + k]) - all.Min(s => s.Box[k]); if (H(2) < 0.75 * Math.Min(H(0), H(1)) && side > 1.3 * up) foreach (var s in all) s.Map((x, y, z) => (x, z, -y));
-        }
         /// Метри, сантиметри, міліметри чи дюйми: вибираємо те, за чого поверх має людську висоту.
         void Scale(List<Solid> all, double unit)
         {

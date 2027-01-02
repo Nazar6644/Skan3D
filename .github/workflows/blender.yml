@@ -1,0 +1,17 @@
+name: blender
+on:
+  push:
+    branches: [blender-test]
+jobs:
+  blender:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          choco install blender -y --no-progress | Select-Object -Last 5
+          Get-ChildItem "C:\Program Files\Blender Foundation" -Recurse -Filter blender.exe | % FullName
+BUILDSTEP
+          Start-Process out/Voltum.exe -ArgumentList "--blender","$pwd\bl" -Wait
+          Get-Content bl/blender.txt -Encoding UTF8
+          if (-not (Select-String -Path bl/blender.txt -Pattern "BLENDER OK")) { exit 1 }

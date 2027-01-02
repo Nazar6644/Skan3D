@@ -11,7 +11,7 @@ namespace Skan3D
     /// Предмет тривимірної сцени. Вершини в метрах: X праворуч, Y вгору, Z до глядача – як у glTF, тож план – це X і Z.
     class Solid
     {
-        public string Name = "", Group = "", Note = ""; public float[] V = new float[0]; public int Count => V.Length / 9; public float[] Color = { 0.8f, 0.8f, 0.8f, 1 };
+        public string Name = "", Group = "", Note = ""; /* Напрям угору файл не вказав. */ public bool Loose; public float[] V = new float[0]; public int Count => V.Length / 9; public float[] Color = { 0.8f, 0.8f, 0.8f, 1 };
         float[] box; public float[] Box { get { if (box != null) return box; var b = new[] { 1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f }; for (int i = 0; i < V.Length; i++) { int k = i % 3; if (V[i] < b[k]) b[k] = V[i]; if (V[i] > b[3 + k]) b[3 + k] = V[i]; } return box = b; } }
         public void Map(Func<float, float, float, (double x, double y, double z)> f) { for (int i = 0; i < V.Length; i += 3) { var p = f(V[i], V[i + 1], V[i + 2]); V[i] = (float)p.x; V[i + 1] = (float)p.y; V[i + 2] = (float)p.z; } box = null; }
     }
@@ -74,7 +74,7 @@ namespace Skan3D
 
         static List<Solid> Obj(string file)
         {
-            var v = new List<float>(); var o = new List<Solid>(); var now = new List<float>(); string name = ""; void Close() { if (now.Count > 0) o.Add(new Solid { Name = name, V = now.ToArray() }); now = new List<float>(); }
+            var v = new List<float>(); var o = new List<Solid>(); var now = new List<float>(); string name = ""; void Close() { if (now.Count > 0) o.Add(new Solid { Name = name, V = now.ToArray(), Loose = true }); now = new List<float>(); }
             foreach (var line in File.ReadLines(file))
             {
                 var t = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries); if (t.Length == 0) continue;
