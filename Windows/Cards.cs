@@ -15,23 +15,34 @@ namespace Skan3D
         class Card0 { public Line L; public RectangleF R; public bool Wire; public List<Item0> Items = new List<Item0>(); }
         readonly List<Card0> cards = new List<Card0>(); float deep; string hotItem; float beat; Timer pulse; const float RowH = 0.74f, HeadH = 1.55f;
 
+        float cardL, cardR; bool brief;
+        /// Розкладка, за якої все видно найбільшим: картки під щитом або праворуч, у кілька колонок; де тісно – лише заголовки.
         void Deal()
         {
-            cards.Clear(); deep = 0; if (!ShowLoads || Boost > 1 || Net == null || Net.Cur.Lines.Count == 0) return; var lines = Net.Cur.Lines.OrderBy(l => { int i = glands.FindIndex(g => g.l == l); return i < 0 ? 999 : i; }).ToList(); var low = glands.Where(g => !g.top && g.l != null).ToList();
-            int n = Math.Max(1, (int)((W + 0.25f) / 4.6f)); n = Math.Min(n, Math.Max(2, lines.Count)); float w = (W - 0.25f * (n - 1)) / n, y = total + 0.55f; if (lines.Count < n || n == 1) w = Math.Min(6, (W - 0.25f * (lines.Count - 1)) / lines.Count);
-            for (int i = 0; i < lines.Count; i += n)
+            cards.Clear(); deep = 0; cardL = 0; cardR = W; brief = false; if (!ShowLoads || Boost > 1 || Net == null || Net.Cur.Lines.Count == 0) return; var lines = Net.Cur.Lines.OrderBy(l => { int i = glands.FindIndex(g => g.l == l); return i < 0 ? 999 : i; }).ToList(); var all = lines.Select(Fill).ToList();
+            float vw = Math.Max(50, Width - PadL - 24 * U), vh = Math.Max(50, H0 - 24 * U); const float gap = 0.25f; (float s, bool right, int n, bool few, float w) best = (-1, false, 1, false, 5);
+            // Висота рядка карток – за найвищою в ньому.
+            float High(int n, bool few) { float h = 0; for (int i = 0; i < all.Count; i += n) h += Tall0(few ? 0 : all.Skip(i).Take(n).Max(q => q.Count)) + gap; return h; }
+            foreach (bool few in new[] { false, true }) foreach (bool right in new[] { false, true }) for (int n = 1; n <= Math.Min(8, all.Count); n++)
             {
-                float tall = 0; for (int k = 0; k < n && i + k < lines.Count; k++)
-                {
-                    var l = lines[i + k]; var c = new Card0 { L = l, Wire = lines.Count <= n && low.Any(g => g.l == l) }; float x = k * (w + 0.25f), at = y + HeadH;
-                    void Put(Item0 q) { q.R = new RectangleF(x + 0.12f, at, w - 0.24f, RowH - 0.06f); at += RowH; c.Items.Add(q); }
-                    if (l.Feeder) foreach (var s in l.Feeds.Lines.Take(6)) Put(new Item0 { Name = s.Name, Icon = s.Lit ? "light" : "sock", W = s.Pc, Sub = s });
-                    else { bool many = l.Dots.Select(d => d.R).Distinct().Count() > 1; var g = l.Dots.Where(d => d.W > 0 || d.Socket).GroupBy(d => (d.Title, d.R)).OrderByDescending(q => q.Sum(d => d.W)).ToList(); foreach (var q in g.Take(g.Count > 9 ? 8 : 9)) Put(new Item0 { Name = (q.Key.Title == "Звичайна розетка" ? "Розетка" : q.Key.Title) + (q.Count() > 1 ? " × " + q.Count() : "") + (many ? ", " + q.Key.R.Title.ToLower() : ""), Icon = Ink.IconOf(q.First().M), W = q.Sum(d => d.W), Dots = q.ToList() }); if (g.Count > 9) Put(new Item0 { Name = $"Ще {g.Skip(8).Sum(q => q.Count())}", Icon = "more", W = g.Skip(8).Sum(q => q.Sum(d => d.W)), Dots = g.Skip(8).SelectMany(q => q).ToList() }); }
-                    c.R = new RectangleF(x, y, w, at - y + 0.1f); cards.Add(c); tall = Math.Max(tall, c.R.Height);
-                }
-                foreach (var c in cards.Skip(cards.Count - Math.Min(n, lines.Count - i))) c.R.Height = tall; y += tall + 0.25f;
+                float w = right ? 4.9f : Math.Max(4.5f, Math.Min(6, (W - gap * (n - 1)) / n)), cw = n * w + gap * (n - 1), h = High(n, few), full = right ? W + 0.6f + cw : Math.Max(W, cw), tall = right ? Math.Max(total, h) : total + 0.55f + h, k = Math.Min(vw / (full + 0.7f), vh / (tall + 0.5f)); if (few) k = k * 0.8f - 1.5f * U; if (right) k *= 0.97f; if (k > best.s + 0.01f) best = (k, right, n, few, w);
             }
-            deep = y - total;
+            // Лишилося місце збоку – картки ширші, назви не обрізаються.
+            if (best.right) { float k = Math.Min(vw / (W + 0.6f + best.n * (best.w + gap) + 0.45f), vh / (Math.Max(total, High(best.n, best.few)) + 0.5f)), spare = vw / k - (W + 0.6f + best.n * (best.w + gap) + 0.45f); best.w += Math.Max(0, Math.Min(1.9f, spare / best.n)); }
+            brief = best.few; float wide = best.n * best.w + gap * (best.n - 1), x0 = best.right ? W + 0.6f : (W - wide) / 2, y = best.right ? 0 : total + 0.55f; cardL = Math.Min(0, x0); cardR = Math.Max(W, x0 + wide); bool one = !best.right && all.Count <= best.n;
+            for (int i = 0; i < all.Count; i += best.n)
+            {
+                float h = Tall0(brief ? 0 : all.Skip(i).Take(best.n).Max(q => q.Count)); for (int k = 0; k < best.n && i + k < all.Count; k++) { var c = new Card0 { L = lines[i + k], R = new RectangleF(x0 + k * (best.w + gap), y, best.w, h) }; c.Wire = one && glands.Any(g => !g.top && g.l == c.L); if (!brief) { float at = y + HeadH; foreach (var q in all[i + k]) { q.R = new RectangleF(c.R.X + 0.12f, at, best.w - 0.24f, RowH - 0.06f); at += RowH; c.Items.Add(q); } } cards.Add(c); }
+                y += h + gap;
+            }
+            deep = Math.Max(0, y - total);
+        }
+        static float Tall0(int rows) => rows == 0 ? HeadH - 0.05f : HeadH + rows * RowH + 0.1f;
+        List<Item0> Fill(Line l)
+        {
+            var o = new List<Item0>(); if (l.Feeder) { foreach (var s in l.Feeds.Lines.Take(l.Feeds.Lines.Count > 5 ? 4 : 5)) o.Add(new Item0 { Name = s.Name, Icon = s.Lit ? "light" : "sock", W = s.Pc, Sub = s }); if (l.Feeds.Lines.Count > 5) o.Add(new Item0 { Name = "Ще " + (l.Feeds.Lines.Count - 4), Icon = "more", W = l.Feeds.Lines.Skip(4).Sum(s => s.Pc), Sub = l.Feeds.Lines[4] }); return o; }
+            bool many = l.Dots.Select(d => d.R).Distinct().Count() > 1; var g = l.Dots.Where(d => d.W > 0 || d.Socket).GroupBy(d => (d.Title, d.R)).OrderByDescending(q => q.Sum(d => d.W)).ToList(); foreach (var q in g.Take(g.Count > 7 ? 6 : 7)) o.Add(new Item0 { Name = (q.Key.Title == "Звичайна розетка" ? "Розетка" : q.Key.Title) + (q.Count() > 1 ? " × " + q.Count() : "") + (many ? ", " + q.Key.R.Title.ToLower() : ""), Icon = Ink.IconOf(q.First().M), W = q.Sum(d => d.W), Dots = q.ToList() });
+            if (g.Count > 7) o.Add(new Item0 { Name = $"Ще {g.Skip(6).Sum(q => q.Count())}", Icon = "more", W = g.Skip(6).Sum(q => q.Sum(d => d.W)), Dots = g.Skip(6).SelectMany(q => q).ToList() }); return o;
         }
         (Card0 c, Item0 i) CardAt(PointF p) { var c = cards.FirstOrDefault(q => q.R.Contains(p)); return (c, c?.Items.FirstOrDefault(q => q.R.Contains(p))); }
         /// Клацання по картці: прилад – на план або ввімкнути, заголовок – уся лінія.
@@ -56,7 +67,7 @@ namespace Skan3D
                     Ink.Card(g, r, 0.28f * s, Ink.Field, 0.05f * s); using (var p = Ink.Round(r, 0.28f * s)) using (var pen = new Pen(sel ? Ink.Tape : Ink.Line, sel ? 2.5f * U : U)) g.DrawPath(pen, p);
                     var badge = R(new RectangleF(c.R.X + 0.2f, c.R.Y + 0.22f, 0.86f, 0.86f)); using (var p = Ink.Round(badge, 0.2f * s)) using (var b = new SolidBrush(Color.FromArgb(dead ? 110 : 255, col))) g.FillPath(b, p); using (var b = new SolidBrush(Ink.Dark ? Ink.OnPetrol : Color.White)) g.DrawString(c.L.No.ToString(), big, b, badge, mid);
                     float right = c.R.Width - 1.3f; g.DrawString(Trim(g, c.L.Name, big, right * s), big, dead ? soft : txt, R(new RectangleF(c.R.X + 1.15f, c.R.Y + 0.14f, right, 0.62f)), v); string sub = Live != null ? flow?.On == true ? $"{Net.Am(flow.I)}, {flow.U:0} В{(flow.From == "мережа" ? "" : ", " + flow.From)}" : "без напруги" : $"{c.L.Curve}, {c.L.Cable}"; using (var b = new SolidBrush(Live != null && !dead ? Ink.GoodText : Ink.Soft)) g.DrawString(Trim(g, sub, f, right * s), f, b, R(new RectangleF(c.R.X + 1.15f, c.R.Y + 0.74f, right, 0.56f)), v);
-                    using (var pen = new Pen(Ink.Line, U)) { float y = Px(0, c.R.Y + HeadH - 0.12f).Y; g.DrawLine(pen, r.X + 0.2f * s, y, r.Right - 0.2f * s, y); }
+                    if (c.Items.Count > 0) using (var pen = new Pen(Ink.Line, U)) { float y = Px(0, c.R.Y + HeadH - 0.12f).Y; g.DrawLine(pen, r.X + 0.2f * s, y, r.Right - 0.2f * s, y); }
                     foreach (var i in c.Items)
                     {
                         var q = R(i.R); bool on = Live == null || i.Sub != null ? !dead : !dead && i.Dots.Any(Live.IsOn), hot = hotItem == c.L.Key + "|" + i.Name; if (hot) using (var p = Ink.Round(q, 0.16f * s)) using (var b = new SolidBrush(Ink.Panel)) g.FillPath(b, p); float x = q.X + 0.1f * s;

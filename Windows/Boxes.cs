@@ -65,7 +65,7 @@ namespace Skan3D
                     for (double t = 0.2; t < w.Length - 0.15; t += 0.1)
                     {
                         if (w.Holes.Any(h => t > h.X * w.K - 0.12 && t < (h.X + h.W) * w.K + 0.12 && (h.Bottom + h.H) * r.Hk > y - 0.12)) continue;
-                        if (r.Marks.Concat(o).Any(m => m.Wall == w.Id && Math.Abs(m.X * w.K - t) < 0.18 && Math.Abs(m.Y * r.Hk - y) < 0.25)) continue;
+                        if (r.Marks.Concat(o).Any(m => m.Wall == w.Id && Math.Abs(m.X * w.K - t) < (m.Kind == BoxKind ? 0.35 : 0.18) && Math.Abs(m.Y * r.Hk - y) < 0.25)) continue;
                         var p = w.A + u * t; double c = Go(r, from, p).d + g.Sum(d => Go(r, p, d.At).d); if (c < cost - 0.001) { cost = c; best = new Mark { Kind = BoxKind, Wall = w.Id, X = Math.Round(t / w.K, 3), Y = Math.Round(y / r.Hk, 3), Ry = "C", Tap = l.Key }; }
                     }
                 }

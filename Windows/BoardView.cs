@@ -25,12 +25,12 @@ namespace Skan3D
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, string t);
         public static float PalW = 226; public static bool Shut; bool palette => !(Boost > 1 || Scheme || Whole || Live != null || Width < 520 * U);
         protected override float PadL => !palette ? 0 : (Shut ? 30 : Math.Min(PalW, Width * 0.45f / (U * Ink.Scale))) * U * Ink.Scale;
-        protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(-0.35f, -0.35f, W + 0.7f, total + deep + 0.5f); } }
+        protected override RectangleF World { get { if (Whole && Net != null) { Forest(); return new RectangleF(-0.3f, -0.3f, wideW + 0.6f, wideH + 0.6f); } if (!Any) return new RectangleF(0, 0, 16, 8); if (Scheme) { Tree(); return new RectangleF(-0.2f, -0.2f, treeW + 0.4f, treeH + 0.4f); } Lay(); return new RectangleF(cardL - 0.35f, -0.35f, cardR - cardL + 0.7f, total + deep + 0.5f); } }
 
         // MARK: розкладка
 
         class Run { public Wire W; public int Ga, Gb; public bool Ua, Ub; public float Xa, Xb, Duct, La, Lb; public PointF[] P; public bool Left => W.Pole == "L" || W.Pole == "V+" || W.Pole == "D"; }
-        object laid; float W, total, body; float[] gapY, gapH; readonly List<Run> runs = new List<Run>(); readonly List<(string id, PointF p, string pole)> nodes = new List<(string, PointF, string)>(); List<(string bus, float x, int holes)> nbus; int peHoles; float ny, py; List<(string key, Line l, float x, bool top)> glands; float head; string plug; readonly Dictionary<string, float> coreX = new Dictionary<string, float>(); float chip = 1.5f, stepUp = 0.3f, stepLow = 0.3f; float Core0(bool top) => top ? stepUp : stepLow;
+        object laid; (int, int, float) fit; float W, total, body; float[] gapY, gapH; readonly List<Run> runs = new List<Run>(); readonly List<(string id, PointF p, string pole)> nodes = new List<(string, PointF, string)>(); List<(string bus, float x, int holes)> nbus; int peHoles; float ny, py; List<(string key, Line l, float x, bool top)> glands; float head; string plug; readonly Dictionary<string, float> coreX = new Dictionary<string, float>(); float chip = 1.5f, stepUp = 0.3f, stepLow = 0.3f; float Core0(bool top) => top ? stepUp : stepLow;
         /// Кабелі переставлено: ключі зліва направо, ті, що згори, – з true.
         public Action<List<(string key, bool top)>> Move;
         float RowY(int k) => gapY[k] + gapH[k]; float RailY(int r) => RowY(rows.IndexOf(r)); List<int> rows = new List<int>(); int busDrag;
@@ -40,7 +40,7 @@ namespace Skan3D
 
         void Lay()
         {
-            if (laid == (object)Net && !dirty) return; laid = Net; dirty = false; var b = B; Duct = DuctR = 1.5f;
+            if (laid == (object)Net && !dirty) { if (fit != (Width, Height, PadL)) { fit = (Width, Height, PadL); Deal(); } return; } laid = Net; dirty = false; fit = (Width, Height, PadL); var b = B; Duct = DuctR = 1.5f;
             // Другий прохід – коли вже відомо, скільки проводів іде бічними каналами.
             lost.Clear(); for (int pass = 0; pass < 2; pass++) { runs.Clear(); nodes.Clear(); var (l, q) = Plan(b); if (pass == 0) { Duct = Math.Max(1.5f, 0.75f + l * Lane); DuctR = Math.Max(1.5f, 0.75f + q * Lane); } }
             // Прокладений вручну провід, якому вже немає дороги повз модулі, веде програма. Ручний шлях лишається збереженим.

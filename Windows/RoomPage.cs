@@ -495,7 +495,7 @@ void EditBoard(Action<BoardSpec> a)
                     var sq = Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square); Ink.Tip(sq, "Вирівняти стіни під 90°: скан часто дає кут на 1–2° убік"); tools.Controls.Add(sq); Ink.Tip(tools.Controls[tools.Controls.Count - 2], "Що показувати на плані: розетки, світло, траси, меблі");
                 }
             }
-            if (room != null && net != null && (plan || walls || board || tab == "load") && Board.Live == null) { int n = net.Problems.Count; var c = Btn(n == 0 ? "✓ Схема в порядку" : $"Зауважень: {n}", () => { if (!plan && !walls) WantPlan?.Invoke(); checks = !checks || board; Fresh(); Side(); }); c.BackColor = n == 0 ? Ink.Good : Ink.Bad; c.ForeColor = n == 0 ? Ink.GoodText : Ink.Alert; c.FlatAppearance.BorderColor = c.BackColor; Ink.Tip(c, n == 0 ? "Програма не бачить помилок у групах, кабелях і щитах" : "Показати, що саме не так"); tools.Controls.Add(c); }
+            if (room != null && net != null && (board || tab == "load") && Board.Live == null) { int n = net.Problems.Count; var c = Btn(n == 0 ? "✓ Схема в порядку" : $"Зауважень: {n}", () => { WantPlan?.Invoke(); checks = true; Fresh(); Side(); }); c.BackColor = n == 0 ? Ink.Good : Ink.Bad; c.ForeColor = n == 0 ? Ink.GoodText : Ink.Alert; c.FlatAppearance.BorderColor = c.BackColor; Ink.Tip(c, n == 0 ? "Програма не бачить помилок у групах, кабелях і щитах" : "Показати, що саме не так"); tools.Controls.Add(c); }
             tools.ResumeLayout(); Plan.Invalidate(); Wall.Invalidate(); Changed?.Invoke();
         }
         public event Action Changed; bool draft => plan || walls;

@@ -264,7 +264,7 @@ namespace Skan3D
                         var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
                         var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : m.Kind == "Світильник" || m.Kind == "Вимикач" ? Ink.Light : Kind.Of(m.Kind).Name == "Розетка" ? Ink.Groups[2] : Ink.Petrol;
                         Ink.Badge(g, m, c.X, c.Y, R, m == SelMark || Many.Contains(m), color, pale ? 0.4f : 1);
-                        if (m.Kind == Net.BoxKind && !Small && Net?.Boxes.FirstOrDefault(b => b.Dot.M == m) is JointBox jb) { var t = m.Wall < 0 ? new P2(1, 0) : (Room.Walls[m.Wall].B - Room.Walls[m.Wall].A).Unit; Label(g, "К" + jb.No, no, Ink.Text, new PointF(c.X + (float)t.X * (R + 11 * U), c.Y + (float)t.Y * (R + 10 * U)), 0, false); }
+                        if (m.Kind == Net.BoxKind && !Small && Net?.Boxes.FirstOrDefault(b => b.Dot.M == m) is JointBox jb) { var t = m.Wall < 0 ? new P2(0, -1) : (Room.Walls[m.Wall].B - Room.Walls[m.Wall].A).Unit; Label(g, "К" + jb.No, no, Ink.Text, new PointF(c.X - (float)t.Y * (R + 9 * U), c.Y + (float)t.X * (R + 9 * U)), 0, true); }
                         if (l != null && Kind.Of(m.Kind).Name == "Розетка")
                         {
                             // Номер групи – збоку від розетки вздовж стіни, щоб його не ховала стіна.
