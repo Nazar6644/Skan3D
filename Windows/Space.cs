@@ -16,9 +16,9 @@ namespace Skan3D
         public SpaceView() { DoubleBuffered = true; ResizeRedraw = true; SetStyle(ControlStyles.Selectable, true); TabStop = true; calm.Tick += (s, e) => { calm.Stop(); rough = false; Redo(); }; }
         protected override void Dispose(bool d) { if (d) { calm.Dispose(); pic?.Dispose(); } base.Dispose(d); }
         void Redo() { pic?.Dispose(); pic = null; Invalidate(); } void Fast() { rough = true; calm.Stop(); calm.Start(); Redo(); }
-        public void Set(List<Solid> s, bool fit) { Scene = s; if (fit) Fit(); Redo(); }
+        bool due; public void Set(List<Solid> s, bool fit) { Scene = s; due |= fit; Redo(); }
         public void Again() => Redo();
-        public void Fit() { var b = Bounds0(); aim = ((b[0] + b[3]) / 2, b[1] + Math.Min(1.0, (b[4] - b[1]) / 2), (b[2] + b[5]) / 2); dist = Math.Max(3, Math.Max((b[3] - b[0]) / Math.Max(0.6, Math.Min(1.6, Width / (double)Math.Max(1, Height))), b[5] - b[2]) * 1.45); yaw = 0.6; pitch = 0.95; Redo(); }
+        public void Fit() { due = false; var b = Bounds0(); aim = ((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2); double w0 = b[3] - b[0], d0 = b[5] - b[2], h0 = b[4] - b[1], all = Math.Sqrt(w0 * w0 + d0 * d0 + h0 * h0), f0 = Math.Min(Width, Height * 1.5) * 1.15; dist = Math.Max(3, all * f0 / Math.Max(60, Math.Min(Width, Height * 1.25)) * 1.12); yaw = 0.6; pitch = 0.95; Redo(); }
         public void Top() { Fit(); yaw = 0; pitch = Math.PI / 2 - 0.001; Redo(); }
         float[] Bounds0() { var b = new[] { 1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f }; foreach (var s in Scene.Where(s => s.V.Length > 0)) for (int i = 0; i < 3; i++) { b[i] = Math.Min(b[i], s.Box[i]); b[i + 3] = Math.Max(b[i + 3], s.Box[i + 3]); } return b[0] > b[3] ? new float[] { 0, 0, 0, 4, 2.7f, 4 } : b; }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); last = e.Location; moved = false; held = e.Button; }
@@ -35,7 +35,7 @@ namespace Skan3D
         protected override void OnResize(EventArgs e) { base.OnResize(e); Redo(); }
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics; if (Width < 10 || Height < 10) return; if (pic == null) pic = Draw(rough ? Math.Max(1, Width / 2) : Width, rough ? Math.Max(1, Height / 2) : Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half; g.DrawImage(pic, ClientRectangle);
+            var g = e.Graphics; if (Width < 10 || Height < 10) return; if (due) Fit(); if (pic == null) pic = Draw(rough ? Math.Max(1, Width / 2) : Width, rough ? Math.Max(1, Height / 2) : Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half; g.DrawImage(pic, ClientRectangle);
             using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var b = new SolidBrush(Ink.Soft)) g.DrawString(Scene.Count == 0 ? "Спершу накресли або імпортуй кімнати" : "Тягни – крутити, правою кнопкою – рухати, коліщатко – ближче. Клацни предмет, щоб знайти його на плані", f, b, 12, Height - f.Height - 10);
         }
         /// Тіло, яке не належить вибраній групі, блідне.
@@ -70,7 +70,7 @@ namespace Skan3D
 
     partial class RoomPage
     {
-        public readonly SpaceView Space = new SpaceView { Dock = DockStyle.Fill, Visible = false }; public bool Solid3 => plan && Plan.Layer == "3d"; public bool CutWalls = true; bool oneFloor; string shown3;
+        public readonly SpaceView Space = new SpaceView { Dock = DockStyle.Fill, Visible = false }; public bool Solid3 => plan && Plan.Layer == "3d"; public bool CutWalls = true; bool oneFloor = true; string shown3;
         /// Будує об'єм заново, лише коли його видно.
         void Space0(bool fit = false)
         {
