@@ -35,6 +35,7 @@ namespace Skan3D
                 K("rcbon", "Дифавтомат вузький", "Дифавт. 1 мод.", 1, 16, Slim, L2, true, true, "lever", new[] { 6, 10, 16, 20, 25, 32 }, what: "Автомат і ПЗВ в одному модулі"),
                 K("rcbo4", "Дифавтомат 4P", "Дифавтомат 4P", 4, 16, Four, L4, true, true, "lever", new[] { 16, 20, 25, 32, 40, 63 }, what: "Автомат і ПЗВ на три фази"),
                 K("afdd", "Захист від іскріння", "AFDD", 2, 16, Two, L2, true, face: "lever", rate: new[] { 10, 13, 16, 20, 25 }, what: "Автомат, що помічає іскру в кабелі: проти пожежі"),
+                K("arc", "Дифавтомат із захистом від дугового пробою", "АВДТ+ПВДП", 2, 16, Two, L2, true, true, "lever", new[] { 10, 13, 16, 20, 25, 32, 40 }, what: "Автомат, ПЗВ 30 мА і захист від іскріння в одному. Потрібен для розеток ванної"),
                 K("fuse", "Запобіжник 10×38", "Запобіжник", 1, 16, new[] { T("1", 0.5, true, "L"), T("2", 0.5, false, "L") }, new[] { ("1", "2") }, true, face: "fuse", rate: new[] { 1, 2, 4, 6, 10, 16, 20, 25, 32 }, what: "Тримач із плавкою вставкою"),
                 K("sw2", "Вимикач навантаження 2P", "Рубильник 2P", 2, 63, Two, L2, face: "lever", rate: Big, what: "Вимикає, але не захищає"),
                 K("sw4", "Вимикач навантаження 4P", "Рубильник 4P", 4, 63, Four, L4, face: "lever", rate: Big, what: "Вимикає три фази, але не захищає"),
@@ -79,7 +80,7 @@ namespace Skan3D
 
         /// Великі розділи каталогу. Low – лише для слабкострумового щита.
         public static readonly Shelf[] Shelves = {
-            new Shelf { Id = "safe", Name = "Захист", Kinds = new[] { "main", "main4", "cb", "cb2", "cb3", "cbn", "rcd", "rcd4", "rcbo", "rcbon", "rcbo4", "afdd", "volt", "volt4", "spd", "spd4", "phase", "amp", "fuse", "sw2", "sw4", "trip" } },
+            new Shelf { Id = "safe", Name = "Захист", Kinds = new[] { "main", "main4", "cb", "cb2", "cb3", "cbn", "rcd", "rcd4", "rcbo", "rcbon", "rcbo4", "arc", "afdd", "volt", "volt4", "spd", "spd4", "phase", "amp", "fuse", "sw2", "sw4", "trip" } },
             new Shelf { Id = "ctl", Name = "Облік і керування", Kinds = new[] { "meter", "meter3", "meter1", "cont", "cont4", "imp", "relay", "timer", "photo", "therm", "dimm", "btn", "lamp", "lamp3", "vm", "bell" } },
             new Shelf { Id = "bus", Name = "Шини й клеми", Kinds = new[] { "comb1", "comb2", "comb3", "blk", "blk4", "bn4", "bp4", "term", "termdc" } },
             new Shelf { Id = "res", Name = "Резерв", Kinds = new[] { "sel2", "sel4", "avr2", "avr4" } },

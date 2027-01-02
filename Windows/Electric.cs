@@ -473,18 +473,21 @@ namespace Skan3D
                 var w = d.R.Walls[d.M.Wall]; double x = d.M.X, y = d.M.Y;
                 if (w.Holes.Any(h => x > h.X - 0.05 && x < h.X + h.W + 0.05 && y > h.Bottom - 0.03 && y < h.Bottom + h.H) && (d.K.Power || d.K.Low || d.M.Kind == "Вимикач" || d.M.Kind == "Щит")) P($"{d.Title} потрапляє на двері чи вікно.", d);
                 if (d.Stuck) P($"{d.Title}: кабель нікуди провести повз вікно чи двері. Пересунь точку.", d);
-                if (d.Socket) foreach (var t in d.R.Things.Where(t => t.Name == "Ванна")) { double far = d.R.Placed(t).Near(d.R.Spot(d.M)); if (far < Norm.BathGap) P($"{d.Title}: розетка за {far * 100:0} см від ванни. Потрібно щонайменше 60 см.", d); }
+                if (d.Socket) foreach (var t in d.R.Things.Where(t => t.Name == "Ванна")) { double far = d.R.Placed(t).Near(d.R.Spot(d.M)); if (far < Norm.BathGap && d.H < 2.25) P($"{d.Title}: за {far * 100:0} см від ванни. До висоти 2,25 м потрібно щонайменше 60 см.", d); }
                 string N(string p) => $" ({Norm.Dbn}, п. {p})"; double y1 = d.H;
-                if (d.M.Kind == "Вимикач" && (y1 < Norm.SwitchLow - 0.005 || y1 > Norm.SwitchTop + 0.005)) P($"{d.Title} на висоті {Ink.M(y1)} м. Треба 0,8–1,7 м{N("4.68")}.", d);
-                if (d.Socket && d.A.Id == "gen" && !d.R.IsWet && !Kitchen(d.R) && y1 > Norm.SocketTop + 0.005) P($"{d.Title} на висоті {Ink.M(y1)} м. У житловій кімнаті не вище 1 м{N("4.66")}.", d);
+                if (d.M.Kind == "Вимикач" && (y1 < Norm.SwitchLow - 0.005 || y1 > Norm.SwitchTop + 0.005)) P($"{d.Title} на висоті {Ink.M(y1)} м. Треба 0,8–1,7 м{N("7.72")}.", d);
+                if (d.Socket && d.A.Id == "hob" && d.W > 3680 && d.M.Sort != "32" && d.M.Sort != "lead") P($"{d.Title}: для плити потрібна розетка 32 А або вивід{N("7.66")}.", d);
             }
             // Кількість розеток перевіряємо, лише коли їх уже почали ставити.
             foreach (var r in Rooms.Where(r => !r.IsWet && !r.Yard && r.Area > 1))
             {
-                int have = Dots.Where(d => d.R == r && d.Socket).Sum(d => d.M.Places), need = Kitchen(r) ? (int)Norm.KitchenSockets : (int)Math.Ceiling(r.Area / Norm.PerSocket);
-                if (have > 0 && have < need) P($"{r.Title}: розеток {have}, а треба щонайменше {need} ({Norm.Dbn}, п. 4.58).");
+                int have = Dots.Where(d => d.R == r && d.Socket).Sum(d => d.M.Places), need = Kitchen(r) ? (int)Norm.KitchenSockets : (int)Math.Ceiling(r.Area / (Hallway(r) ? Norm.PerHall : Norm.PerSocket));
+                if (have > 0 && have < need) P($"{r.Title}: розеток {have}, а треба щонайменше {need} ({Norm.Dbn}, п. 7.66).");
             }
         }
+        /// Розетки в приміщенні з ванною чи душем: там потрібен ще й захист від дугового пробою.
+        public static bool Bath(Line l) => l.Dots.Any(d => d.Socket && Tub(d.R)); public static bool Tub(Room r) => new[] { "ванн", "душ", "санв" }.Any(w => (r.Name ?? "").ToLower().Contains(w)) || r.Things.Any(t => t.Name == "Ванна" || t.Name == "Душ");
+        public static bool Hallway(Room r) => new[] { "корид", "хол", "перед", "прихож" }.Any(w => (r.Name ?? "").ToLower().Contains(w));
         public static bool Kitchen(Room r) => (r.Name ?? "").ToLower().Contains("кухн");
 
         // MARK: документи

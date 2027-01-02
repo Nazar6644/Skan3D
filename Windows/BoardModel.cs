@@ -223,7 +223,7 @@ namespace Skan3D
                 // Інші щити живляться повз ПЗВ цього щита: у них свої.
                 foreach (var l in feeds) { var m = Put("cb", l.Breaker, l, f); if (Near(prev, m)) C(prev, m, "1", "L"); else W(from, $"m{m.Id}:1", "L", big); from = $"m{m.Id}:1"; prev = m; Cable(l, $"m{m.Id}:2", () => Hole("N0")); }
                 int groups = (dry.Count + 3) / 4; if (groups + wet.Count == 0) continue; Row0(2 * (groups + wet.Count));
-                var heads = Enumerable.Range(0, groups).Select(i => Put("rcd", rcd, null, f)).ToList(); var diffs = wet.Select(l => Put("rcbo", l.Breaker, l, f)).ToList(); prev = null;
+                var heads = Enumerable.Range(0, groups).Select(i => Put("rcd", rcd, null, f)).ToList(); var diffs = wet.Select(l => Put(Net.Bath(l) ? "arc" : "rcbo", l.Breaker, l, f)).ToList(); prev = null;
                 foreach (var m in heads.Concat(diffs)) { if (Near(prev, m)) { C(prev, m, "1", "L"); C(prev, m, "N", "N"); } else { W(from, $"m{m.Id}:1", "L", big); W(Hole("N0"), $"m{m.Id}:N", "N", big); } from = $"m{m.Id}:1"; prev = m; }
                 for (int i = 0; i < wet.Count; i++) { string nn = $"m{diffs[i].Id}:N2"; Cable(wet[i], $"m{diffs[i].Id}:2", () => nn); }
                 for (int i = 0; i < groups; i++)
@@ -317,6 +317,7 @@ namespace Skan3D
                 if (f.L && f.Breaker == null) P($"{l.Name}: лінія йде без свого автомата.", k);
                 if (f.Breaker != null) { if (l.I > f.Breaker.A + 0.01) P($"{l.Name}: струм {Net.Am(l.I)} більший за автомат {f.Breaker.A} А.", "m" + f.Breaker.Id); if (Ampacity(l) < f.Breaker.A) P($"{l.Name}: кабель {Net.Mm(l.Section)} затонкий для автомата {f.Breaker.A} А.", "m" + f.Breaker.Id); }
                 if (f.L && f.Rcd == 0 && !l.Lit && !l.Feeder) P($"{l.Name}: розетки без ПЗВ, захисту від ураження струмом немає.", k);
+                if (f.L && f.Breaker != null && Net.Bath(l) && f.Breaker.Kind != "arc" && f.Breaker.Kind != "afdd") P($"{l.Name}: розетка у ванній, а захисту від дугового пробою немає ({Norm.Dbn}, п. 7.25). Постав «АВДТ+ПВДП».", k);
                 if (f.L && f.N && f.Rcd != f.NRcd) P($"{l.Name}: нуль сидить не на шині свого ПЗВ. Воно вимикатиметься без причини.", k);
             }
             foreach (var q in Enumerable.Range(0, Buses).Select(i => "N" + i).Concat(new[] { "PE" })) { int have = Spec.HolesOf(q), taken = Spec.Wires.SelectMany(w => new[] { w.A, w.B }).Count(n => n.StartsWith("b:" + q + ":")); if (taken >= have && node.Lines.Any(l => Feeds.TryGetValue(l.Key, out var f) && (q == "PE" ? !f.PE : !f.N))) P($"Шина {(q == "N0" ? "N" : q)} заповнена: усі {have} отворів зайнято. Візьми довшу."); }
