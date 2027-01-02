@@ -218,7 +218,6 @@ class Pick : ComboBox
         }
     }
 
-    /// Поле вводу такої самої висоти й форми, як списки та кнопки; текст – посередині.
     /// Рядок «назва – значення» одним елементом: бокова панель збирається швидше, ніж із трьох.
     class Duo : Control
     {
@@ -241,6 +240,7 @@ class Pick : ComboBox
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); int l = (int)(Width * 0.44f); var z = TextRenderer.MeasureText(label, Font, new Size(l, 0), Wrap); TextRenderer.DrawText(e.Graphics, label, Font, new Rectangle(0, Math.Max(0, (Height - z.Height) / 2), l, Height), Ink.Soft, Wrap); }
     }
+    /// Поле вводу такої самої висоти й форми, як списки та кнопки; текст – посередині.
     class Entry : Panel
     {
         public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Ink.Field, ForeColor = Ink.Text };
