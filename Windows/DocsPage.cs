@@ -215,6 +215,9 @@ public byte[] ExcelAll() { var at = new[] { "estimate", "spec", "cables", "loads
             Draw.Whole(); Draw.SelRoom = Draw.D.Rooms[0].Id; Draw.SelEdge = 1; Side();
         }
 
+        /// Вісім кімнат для заміру швидкості.
+        public void Sketch8() { Draw.Edit(d => { string[] n = { "Вітальня", "Кухня", "Спальня", "Кабінет", "Дитяча", "Коридор", "Ванна", "Туалет" }; for (int i = 0; i < 8; i++) { double x = i % 4 * 4.1, y = i / 4 * 4.1; var r = new DraftRoom { Id = d.Next(), Name = n[i], H = 2.7, Pts = { x, y, x + 4, y, x + 4, y + 4, x, y + 4 }, At = "2027-01-02T10:00:00" }; r.Dir = "Креслення 2027-01-02 11-00-0" + r.Id; d.Rooms.Add(r); r.Holes.Add(new DraftHole { Id = d.Next(), Edge = i < 4 ? 2 : 0, X = 1.5, W = 0.9, H = 2.05, Kind = "doors" }); r.Holes.Add(new DraftHole { Id = d.Next(), Edge = i < 4 ? 0 : 2, X = 1.2, W = 1.5, H = 1.4, Bottom = 0.9, Kind = "windows" }); } }); }
+
         // MARK: реквізити й ціни
 
         Form Dialog(string title) { var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Font = Font, BackColor = Ink.Paper, ForeColor = Ink.Text }; Ink.Title(f); return f; }
