@@ -13,13 +13,14 @@ namespace Skan3D
     /// Кольори програми. Кожна роль має свій колір, щоб тему можна було змінити на ходу.
     static class Ink
     {
-        static Bitmap logo; /// Знак програми, найбільший із тих, що є в значку.
+        [ThreadStatic] static Bitmap logo; /// Знак програми, найбільший із тих, що є в значку.
         public static Bitmap Logo { get { if (logo != null) return logo; using (var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico")) { if (s == null) return null; var b = new byte[s.Length]; s.Read(b, 0, b.Length); int best = 0; long big = 0; for (int i = 0; i < BitConverter.ToUInt16(b, 4); i++) { long n = BitConverter.ToUInt32(b, 6 + 16 * i + 8); if (n > big) { big = n; best = i; } } using (var m = new System.IO.MemoryStream(b, BitConverter.ToInt32(b, 6 + 16 * best + 12), (int)big)) using (var t = new Bitmap(m)) return logo = new Bitmap(t); } } }
-        public static Color Paper, Panel, Field, Floor, Text, Soft, Line, Edge, Petrol, OnPetrol, Rail, RailText, Tape, Alert, Wall, Thing;
-        public static Color Wood, Wood2, Tile, Tile2, Obj, Obj2, ObjWood, Glass, Plaster, Shadow, Bad, Good, GoodText;
+        // Аркуші складаються у фоні у світлій темі, поки екран живе у своїй: кольори в кожного потоку свої.
+        [ThreadStatic] public static Color Paper, Panel, Field, Floor, Text, Soft, Line, Edge, Petrol, OnPetrol, Rail, RailText, Tape, Alert, Wall, Thing;
+        [ThreadStatic] public static Color Wood, Wood2, Tile, Tile2, Obj, Obj2, ObjWood, Glass, Plaster, Shadow, Bad, Good, GoodText;
         /// Групи: розрізняються й при дальтонізмі, а ще мають номери та різний пунктир.
-        public static Color[] Groups; public static Color Light, Low;
-        public static bool Dark; public static float Scale = 1;
+        [ThreadStatic] public static Color[] Groups; [ThreadStatic] public static Color Light, Low;
+        [ThreadStatic] public static bool Dark; [ThreadStatic] static float scale; public static float Scale { get => scale == 0 ? 1 : scale; set => scale = value; }
         static Ink() { Use(false); }
 
         static Color C(int rgb) => Color.FromArgb(255, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);

@@ -51,8 +51,8 @@ namespace Skan3D
             top.Controls.Add(Menu("Зберегти ▾", m =>
             {
                 bool on = room != null && room.Walls.Count > 0;
-                Item(m, "Увесь проєкт у PDF", on, () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())));
-                Item(m, "Таблиці для Excel", on && net?.Lines.Count > 0, () => Export("Електрика.xlsx", "Excel|*.xlsx", f => { File.WriteAllBytes(f, ExcelAll()); Launch(f); }));
+                Item(m, "Увесь проєкт у PDF", on, () => Behind("Проєкт.pdf", "PDF|*.pdf", q => q.ProjectPdf()));
+                Item(m, "Таблиці для Excel", on && net?.Lines.Count > 0, () => Behind("Електрика.xlsx", "Excel|*.xlsx", q => q.ExcelAll()));
                 m.Items.Add(new ToolStripSeparator());
                 Item(m, "Відкрити у Blender", on, () => ToBlend(true)); Item(m, "Сцена для Blender, .blend", on, () => ToBlend(false)); Item(m, "Сцена .glb для Blender та інших програм", on, ToGlb); m.Items.Add(new ToolStripSeparator());
                 Item(m, "План у PDF", on, () => Export("План.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, Pdf(PlanImage(false)))));
@@ -67,7 +67,7 @@ namespace Skan3D
             Board.Sized += () => Sized?.Invoke();
             home.Open += OpenTile; home.Menu += TileMenu; home.Dropped += DropTile; home.Remove += k => { if (k.StartsWith("x:")) return; if (shown == null) DropProject(k); else DropRoom(k); }; Plan.Kit = () => Instruments(Plan, Plan.Tool, k => Plan.Tool = k); Wall.Kit = () => Instruments(Wall, Wall.Tool, k => { Wall.Tool = k; Wall.From = Wall.To = null; }); Plan.Near1 = Wall.Near1 = Actions;
             Plan.FitHint = "Показати весь план"; Wall.FitHint = "Показати всю стіну"; Board.FitHint = "Показати весь щит"; Wall.OpenPanel += () => WantBoard?.Invoke();
-            Docs.Make = d => { Papers.Live = true; try { return Render(d); } finally { Papers.Live = false; } }; Docs.Changed += Side; Docs.Tick += TickDoc; Docs.Packed += p => { Pack = p; FillDocs(); Side(); }; Docs.Edit += EditSlot; Docs.Press += id => { if (id == "firm") AskFirm(); };
+            Docs.Make = d => { Papers.Live = true; try { return Render(d); } finally { Papers.Live = false; } }; Docs.Later = LaterDoc; Docs.Changed += Side; Docs.Tick += TickDoc; Docs.Packed += p => { Pack = p; FillDocs(); Side(); }; Docs.Edit += EditSlot; Docs.Press += id => { if (id == "firm") AskFirm(); };
             Draw.Kit = DrawKit; Draw.Near1 = DrawNear; Draw.Say += t => Say?.Invoke(t); Draw.Changed += () => { if (draw) Side(); }; Draw.Commit = d => Settings(() => set.Plan = d); Draw.Under = () => { try { using (var b = new Bitmap(Path.Combine(Folder, set.Plan.Back))) return new Bitmap(b); } catch (ArgumentException) { return null; } };
             Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Find += FindDot; Board.Rewire = Rewire; Plan.Lay = LayCable;
             Wall.Jogged = (m, d) => { var k = Net.DirOf(room) + "|" + m.Id; Settings(() => { if (!set.Ways.TryGetValue(k, out var w)) set.Ways[k] = w = new Way(); w.Jog = Math.Abs(d) < 0.02 ? 0 : d; }); Say?.Invoke("Спуск кабелю пересунуто"); };
@@ -860,7 +860,7 @@ if (dc.Id == "notes" || dc.Id == "loads") { Text("Норми в розрахун
                 Row("Кімнат", p.Rooms.Count.ToString()); if (p.Area > 0) Row("Площа", Ink.One(p.Area) + " м²"); if (net == null) return;
                 if (net.Lines.Count > 0) { Row("Розрахункова потужність", Net.Kw(net.Demand)); Row("Груп", net.Lines.Count(l => !l.Feeder).ToString()); if (net.Problems.Count > 0) Row("Зауважень", net.Problems.Count.ToString()); }
                 if (net.Lines.Count > 0) { Text(net.Nodes.Count > 1 ? "Щити" : "Щит", true); foreach (var n in net.Nodes.OrderBy(Order)) { int id = n.Id; side.Controls.Add(Btn(new string(' ', n.Depth * 3) + n.Name, () => { ShowPanel(id); WantBoard?.Invoke(); })); } }
-                side.Controls.Add(Btn("Зберегти все у PDF", () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())), true)); side.Controls.Add(Btn("Реквізити фірми…", AskFirm)); side.Controls.Add(Btn("Видалити проєкт…", () => DropProject(p.Key))); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
+                side.Controls.Add(Btn("Зберегти все у PDF", () => Behind("Проєкт.pdf", "PDF|*.pdf", q => q.ProjectPdf()), true)); side.Controls.Add(Btn("Реквізити фірми…", AskFirm)); side.Controls.Add(Btn("Видалити проєкт…", () => DropProject(p.Key))); if (p.Name != "" && set.Type == "house") Text("Поверх кімнати вибери правою кнопкою на картці.");
             }
             void LowAsk() { if (!net.Nodes.Any(z => z.Low)) side.Controls.Add(Btn("Додати слабкострумовий щит", () => { Settings(() => set.LowBoard = "on"); ShowPanel(net.Nodes.First(z => z.Low).Id); Say?.Invoke("Щит зібрано за тим, що стоїть на плані: інтернет, ТВ, камери, датчики"); })); if (set.Reserve == "none") side.Controls.Add(Btn("Додати резерв живлення", () => { Settings(() => set.Reserve = "inv"); ShowPanel(net.Nodes.First(z => z.Res).Id); })); }
             void EnergySide()

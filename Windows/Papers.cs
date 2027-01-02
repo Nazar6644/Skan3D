@@ -49,8 +49,8 @@ namespace Skan3D
     {
         public const int W = 1654, H = 2339; const float Left = 134, Edge = 80;
         /// На екрані порожні поля жовті й на них можна клацнути; у файлах замість них чиста лінія.
-        public static bool Live; static readonly Color Ink0 = Color.FromArgb(29, 43, 43), Soft0 = Color.FromArgb(93, 109, 106), Line0 = Color.FromArgb(195, 206, 202), Main0 = Color.FromArgb(11, 100, 112);
-        static Bitmap mark; /// Логотип фірми або знак програми.
+        [ThreadStatic] public static bool Live; static readonly Color Ink0 = Color.FromArgb(29, 43, 43), Soft0 = Color.FromArgb(93, 109, 106), Line0 = Color.FromArgb(195, 206, 202), Main0 = Color.FromArgb(11, 100, 112);
+        [ThreadStatic] static Bitmap mark; /// Логотип фірми або знак програми.
         static void Mark(Graphics g, RectangleF r) { var was = g.InterpolationMode; g.InterpolationMode = InterpolationMode.HighQualityBicubic; try { var l = Firm.Me.Logo; if (l != "" && File.Exists(l)) using (var b = new Bitmap(l)) { float s = Math.Min(r.Width * 3 / b.Width, r.Height / b.Height); g.DrawImage(b, r.X, r.Y + (r.Height - b.Height * s) / 2, b.Width * s, b.Height * s); return; } } catch (ArgumentException) { } finally { g.InterpolationMode = was; } if (mark == null) try { using (var i = Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location)) mark = i.ToBitmap(); } catch (Exception e) when (e is ArgumentException || e is IOException || e is NotSupportedException) { mark = new Bitmap(1, 1); } if (Firm.Me.Logo == "" && Ink.Logo is Bitmap big) g.DrawImage(big, r.X, r.Y, r.Height, r.Height); }
         static float MarkW(float h) { try { var l = Firm.Me.Logo; if (l != "" && File.Exists(l)) using (var b = new Bitmap(l)) return b.Width * Math.Min(h * 3 / b.Width, h / b.Height); } catch (ArgumentException) { } return Ink.Logo == null ? 0 : h; }
         /// Малює значення поля; порожнє – жовтою підказкою. Повертає місце для клацання.

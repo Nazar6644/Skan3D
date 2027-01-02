@@ -453,8 +453,11 @@ namespace Skan3D
         public static event Action<Room, string, string> Edited;
         /// Повертає кімнату до збереженого стану. Проєкт, якому вона належить, не міняється.
         public void Reset(string state) { var o = Object; Restore(state); Object = o; Solve(); Save(); }
+        /// Знімок для фонової роботи: на диск не пише нічого.
+        public bool Still; public static Room Twin(string folder, string state) { var r = Load(folder); r.Still = true; var o = r.Object; r.Restore(state); r.Solve(); return r; }
         public void Save()
         {
+            if (Still) return;
             string p = Path.Combine(Folder, "pravky.json"), t = p + ".part";
             File.WriteAllText(t, State(), Encoding.UTF8);
             if (File.Exists(p)) File.Delete(p);
