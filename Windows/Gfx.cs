@@ -28,6 +28,8 @@ namespace Skan3D
         public abstract Keep Save(); public abstract void Restore(Keep k); public abstract void TranslateTransform(float x, float y); public abstract void RotateTransform(float deg); public abstract void ScaleTransform(float x, float y); public abstract void MultiplyTransform(Matrix q); public abstract void ResetTransform(); public abstract void SetClip(RectangleF r, CombineMode m); public void SetClip(RectangleF r) => SetClip(r, CombineMode.Replace); public abstract void SetClip(GraphicsPath p, CombineMode m); public void SetClip(GraphicsPath p) => SetClip(p, CombineMode.Replace); public abstract void ResetClip();
         /// Значок із поля 22 × 22: контур будується один раз.
         public virtual void Glyph(string name, GraphicsPath unit, float x, float y, float size, Color c) { using (var p = new Pen(c, size / 13f) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round }) using (var q = (GraphicsPath)unit.Clone()) using (var m = new Matrix()) { m.Translate(x, y); m.Scale(size / 22, size / 22); q.Transform(m); DrawPath(p, q); } }
+        /// М'яка пляма світла: яскрава в центрі, прозора на краю.
+        public virtual void Spark(PointF c, float k, Color color) { using (var p = new GraphicsPath()) { p.AddEllipse(c.X - k, c.Y - k, 2 * k, 2 * k); using (var b = new PathGradientBrush(p) { CenterPoint = c, CenterColor = color, SurroundColors = new[] { Color.FromArgb(0, color) } }) FillPath(b, p); } }
         /// Запам'ятований стан полотна.
         public class Keep { public object O; }
     }

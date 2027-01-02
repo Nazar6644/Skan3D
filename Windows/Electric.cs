@@ -195,6 +195,8 @@ namespace Skan3D
         // MARK: дерево щитів
 
         /// Кожен поставлений щит дістає свій запис; перший – головний. Порядок не залежить від того, яка кімната відкрита.
+        Dictionary<Mark, Line> byMark; /// Група, від якої живиться прилад; null – жодної.
+        public Line LineOf(Mark m) { if (byMark == null) { var o = new Dictionary<Mark, Line>(); foreach (var l in Lines) foreach (var d in l.Dots) if (!o.ContainsKey(d.M)) o[d.M] = l; byMark = o; } return m != null && byMark.TryGetValue(m, out var x) ? x : null; }
         public bool Renewed; public readonly List<Room> Touched = new List<Room>();
         void Panelize()
         {

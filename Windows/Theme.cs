@@ -80,6 +80,11 @@ namespace Skan3D
         {
             int A(int a) => (int)(a * seen); bool sq = Kind.Of(m.Kind).Low || m.Kind == Net.BoxKind || m.Kind == "Слабкострумова шафа"; var box = new RectangleF(x - r, y - r, 2 * r, 2 * r);
             GraphicsPath Shape(float k) { var b = RectangleF.Inflate(box, k, k); if (sq) return Round(b, r * 0.45f); var p = new GraphicsPath(); p.AddEllipse(b); return p; }
+            if (!sq)
+            {
+                if (on) using (var pen = new Pen(Tape, r * 0.3f)) g.DrawEllipse(pen, RectangleF.Inflate(box, r * 0.32f, r * 0.32f)); using (var sh = new SolidBrush(Color.FromArgb(A(Shadow.A), Shadow))) g.FillEllipse(sh, box.X + r * 0.1f, box.Y + r * 0.16f, 2 * r, 2 * r); using (var b = new SolidBrush(Color.FromArgb(A(255), color))) g.FillEllipse(b, box); using (var pen = new Pen(Color.FromArgb(A(255), Field), r * 0.15f)) g.DrawEllipse(pen, box);
+                Icon(g, IconOf(m), x - r * 0.7f, y - r * 0.7f, r * 1.4f, Color.FromArgb(A(255), Dark ? OnPetrol : Color.White)); return;
+            }
             if (on) using (var p = Shape(r * 0.32f)) using (var pen = new Pen(Tape, r * 0.3f)) g.DrawPath(pen, p);
             using (var p = Shape(0)) using (var m1 = new Matrix()) using (var b = new SolidBrush(Color.FromArgb(A(255), color))) using (var sh = new SolidBrush(Color.FromArgb(A(Shadow.A), Shadow))) using (var pen = new Pen(Color.FromArgb(A(255), Field), r * 0.15f))
             {

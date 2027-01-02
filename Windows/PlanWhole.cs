@@ -28,13 +28,13 @@ namespace Skan3D
         /// Виконує дію так, ніби робоча кімната – r, а полотно стоїть на місці.
         void With(Graphics g, Room r, Action a)
         {
-            if (r == Room) { a(); return; } var me = Room; var was = pinned; var w = World; P2 t = Carry(r, me, new P2()), x = Carry(r, me, new P2(1, 0)) - t; Graphics.Keep st = null; pinned = w; if (g != null) { st = g.Save(); var o = Px(0, 0); var q = Px(t.X, t.Y); g.TranslateTransform(q.X, q.Y); g.RotateTransform((float)(Math.Atan2(x.Y, x.X) * 180 / Math.PI)); g.TranslateTransform(-o.X, -o.Y); } Room = r; try { a(); } finally { Room = me; pinned = was; if (st != null) g.Restore(st); }
+            if (r == Room) { a(); return; } var me = Room; var was = pinned; var w = Seen1; P2 t = Carry(r, me, new P2()), x = Carry(r, me, new P2(1, 0)) - t; Graphics.Keep st = null; pinned = w; if (g != null) { st = g.Save(); var o = Px(0, 0); var q = Px(t.X, t.Y); g.TranslateTransform(q.X, q.Y); g.RotateTransform((float)(Math.Atan2(x.Y, x.X) * 180 / Math.PI)); g.TranslateTransform(-o.X, -o.Y); } Room = r; try { a(); } finally { Room = me; pinned = was; if (st != null) g.Restore(st); }
         }
         PointF Seen(Room r, PointF m) { var p = Carry(Room, r, new P2(m.X, m.Y)); return new PointF((float)p.X, (float)p.Y); }
         /// Чия це точка чи кімната під мишею; null – робоча або порожнє місце.
         Room Under(PointF m)
         {
-            if (Near(m) != null) return null; Room hit = null; foreach (var r in Around) { var q = Seen(r, m); bool on = false; With(null, r, () => on = Near(q) != null); if (on) return r; if (hit == null && r.Loop > 2 && r.Inside(new P2(q.X, q.Y))) hit = r; } return hit != null && !(Room.Loop > 2 && Room.Inside(new P2(m.X, m.Y))) ? hit : null;
+            using var calm = Still(); if (Near(m) != null) return null; Room hit = null; foreach (var r in Around) { var q = Seen(r, m); bool on = false; With(null, r, () => on = Near(q) != null); if (on) return r; if (hit == null && r.Loop > 2 && r.Inside(new P2(q.X, q.Y))) hit = r; } return hit != null && !(Room.Loop > 2 && Room.Inside(new P2(m.X, m.Y))) ? hit : null;
         }
         protected override void OnMouseDown(MouseEventArgs e)
         {

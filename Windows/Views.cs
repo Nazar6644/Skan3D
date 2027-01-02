@@ -45,9 +45,11 @@ namespace Skan3D
         public float Boost = 1;
         protected float U => DeviceDpi / 96f * Boost;
         protected float Scale0 { get { var w = World; return Math.Max(1, Math.Min((Width - PadL - 24 * U) / Math.Max(0.1f, w.Width), (H0 - 24 * U) / Math.Max(0.1f, w.Height))); } }
-        protected float S => Scale0 * Zoom;
-        protected PointF Px(double x, double y) { var w = World; return new PointF((Width + PadL) / 2f + ((float)x - w.X - w.Width / 2) * S + Dx, H0 / 2f + ((float)y - w.Y - w.Height / 2) * S + Dy); }
-        protected PointF At(Point p) { var w = World; return new PointF((p.X - (Width + PadL) / 2f - Dx) / S + w.X + w.Width / 2, (p.Y - H0 / 2f - Dy) / S + w.Y + w.Height / 2); }
+        /// Поки триває один кадр чи одна дія миші, межі й масштаб креслення незмінні: рахуємо їх раз, а не для кожної точки.
+        int still; RectangleF world1; float s1; protected RectangleF Seen1 => still > 0 ? world1 : World; protected Calm Still() { if (still == 0) { world1 = World; s1 = Scale0 * Zoom; } still++; return new Calm { V = this }; } protected struct Calm : IDisposable { public Sheet V; public void Dispose() => V.still--; }
+        protected float S => still > 0 ? s1 : Scale0 * Zoom;
+        protected PointF Px(double x, double y) { var w = Seen1; return new PointF((Width + PadL) / 2f + ((float)x - w.X - w.Width / 2) * S + Dx, H0 / 2f + ((float)y - w.Y - w.Height / 2) * S + Dy); }
+        protected PointF At(Point p) { var w = Seen1; return new PointF((p.X - (Width + PadL) / 2f - Dx) / S + w.X + w.Width / 2, (p.Y - H0 / 2f - Dy) / S + w.Y + w.Height / 2); }
         public void Fit() { Zoom = 1; Dx = Dy = 0; Invalidate(); }
         public void ZoomBy(float k, Point at)
         {
@@ -179,7 +181,7 @@ namespace Skan3D
         PointF Icon(Mark m) { var c = Px(Room.Place(m).X, Room.Place(m).Y); if (m.Wall < 0) return c; var w = Room.Walls[m.Wall]; var u = (w.B - w.A).Unit; return new PointF(c.X - (float)u.Y * (R + 2 * U), c.Y + (float)u.X * (R + 2 * U)); }
         Mark Near(PointF m)
         {
-            var p = Px(m.X, m.Y); return Room.Marks.Where(Shown).Select(x => { var c = Icon(x); return new { x, d = Math.Sqrt(Math.Pow(c.X - p.X, 2) + Math.Pow(c.Y - p.Y, 2)) }; }).Where(x => x.d < R * 1.3).OrderBy(x => x.d).FirstOrDefault()?.x;
+            using var calm = Still(); var p = Px(m.X, m.Y); return Room.Marks.Where(Shown).Select(x => { var c = Icon(x); return new { x, d = Math.Sqrt(Math.Pow(c.X - p.X, 2) + Math.Pow(c.Y - p.Y, 2)) }; }).Where(x => x.d < R * 1.3).OrderBy(x => x.d).FirstOrDefault()?.x;
         }
         protected override bool Grab(PointF m) { grip = null; if (PieceTool) return GrabPiece(m); if (Tool != null || Ctrl) return false; bend = null; if (Wire != null) return true; drag = Near(m); if (drag == null) return GrabPiece(m) || Hold(m); SelPiece = null; held.Clear(); start = m; foreach (var x in Many.Contains(drag) ? Many.ToList() : new List<Mark> { drag }) held[x] = x.Copy(); if (held.Count == 1) { Many.Clear(); SelMark = drag; } return true; }
         protected override void Drag(PointF m) { if (grip != null) { DragPiece(m); return; } if (bend != null) { Pull(m); if (bend.L != null) { SelLine = bend.L; SelMark = null; } Invalidate(); return; } if (drag == null) return; if (held.Count == 1) Room.Put(drag, Row(drag, new P2(m.X, m.Y))); else foreach (var h in held) Room.Put(h.Key, Room.Spot(h.Value) + new P2(m.X - start.X, m.Y - start.Y)); Invalidate(); }
@@ -222,7 +224,7 @@ namespace Skan3D
         }
         public void Draw(Graphics g)
         {
-            if (All) { DrawAll(g); return; } PointF P(P2 p) => Px(p.X, p.Y);
+            using var calm = Still(); if (All) { DrawAll(g); return; } PointF P(P2 p) => Px(p.X, p.Y);
             var loop = Room.Walls.Take(Room.Loop).Select(w => P(w.A)).ToArray(); float th = Math.Max(5 * U, 0.13f * S);
             if (loop.Length > 2)
             {
@@ -270,7 +272,7 @@ namespace Skan3D
             {
                 using (var no = F(8.5f * Fine, true)) foreach (var m in Room.Marks.Where(Shown))
                     {
-                        var c = Icon(m); var l = Net?.Lines.FirstOrDefault(x => x.Dots.Any(d => d.M == m)); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
+                        var c = Icon(m); var l = Net?.LineOf(m); bool pale = hot != null && l != hot && Kind.Of(m.Kind).Power;
                         var color = l != null ? Ink.Of(l) : Kind.Of(m.Kind).Low || m.Kind == "Слабкострумова шафа" ? Ink.Low : m.Kind == "Пошкодження" ? Ink.Alert : m.Kind == "Щит" ? Ink.Text : m.Kind == "Світильник" || m.Kind == "Вимикач" ? Ink.Light : Kind.Of(m.Kind).Name == "Розетка" ? Ink.Groups[2] : Ink.Petrol;
                         Ink.Badge(g, m, c.X, c.Y, R, m == SelMark || Many.Contains(m), color, pale ? 0.4f : 1);
                         if (m.Kind == Net.BoxKind && !Small && Net?.Boxes.FirstOrDefault(b => b.Dot.M == m) is JointBox jb) { var t = m.Wall < 0 ? new P2(0, -1) : (Room.Walls[m.Wall].B - Room.Walls[m.Wall].A).Unit; Label(g, "К" + jb.No, no, Ink.Text, new PointF(c.X - (float)t.Y * (R + 9 * U), c.Y + (float)t.X * (R + 9 * U)), 0, true); }
@@ -298,7 +300,7 @@ namespace Skan3D
         void Glow(Graphics g, PointF[] loop)
         {
             var st = g.Save(); using (var path = new GraphicsPath()) { path.AddPolygon(loop); g.SetClip(path, CombineMode.Intersect); }
-            foreach (var m in Room.Marks.Where(m => m.Kind == "Світильник" || m.Kind == "Вивід світла")) { var c = Icon(m); float k = (m.Wall < 0 ? 1.3f : 0.8f) * S; using (var p = new GraphicsPath()) { p.AddEllipse(c.X - k, c.Y - k, 2 * k, 2 * k); using (var b = new PathGradientBrush(p) { CenterPoint = c, CenterColor = Color.FromArgb(170, 255, 223, 128), SurroundColors = new[] { Color.FromArgb(0, 255, 223, 128) } }) g.FillPath(b, p); } }
+            foreach (var m in Room.Marks.Where(m => m.Kind == "Світильник" || m.Kind == "Вивід світла")) { var c = Icon(m); float k = (m.Wall < 0 ? 1.3f : 0.8f) * S; g.Spark(c, k, Color.FromArgb(170, 255, 223, 128)); }
             g.Restore(st);
         }
 
@@ -333,7 +335,7 @@ namespace Skan3D
         }
         (Lane l, int i) LaneAt(PointF m)
         {
-            Plot(); var p = Px(m.X, m.Y); float best = 6 * U; (Lane, int) o = (null, 0);
+            using var calm = Still(); Plot(); var p = Px(m.X, m.Y); float best = 6 * U; (Lane, int) o = (null, 0);
             foreach (var l in lanes.OrderBy(l => l.L != null && l.L == SelLine ? 0 : 1)) for (int i = 1; i < l.Q.Length; i++) { PointF a = l.Q[i - 1], b = l.Q[i]; float dx = b.X - a.X, dy = b.Y - a.Y, t = Math.Max(0, Math.Min(1, ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / Math.Max(0.01f, dx * dx + dy * dy))), d = (float)Math.Sqrt(Math.Pow(a.X + dx * t - p.X, 2) + Math.Pow(a.Y + dy * t - p.Y, 2)); if (d < best) { best = d; o = (l, i - 1); } }
             return o;
         }
@@ -468,7 +470,7 @@ namespace Skan3D
         {
             using var g = Gpu.Begin(this, e); g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             if (Wall == null) { Empty(g, Room == null ? "Кімнат ще немає." : "У цьому скані немає стін."); return; }
-            PointF a = Px(0, 0), b = Px(L, Hh); var box = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
+            using var calm = Still(); PointF a = Px(0, 0), b = Px(L, Hh); var box = RectangleF.FromLTRB(a.X, a.Y, b.X, b.Y);
             if (Photo != null) { g.InterpolationMode = S * WallPhoto.Pixel < 1 ? InterpolationMode.HighQualityBilinear : InterpolationMode.Bilinear; g.PixelOffsetMode = PixelOffsetMode.Half; g.DrawImage(Photo.Image, box); }
             else Paint(g, box);
             using (var p = new Pen(Ink.Wall, 3 * U)) g.DrawRectangle(p, box.X, box.Y, box.Width, box.Height);
@@ -542,7 +544,7 @@ namespace Skan3D
         /// Розетки й вимикачі – рамкою на потрібну кількість місць, решта – значком.
         void Plate(Graphics g, Mark m, PointF c, bool on)
         {
-            var ln = Net?.Lines.FirstOrDefault(l => l.Dots.Any(d => d.M == m)); var color = ln != null ? Ink.Of(ln) : Kind.Of(m.Kind).Low ? Ink.Low : m.Kind == "Щит" ? Ink.Text : Ink.Petrol; bool sock = Kind.Of(m.Kind).Name == "Розетка";
+            var ln = Net?.LineOf(m); var color = ln != null ? Ink.Of(ln) : Kind.Of(m.Kind).Low ? Ink.Low : m.Kind == "Щит" ? Ink.Text : Ink.Petrol; bool sock = Kind.Of(m.Kind).Name == "Розетка";
             if (!sock && m.Kind != "Вимикач") { Thing(g, m, Body(m), on, color); return; }
             float one = Math.Max(17 * U, 0.071f * S), h = one * 1.25f, w = one * m.Places + h - one; var q = new RectangleF(c.X - w / 2, c.Y - h / 2, w, h);
             if (on) using (var p = Ink.Round(RectangleF.Inflate(q, 4 * U, 4 * U), h * 0.3f)) using (var pen = new Pen(Ink.Tape, 4 * U)) g.DrawPath(pen, p);
