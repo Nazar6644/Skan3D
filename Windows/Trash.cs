@@ -56,6 +56,8 @@ namespace Skan3D
             }
         }
         void KeepTool(Appliance a) { var f = Firm.Me; if (f.Tools == null) f.Tools = new List<Appliance>(); f.Tools.RemoveAll(q => q.Id == a.Id); f.Tools.Add(a); Try(() => f.Save()); Settings(() => { if (set.Tools == null) set.Tools = new List<Appliance>(); set.Tools.RemoveAll(q => q.Id == a.Id); set.Tools.Add(a); }); }
+        static bool ArrangeLow = true;
+        void Arrange(string type) { var o = Assist.Make(room, type, ArrangeLow); if (o.Count == 0) { Say?.Invoke("Усе потрібне вже стоїть, або стіни кімнати ще не замкнено"); return; } Change(() => room.Marks.AddRange(o)); var g = o.GroupBy(m => Kind.Of(m.Kind).Name).Select(q => $"{q.Key.ToLower()} {q.Count()}"); Say?.Invoke("Поставлено: " + string.Join(", ", g) + ". Перетягни, що треба; Ctrl+Z скасовує"); }
         /// Прилад із картки під щитом – на плані, хай у якій кімнаті.
         void FindDot(Dot d) { int id = d.M.Id; if (d.R != room) Choose(d.R.Folder); var m = room?.Marks.FirstOrDefault(q => q.Id == id); if (m == null) return; Plan.SelMark = m; Plan.Sel = m.Wall < 0 ? null : room.Walls[m.Wall]; Plan.SelLine = null; WantPlan?.Invoke(); }
         /// Програма лише пропонує: коробки можна пересунути, прибрати або скасувати все одним кроком.

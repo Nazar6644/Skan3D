@@ -52,7 +52,7 @@ namespace Skan3D
             {
                 bool on = room != null && room.Walls.Count > 0;
                 Item(m, "Увесь проєкт у PDF", on, () => Export("Проєкт.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, ProjectPdf())));
-                Item(m, "Специфікація для Excel", on && net?.Lines.Count > 0, () => Export("Специфікація.csv", "Таблиця|*.csv", f => File.WriteAllText(f, net.Csv(), new UTF8Encoding(true))));
+                Item(m, "Таблиці для Excel", on && net?.Lines.Count > 0, () => Export("Електрика.xlsx", "Excel|*.xlsx", f => File.WriteAllBytes(f, ExcelAll())));
                 m.Items.Add(new ToolStripSeparator());
                 Item(m, "План у PDF", on, () => Export("План.pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, Pdf(PlanImage(false)))));
                 Item(m, "План у DXF для FreeCAD і AutoCAD", on, () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII)));
@@ -485,15 +485,17 @@ void EditBoard(Action<BoardSpec> a)
                 }
                 else if (plan)
                 {
+                    tools.Controls.Add(Menu("Розставити ▾", m => { MenuColors.Head(m, "Розетки, світло, вимикачі за нормами"); string g = Assist.Guess(room); foreach (var t in Assist.Types) Item(m, t.name, true, () => Arrange(t.id), t.id == g); m.Items.Add(new ToolStripSeparator()); Item(m, "Разом зі слабкострумовими точками", true, () => { ArrangeLow = !ArrangeLow; }, ArrangeLow); Item(m, "Розподільчі коробки", net.Suggest(room).Count > 0, PutBoxes); })); Ink.Tip(tools.Controls[tools.Controls.Count - 1], "Програма сама пропонує місця. Наявне не чіпає, Ctrl+Z скасовує");
                     tools.Controls.Add(Menu("Шари ▾", m =>
                     {
                         void L(string t, bool on, Action a) => Item(m, t, true, () => { a(); Plan.Invalidate(); }, on);
                         L("Розетки", Plan.ShowPower, () => Plan.ShowPower = !Plan.ShowPower); L("Світло", Plan.ShowLight, () => Plan.ShowLight = !Plan.ShowLight); L("Слабкострумові системи", Plan.ShowLow, () => Plan.ShowLow = !Plan.ShowLow); L("Траси кабелю", Plan.ShowCables, () => Plan.ShowCables = !Plan.ShowCables);
                         L("Розміри", Plan.ShowDims, () => Plan.ShowDims = !Plan.ShowDims); L("Меблі", Plan.ShowThings, () => Plan.ShowThings = !Plan.ShowThings);
                     }));
-                    var sq = Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square); Ink.Tip(sq, "Вирівняти стіни під 90°: скан часто дає кут на 1–2° убік"); tools.Controls.Add(sq); Ink.Tip(tools.Controls[0], "Що показувати на плані: розетки, світло, траси, меблі");
+                    var sq = Btn("Прямі кути", () => Change(() => room.Square = !room.Square), room.Square); Ink.Tip(sq, "Вирівняти стіни під 90°: скан часто дає кут на 1–2° убік"); tools.Controls.Add(sq); Ink.Tip(tools.Controls[tools.Controls.Count - 2], "Що показувати на плані: розетки, світло, траси, меблі");
                 }
             }
+            if (room != null && net != null && (plan || walls || board || tab == "load") && Board.Live == null) { int n = net.Problems.Count; var c = Btn(n == 0 ? "✓ Схема в порядку" : $"Зауважень: {n}", () => { if (!plan && !walls) WantPlan?.Invoke(); checks = !checks || board; Fresh(); Side(); }); c.BackColor = n == 0 ? Ink.Good : Ink.Bad; c.ForeColor = n == 0 ? Ink.GoodText : Ink.Alert; c.FlatAppearance.BorderColor = c.BackColor; Ink.Tip(c, n == 0 ? "Програма не бачить помилок у групах, кабелях і щитах" : "Показати, що саме не так"); tools.Controls.Add(c); }
             tools.ResumeLayout(); Plan.Invalidate(); Wall.Invalidate(); Changed?.Invoke();
         }
         public event Action Changed; bool draft => plan || walls;
@@ -855,7 +857,7 @@ void EditBoard(Action<BoardSpec> a)
             {
                 int on = Docs.All.Count(x => Docs.On.Contains(x.Id)); side.Controls.Add(Btn($"Зберегти вибрані у PDF: {on}", () => Export("Документи.pdf", "PDF|*.pdf", f => { Cursor = Cursors.WaitCursor; try { File.WriteAllBytes(f, PackPdf()); } finally { Cursor = Cursors.Default; } }), true, on > 0)); Text("Галочки ліворуч – що потрапить у пакет. Аркуші пронумеруються самі.");
                 Text(d.Name, true); Text(d.What); if (d.Measured) Text("Програма готує бланк: виміряні числа вписує електролабораторія. Вигадувати їх не можна.", false, Ink.Alert); string nm = d.Name.Replace("«", "").Replace("»", "").Replace("–", "-"); side.Controls.Add(Btn("Цей документ у PDF", () => Export(nm + ".pdf", "PDF|*.pdf", f => File.WriteAllBytes(f, OnePdf(d)))));
-                if (d.Text != null) { side.Controls.Add(Btn("Відкрити для правок у Word", () => Export(nm + ".docx", "Word|*.docx", f => File.WriteAllBytes(f, Papers.Word(d.Text()))))); if (d.Text().Any(x => x.Kind == "table")) side.Controls.Add(Btn("Таблиця для Excel", () => Export(nm + ".csv", "Таблиця|*.csv", f => File.WriteAllText(f, Papers.Csv(d.Text()), new UTF8Encoding(true))))); } if (d.Id == "plans") side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII))));
+                if (d.Text != null) { side.Controls.Add(Btn("Відкрити для правок у Word", () => Export(nm + ".docx", "Word|*.docx", f => File.WriteAllBytes(f, Papers.Word(d.Text()))))); if (d.Text().Any(x => x.Kind == "table")) side.Controls.Add(Btn("Таблиця для Excel", () => Export(nm + ".xlsx", "Excel|*.xlsx", f => File.WriteAllBytes(f, Xlsx.Make(new[] { (nm, d.Text()) }))))); } if (d.Id == "plans") side.Controls.Add(Btn("План у DXF", () => Export("План.dxf", "DXF|*.dxf", f => File.WriteAllText(f, room.Dxf(), Encoding.ASCII))));
                 if (d.Group == "Для клієнта" && d.Id != "memo") { var m = Money(); Text("Ціна", true); if (m.sum > 0) Row("Разом", Papers.Uah(m.sum) + " грн"); if (m.empty > 0) Text($"Рядків без ціни: {m.empty}.", false, Ink.Alert); side.Controls.Add(Btn("Ціни й свої роботи…", AskPrices)); Num("Знижка, %", Deal0.Off, 0, 90, v => Settings(() => Deal0.Off = v)); }
                 if (d.Id == "contract") Text("Це зразок. Перед підписанням покажи договір юристу.", false, Ink.Alert); Text("Дані для документів", true); side.Controls.Add(Btn(Firm.Me.Name == "" ? "Заповнити реквізити фірми…" : "Реквізити фірми…", AskFirm, Firm.Me.Name == "")); Field("Замовник", set.Client, v => { Settings(() => set.Client = v.Trim()); return true; }); Field("Його код", Deal0.Code, v => { Settings(() => Deal0.Code = v.Trim()); return true; }); Field("Його телефон", Deal0.Phone, v => { Settings(() => Deal0.Phone = v.Trim()); return true; }); Field("Адреса об'єкта", set.Address, v => { Settings(() => set.Address = v.Trim()); return true; });
                 Field("Номер договору", Deal0.No, v => { Settings(() => Deal0.No = v.Trim()); return true; }); Field("Дата договору", Deal0.Date, v => { Settings(() => Deal0.Date = v.Trim()); return true; }); Field("Початок робіт", Deal0.Start, v => { Settings(() => Deal0.Start = v.Trim()); return true; }); Field("Закінчення", Deal0.End, v => { Settings(() => Deal0.End = v.Trim()); return true; }); Field("Робочих днів", Deal0.Days, v => { Settings(() => Deal0.Days = v.Trim()); return true; }); Num("Передоплата, %", Deal0.Ahead, 0, 100, v => Settings(() => Deal0.Ahead = v)); Num("Гарантія, місяців", Deal0.Guard, 0, 240, v => Settings(() => Deal0.Guard = v));
