@@ -36,7 +36,7 @@ namespace Skan3D
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; if (Width < 10 || Height < 10) return; if (due) Fit(); if (pic == null) pic = Draw(rough ? Math.Max(1, Width / 2) : Width, rough ? Math.Max(1, Height / 2) : Height); g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.Bilinear; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half; g.DrawImage(pic, ClientRectangle);
-            using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var b = new SolidBrush(Ink.Soft)) g.DrawString(Scene.Count == 0 ? "Спершу накресли або імпортуй кімнати" : "Тягни – крутити, правою кнопкою – рухати, коліщатко – ближче. Клацни предмет, щоб знайти його на плані", f, b, 12, Height - f.Height - 10);
+            using (var f = new Font("Segoe UI", 9.5f * Ink.Scale)) using (var b = new SolidBrush(Ink.Soft)) g.DrawString(Scene.Count == 0 ? "Спершу накресли або імпортуй кімнати" : "Тягни – крутити, правою кнопкою – рухати, коліщатко – ближче. Клацни предмет, щоб знайти його на плані", f, b, new RectangleF(12, Height - 2 * f.Height - 14, Width - 24, 2 * f.Height + 8), new StringFormat { LineAlignment = StringAlignment.Far });
         }
         /// Тіло, яке не належить вибраній групі, блідне.
         int Line0(Solid s) { bool cable = s.Name.StartsWith("Кабель "); int i = cable ? 0 : s.Name.IndexOf("(лінія ", StringComparison.Ordinal); if (i < 0) return s.Note.StartsWith("{") ? -1 : 0; int n = 0; i += 7; if (cable && !char.IsDigit(s.Name[i])) return -1; for (; i < s.Name.Length && char.IsDigit(s.Name[i]); i++) n = n * 10 + s.Name[i] - '0'; return n; }

@@ -46,6 +46,12 @@ namespace Skan3D
             }
             foreach (var p in made) p.Key.V = p.Value.ToArray();
         }
+        /// Прямокутна ділянка в межах кімнати: у Г-подібній зайве відрізається.
+        static List<P2> Clipped(Room r, P2 lo, P2 hi)
+        {
+            var box = new List<P2> { lo, new P2(hi.X, lo.Y), hi, new P2(lo.X, hi.Y) }; if (r.Loop < 3) return box; var s = r.Walls.Take(r.Loop).Select(w => w.A).ToList(); foreach (var (at, n) in new[] { (lo, new P2(1, 0)), (lo, new P2(0, 1)), (hi, new P2(-1, 0)), (hi, new P2(0, -1)) }) { var o = new List<P2>(); for (int i = 0; i < s.Count; i++) { P2 a = s[i], b = s[(i + 1) % s.Count]; double x = (a - at).Dot(n), y = (b - at).Dot(n); if (x >= -1e-9) o.Add(a); if (x > 1e-9 && y < -1e-9 || x < -1e-9 && y > 1e-9) o.Add(a + (b - a) * (x / (x - y))); } s = o; if (s.Count < 3) return s; }
+            var t = new List<P2>(); foreach (var p in s) if (t.Count == 0 || (p - t[t.Count - 1]).Length > 1e-4) t.Add(p); while (t.Count > 1 && (t[0] - t[t.Count - 1]).Length < 1e-4) t.RemoveAt(t.Count - 1); return t;
+        }
         public static Piece Zone(string note) { try { return Piece.List(new Dictionary<string, object> { ["z"] = new[] { new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(note) } }, "z").FirstOrDefault(); } catch (Exception e) when (e is ArgumentException || e is InvalidOperationException || e is InvalidCastException || e is FormatException) { return null; } }
         static P2[] Box(P2 c, P2 u, double w, double d) { var n = new P2(-u.Y, u.X); return new[] { c - u * (w / 2) - n * (d / 2), c + u * (w / 2) - n * (d / 2), c + u * (w / 2) + n * (d / 2), c - u * (w / 2) + n * (d / 2) }; }
 
@@ -83,7 +89,7 @@ namespace Skan3D
                         else { var fr = new List<float>(); double z = 0.06; foreach (var (cx, cw, l0, l1) in new[] { (0.0, hw, lo, lo + z), (0, hw, lo + ht - z, lo + ht), (-(hw - z) / 2, z, lo + z, lo + ht - z), ((hw - z) / 2, z, lo + z, lo + ht - z) }) Prism(fr, Box(mid + u * cx, u, cw, 0.07), y + l0, y + l1); Add($"Вікно {r.No(w)}-{k}, рама", fr, Rgb(0xf7f7f4), "window"); var gl = new List<float>(); Prism(gl, Box(mid, u, hw - 2 * z, 0.02), y + lo + z, y + lo + ht - z); Add($"Вікно {r.No(w)}-{k}, скло", gl, Rgb(0x9fd0dc, 0.35f), "skip"); }
                     }
                 }
-                foreach (var (p, sky) in cut > 0 ? r.Down.Where(p => p.Kind != "hatch").Select(p => (p, false)) : r.Up.Select(p => (p, true)).Concat(r.Down.Where(p => p.Kind != "hatch").Select(p => (p, false)))) { var lo0 = r.Box().lo + new P2(p.X, p.Y); var q = new[] { lo0, lo0 + new P2(p.W, 0), lo0 + new P2(p.W, p.D), lo0 + new P2(0, p.D) }.Select(z => W(r, z)).ToArray(); var v = new List<float>(); double top0 = y + r.Height - 0.002, deep = Math.Max(0.02, p.H / 100); if (sky) Prism(v, q, top0 - deep, top0); else Prism(v, q, y + 0.002, y + 0.006); var c = p.Copy(); c.Stat = 0; Add(Piece.Title(p.Kind) + " " + p.Id, v, sky ? Rgb(0xdfe7e6) : p.Kind == "off" ? Rgb(0xc9c9c4) : p.Way == "water" || p.Way == "" ? Rgb(0x6aa9cf) : Rgb(0xe08a5e), "zone:" + js.Serialize(c.Json())); }
+                foreach (var (p, sky) in cut > 0 ? r.Down.Where(p => p.Kind != "hatch").Select(p => (p, false)) : r.Up.Select(p => (p, true)).Concat(r.Down.Where(p => p.Kind != "hatch").Select(p => (p, false)))) { var lo0 = r.Box().lo + new P2(p.X, p.Y); var q = Clipped(r, lo0, lo0 + new P2(p.W, p.D)).Select(z => W(r, z)).ToArray(); if (q.Length < 3) continue; var v = new List<float>(); double top0 = y + r.Height - 0.002, deep = Math.Max(0.02, p.H / 100); if (sky) Prism(v, q, top0 - deep, top0); else Prism(v, q, y + 0.002, y + 0.006); var c = p.Copy(); c.Stat = 0; Add(Piece.Title(p.Kind) + " " + p.Id, v, sky ? Rgb(0xdfe7e6) : p.Kind == "off" ? Rgb(0xc9c9c4) : p.Way == "water" || p.Way == "" ? Rgb(0x6aa9cf) : Rgb(0xe08a5e), "zone:" + js.Serialize(c.Json())); }
                 foreach (var t in r.Things) { var q = r.Placed(t).Corners.Select(p => W(r, p)).ToArray(); var v = new List<float>(); Prism(v, q, y, y + Math.Max(0.05, t.Height > 0 ? t.Height : 0.8)); Add(t.Name == "" ? "Предмет" : t.Name, v, Rgb(0xb9c4bf), "gear:" + (t.Name == "" ? "Шафа" : t.Name)); }
                 foreach (var m in r.Marks)
                 {
