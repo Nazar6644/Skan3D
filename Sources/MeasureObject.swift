@@ -14,6 +14,8 @@ final class MeasureObjectModel: ObservableObject {
     private var busy = false
     private var last = Date.distantPast
     private var history: [ObjectMeasure.Result] = []
+    /// Отвори в просторі кімнати: предмет лежить, тому той самий отвір щоразу в тому самому місці.
+    private var holes: [(at: SIMD3<Float>, d: [Float], ring: [SIMD3<Float>], seen: Date)] = []
     private var shapes: [OverlayShape] = []
     private var misses = 0
 
@@ -65,10 +67,24 @@ final class MeasureObjectModel: ObservableObject {
         let step = 3
         let (m, mw, mh) = read(full, step)
         let (d, dw, dh) = read(depth, 1)
+        let (y, yw, yh) = luma(image)
         return try ObjectMeasure(
             depth: d, dw: dw, dh: dh, mask: m.map { $0 > 0.5 }, mw: mw, mh: mh,
             fx: k[0][0], fy: k[1][1], cx: k[2][0], cy: k[2][1],
-            imageW: Float(CVPixelBufferGetWidth(image)), imageH: Float(CVPixelBufferGetHeight(image))).measure()
+            imageW: Float(CVPixelBufferGetWidth(image)), imageH: Float(CVPixelBufferGetHeight(image)),
+            luma: y, lumaW: yw, lumaH: yh).measure()
+    }
+
+    /// Яскравість кадру камери – перша площина YCbCr.
+    nonisolated private static func luma(_ b: CVPixelBuffer) -> ([UInt8], Int, Int) {
+        guard CVPixelBufferGetPlaneCount(b) > 0 else { return ([], 0, 0) }
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        let w = CVPixelBufferGetWidthOfPlane(b, 0), h = CVPixelBufferGetHeightOfPlane(b, 0), row = CVPixelBufferGetBytesPerRowOfPlane(b, 0)
+        guard let base = CVPixelBufferGetBaseAddressOfPlane(b, 0) else { return ([], 0, 0) }
+        var out = [UInt8](repeating: 0, count: w * h)
+        out.withUnsafeMutableBytes { to in for y in 0..<h { memcpy(to.baseAddress! + y * w, base + y * row, w) } }
+        return (out, w, h)
     }
 
     /// Читає буфер Float32, беручи кожен step-й піксель.
@@ -92,6 +108,7 @@ final class MeasureObjectModel: ObservableObject {
             guard misses > 4 else { return }
             history = []
             shapes = []
+            holes = []
             switch error as? ObjectMeasure.Problem {
             case .tooClose: hint = "Відійди далі, предмет не вміщається"
             case .tilted: hint = "Тримай телефон рівно над предметом"
@@ -102,7 +119,7 @@ final class MeasureObjectModel: ObservableObject {
             misses = 0
             hint = ""
             // Інший предмет під прицілом: починаємо усереднення заново.
-            if let old = history.last, abs(old.length - r.length) > max(0.01, old.length * 0.25) { history = [] }
+            if let old = history.last, abs(old.length - r.length) > max(0.01, old.length * 0.25) { history = []; holes = [] }
             history.append(r)
             if history.count > 9 { history.removeFirst() }
             func mid(_ key: KeyPath<ObjectMeasure.Result, Float>) -> Float {
@@ -111,20 +128,32 @@ final class MeasureObjectModel: ObservableObject {
             let l = mm(mid(\.length)), w = mm(mid(\.width)), h = mm(mid(\.height))
             title = "\(l) × \(w) × \(h) мм"
             detail = "Довжина × ширина × висота. Площа зверху " + RoomReport.comma("%.1f см²", mid(\.area) * 10_000)
-            let p = r.corners.map { c -> SIMD3<Float> in
+            func world(_ c: SIMD3<Float>) -> SIMD3<Float> {
                 let v = pose * SIMD4<Float>(c.x, -c.y, -c.z, 1)
                 return SIMD3<Float>(v.x, v.y, v.z)
             }
+            let p = r.corners.map(world), now = Date()
+            for h in r.holes {
+                let at = world(h.center), ring = h.ring.map(world)
+                if let i = holes.firstIndex(where: { simd_distance($0.at, at) < max(0.006, h.d / 2) }) {
+                    holes[i] = (simd_mix(holes[i].at, at, SIMD3(repeating: 0.4)), Array((holes[i].d + [h.d]).suffix(9)), ring, now)
+                } else { holes.append((at, [h.d], ring, now)) }
+            }
+            holes.removeAll { now.timeIntervalSince($0.seen) > 1.5 }
+            // Випадкова пляма зникає за кадр-два, отвір лишається.
+            let sure = holes.filter { $0.d.count > 2 }
             let firstIsLong = simd_distance(p[0], p[1]) >= simd_distance(p[1], p[2])
             shapes = [
                 .loop(p, "", .systemTeal),
                 OverlayShape(points: [p[0], p[1]], edges: [(0, 1)], label: "\(firstIsLong ? l : w) мм", color: .systemTeal, active: true),
                 OverlayShape(points: [p[1], p[2]], edges: [(0, 1)], label: "\(firstIsLong ? w : l) мм", color: .systemTeal, active: true),
-            ]
+            ] + sure.map { OverlayShape.loop($0.ring, "Ø " + Self.fine($0.d.sorted()[$0.d.count / 2]), UIColor(red: 0.965, green: 0.745, blue: 0.13, alpha: 1)) }
+            if !sure.isEmpty { detail += ". Отвори: " + sure.map { "Ø " + Self.fine($0.d.sorted()[$0.d.count / 2]) }.joined(separator: ", ") }
         }
     }
 
     private func mm(_ v: Float) -> Int { Int((v * 1000).rounded()) }
+    private static func fine(_ v: Float) -> String { RoomReport.comma(v < 0.03 ? "%.1f мм" : "%.0f мм", v * 1000) }
 
     func save() {
         guard !history.isEmpty else { toast = "Ще немає вимірів"; return }

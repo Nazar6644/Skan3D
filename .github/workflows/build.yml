@@ -12,7 +12,7 @@ jobs:
         run: bash Tests/web.sh
       - name: Test measuring
         run: |
-          swiftc -O -o /tmp/measure Sources/ObjectMeasure.swift Tests/measure/main.swift
+          swiftc -O -o /tmp/measure Sources/ObjectMeasure.swift Sources/HoleFinder.swift Tests/measure/main.swift
           /tmp/measure
       - name: Test room objects
         run: |

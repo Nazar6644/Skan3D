@@ -37,5 +37,25 @@ ok = try check([0.08, 0.05, 0.03], eye: [0, 0, 0.40], turn: 0.4) && ok
 ok = try check([0.12, 0.04, 0.02], eye: [0, -0.05, 0.40], turn: 0) && ok
 ok = try check([0.03, 0.02, 0.01], eye: [0.02, 0, 0.28], turn: 1.0) && ok
 ok = try check([0.20, 0.15, 0.002], eye: [0, 0, 0.50], turn: 0.2) && ok
+// Пластина 100 × 40 мм з отворами 13,6 і 8 мм, телефон трохи нахилений.
+do {
+    let fx: Float = 1400, W = 1920, H = 1440, mw = 640, mh = 480, dw = 256, dh = 192, tilt: Float = 0.12, far: Float = 0.3, turn: Float = 0.5
+    func cast(_ u: Float, _ v: Float) -> (z: Float, on: Bool, hole: Bool) {
+        // Поверхня z = far + tilt·x, предмет на 3 мм ближче.
+        let r = SIMD3<Float>((u - 960) / fx, (v - 720) / fx, 1), t = (far - 0.003) / (1 - tilt * r.x), p = r * t, n = (1 + tilt * tilt).squareRoot()
+        let x = p.x * n, y = p.y, a = x * cos(turn) + y * sin(turn), b = -x * sin(turn) + y * cos(turn), on = abs(a) < 0.05 && abs(b) < 0.02
+        let hole = simd_length(SIMD2<Float>(a + 0.03, b)) < 0.0068 || simd_length(SIMD2<Float>(a - 0.01, b - 0.005)) < 0.004
+        return (on && !hole ? t : far / (1 - tilt * r.x), on, hole)
+    }
+    var mask = [Bool](), depth = [Float](), luma = [UInt8]()
+    for y in 0..<mh { for x in 0..<mw { mask.append(cast((Float(x) + 0.5) * 3, (Float(y) + 0.5) * 3).on) } }
+    for y in 0..<dh { for x in 0..<dw { depth.append(cast((Float(x) + 0.5) * 7.5, (Float(y) + 0.5) * 7.5).z + noise(0.001)) } }
+    for y in 0..<H { for x in 0..<W { let c = cast(Float(x) + 0.5, Float(y) + 0.5); luma.append(UInt8((c.on ? c.hole ? 60 : 130 : 190) + noise(4))) } }
+    var m = ObjectMeasure(depth: depth, dw: dw, dh: dh, mask: mask, mw: mw, mh: mh, fx: fx, fy: fx, cx: 960, cy: 720, imageW: Float(W), imageH: Float(H))
+    m.luma = luma; m.lumaW = W; m.lumaH = H
+    let r = try m.measure(), d = r.holes.map { $0.d * 1000 }
+    print("HOLES", d, r.length * 1000, r.width * 1000)
+    ok = d.count == 2 && abs(d[0] - 13.6) < 0.4 && abs(d[1] - 8) < 0.3 && ok
+}
 print(ok ? "MEASURE TEST OK" : "MEASURE TEST FAILED")
 exit(ok ? 0 : 1)

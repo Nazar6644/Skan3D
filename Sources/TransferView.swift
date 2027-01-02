@@ -39,6 +39,7 @@ struct TransferView: View {
             .navigationTitle("Комп'ютер").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
         }
+        .tint(Ink.petrol)
         .sharing()
     }
 }

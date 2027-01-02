@@ -42,9 +42,9 @@ struct NoteScreen: View {
                     TextField("Наприклад: ще одна розетка біля холодильника", text: $note.text, axis: .vertical).lineLimit(4...10).focused($typing)
                         .foregroundStyle(Tone.ink).padding(14).background(Tone.card, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Tone.line))
                     HStack(spacing: 8) {
-                        Chip(title: "Фото", on: false) { typing = false; camera = true }.frame(maxWidth: .infinity)
-                        Chip(title: voice.recording ? "Зупинити, \(voice.seconds) с" : "Голос", on: voice.recording, color: Ink.bad) { typing = false; record() }.frame(maxWidth: .infinity)
-                        Chip(title: "Для клієнта", on: note.client) { note.client.toggle() }.frame(maxWidth: .infinity)
+                        Chip(title: "Фото", on: false, wide: true) { typing = false; camera = true }
+                        Chip(title: voice.recording ? "Зупинити, \(voice.seconds) с" : "Голос", on: voice.recording, color: Ink.bad, wide: true) { typing = false; record() }
+                        Chip(title: "Для клієнта", on: note.client, wide: true) { note.client.toggle() }
                     }
                     if let e = voice.error { Text(e).font(.footnote).foregroundStyle(Ink.bad) }
                     if !note.voice.isEmpty {

@@ -52,6 +52,7 @@ struct PlanDrawing {
             } }
         }
         if let hot, let r = pack.room(hot), r.floor == floor { ctx.fill(path(r.poly), with: .color(Tone.amber.opacity(0.18))); ctx.stroke(path(r.poly), with: .color(Tone.amber), lineWidth: 2) }
+        var swung: [Spot] = []
         for r in all { for w in r.walls { for h in w.holes {
             let a = w.point(h.x), b = w.point(h.x + h.w), out = w.inward * -Self.band
             let gap = path([a, b, b + out, a + out])
@@ -59,7 +60,10 @@ struct PlanDrawing {
                 ctx.fill(gap, with: .color(Tone.glass)); ctx.stroke(path([a + out / 2, b + out / 2], closed: false), with: .color(Tone.card), lineWidth: 1)
             } else {
                 ctx.fill(gap, with: .color(Tone.floor))
-                if h.kind == "doors", image == nil {
+                // Двері спільної стіни записано в обох кімнатах, а стулка одна.
+                let mid = (a + b) / 2, twin = swung.contains { abs($0.x - mid.x) + abs($0.y - mid.y) < 0.4 }
+                if h.kind == "doors", image == nil, !twin {
+                    swung.append(mid)
                     let c = f.px(a), u = w.along, start = Angle(radians: atan2(u.y, u.x))
                     var arc = Path()
                     arc.move(to: f.px(b))

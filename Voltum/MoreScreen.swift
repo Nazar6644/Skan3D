@@ -32,7 +32,7 @@ struct MoreScreen: View {
                         row(.client(site.uid), "person", "Клієнт", p.client.name.isEmpty ? "Телефон, адреса, договір" : p.client.name)
                         Button(action: link) { RowLabel(icon: "laptopcomputer", title: "Зв'язок із комп'ютером", text: site.clashes.isEmpty ? (WebServer.shared.live ? "Усе передається саме" : "Передасться, коли комп'ютер буде поруч") : "Одне місце змінили двічі: \(site.clashes.count)") }
                     }.background(Tone.card, in: RoundedRectangle(cornerRadius: 18))
-                }.padding(.bottom, 28)
+                }.padding(.bottom, 44)
             }
         }
         .padding(.horizontal, 20).padding(.top, 6)
@@ -86,7 +86,7 @@ struct NotesScreen: View {
                 Capsule().fill(n.client ? Tone.amber : Tone.petrol).frame(width: 5)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(n.text.isEmpty ? (n.voice.isEmpty ? "Фото" : "Голосовий запис") : n.text).foregroundStyle(Tone.ink).multilineTextAlignment(.leading).lineLimit(4)
-                    Text([site.pack.room(n.room)?.name ?? "", Say.when(n.t), n.client ? "для клієнта" : "", n.photos.isEmpty ? "" : "фото: \(n.photos.count)", n.voice.isEmpty ? "" : "голос"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.footnote).foregroundStyle(Tone.soft)
+                    Text([site.pack.room(n.room)?.name ?? "", Say.when(n.t), n.client ? "для клієнта" : "", n.photos.isEmpty ? "" : "фото: \(n.photos.count)", n.voice.isEmpty ? "" : "голос"].filter { !$0.isEmpty }.joined(separator: ", ")).font(.footnote).foregroundStyle(Tone.soft).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
                 if let f = n.photos.first { Thumb(url: site.url(f)).frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 10)) }

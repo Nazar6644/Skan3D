@@ -7,7 +7,7 @@ struct PlanScreen: View {
     /// Показати лише одну групу: прийшли зі щита.
     @Binding var line: String?
     let back: () -> Void, link: () -> Void, mark: (String) -> Void
-    @State private var kind = ""
+    @State private var kind = "sock"
     @State private var floor: Int?
     @State private var focus: Spot?
     @State private var draft: Work.Note?
@@ -43,7 +43,11 @@ struct PlanScreen: View {
             else { Text(pack.points.isEmpty ? "Затисни місце на плані, щоб зробити нотатку" : "Торкнись точки, щоб побачити подробиці. Затисни місце на плані, щоб зробити нотатку").font(.footnote).foregroundStyle(Tone.soft).multilineTextAlignment(.center).padding(.horizontal, 30).padding(.bottom, 18) }
         }
         .padding(.top, 6)
-        .onAppear { come(selected) }
+        .onAppear {
+            if line == nil, !site.pack.points.contains(where: { $0.kind == kind }) { kind = "" }
+            if let p = selected.flatMap({ site.pack.point($0) }), !fits(p) { kind = "" }
+            come(selected)
+        }
         .onChange(of: line) { _, _ in come(nil) }
         .fullScreenCover(item: $draft) { NoteScreen(site: site, note: $0) }
     }

@@ -16,6 +16,7 @@ struct PreviewV: App {
     }
     @MainActor private func camera(_ job: CameraJob, tied: Bool) -> some View {
         Eye.demo = Eye.Demo(room: rich.room, wall: rich.wall, back: 2.3, tied: tied)
+        if job == .mark, tied { site.edit { $0.set(rich.point.id, 0, false) } }
         return CameraScreen(site: site, aim: CameraAim(job: job, point: job == .mark && tied ? rich.point.id : nil))
     }
     var body: some Scene {
@@ -58,7 +59,7 @@ struct PreviewV: App {
         let data = try! Data(contentsOf: Bundle.main.url(forResource: "demo", withExtension: "json")!), pack = Pack(data)!
         try! data.write(to: dir.appendingPathComponent("proekt.json"))
         var w = Work(uid: "demo")
-        for (i, p) in pack.points.enumerated() { w.set(p.id, 0, true); w.set(p.id, 1, true); if i % 5 != 0 { w.set(p.id, 2, true) } }
+        for (i, p) in pack.points.enumerated() { w.set(p.id, 0, i % 3 != 1); w.set(p.id, 1, true); if i % 5 != 0 { w.set(p.id, 2, true) } }
         for i in pack.bill.prefix(2) { w.buy(i.name, true) }
         let l = pack.lines.filter { $0.count > 0 }
         for (i, v) in ["500", ">500", "480"].enumerated() { w.measure(l[1].key, ["ln", "lpe", "npe"][i], v) }

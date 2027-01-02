@@ -85,11 +85,19 @@ final class WalkController: UIViewController, RoomCaptureViewDelegate, RoomCaptu
     func captureView(didPresent processedResult: CapturedRoom, error: Error?) {}
     private func finish(_ data: CapturedRoomData, _ error: Error?) {
         DispatchQueue.main.async {
-            guard self.waiting else { return }
+            if !self.waiting {
+                // Дзвінок чи згортання додатка обірвали зйомку посеред кімнати.
+                guard self.running, error != nil else { return }
+                self.running = false
+                self.onData?(.failure(Broken()))
+                return
+            }
             self.waiting = false
             self.onData?(error.map { .failure($0) } ?? .success(data))
         }
     }
+
+    struct Broken: LocalizedError { var errorDescription: String? { "Зйомку кімнати перервано. Зніми її ще раз. Якщо далі кімнати стануть не на свої місця, заверши цей обхід і почни новий." } }
 
     private func collect() {
         guard running || waiting, let f = arSession.currentFrame else { return }

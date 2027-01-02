@@ -10,7 +10,7 @@ struct BoardScreen: View {
     var body: some View {
         let boards = site.pack.boards, b = boards.first { $0.id == which } ?? boards.first
         VStack(alignment: .leading, spacing: 12) {
-            Head(title: "Щит", sub: b.map { "\($0.name), \(Say.many($0.rails, "ряд", "ряди", "рядів")) по \($0.per) модулів" } ?? site.pack.title, back: back, link: link).padding(.horizontal, 20)
+            Head(title: "Щит", sub: b.map { "\(Say.many($0.rails, "ряд", "ряди", "рядів")) по \($0.per) модулів" } ?? site.pack.title, back: back, link: link).padding(.horizontal, 20)
             if boards.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(boards) { x in Chip(title: x.name, on: x.id == b?.id) { which = x.id; picked = nil } } }.padding(.horizontal, 20) }
             }
@@ -43,7 +43,7 @@ struct BoardScreen: View {
                 Text("Точок: \(l.count)." + (l.dark.isEmpty ? "" : " Без струму буде: " + l.dark.joined(separator: ", "))).font(.subheadline).foregroundStyle(Tone.soft).lineLimit(4)
                 HStack(spacing: 10) {
                     NavigationLink(value: Route.measure(site.uid, l.key)) { Text("Виміряти") }.buttonStyle(SideButton(on: true))
-                    Button("Показати на плані") { show(l.key) }.buttonStyle(SideButton()).disabled(l.count == 0)
+                    Button("На плані") { show(l.key) }.buttonStyle(SideButton()).disabled(l.count == 0)
                 }.padding(.top, 5)
             } else if !m.what.isEmpty { Text(m.what).font(.subheadline).foregroundStyle(Tone.soft) }
         }

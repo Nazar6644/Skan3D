@@ -10,7 +10,10 @@ struct ObjectMeasure {
         var height: Float      // висота над поверхнею, м
         var area: Float        // площа контуру зверху, м²
         var corners: [SIMD3<Float>]
+        var holes: [Hole] = []
     }
+    /// Круглий отвір: центр, діаметр у метрах і коло для малювання.
+    struct Hole { var center: SIMD3<Float>, d: Float, ring: [SIMD3<Float>] }
     enum Problem: Error { case noObject, tooClose, noSurface, tilted }
 
     /// Глибина (z у метрах) і маска можуть мати різну роздільність, але той самий кадр.
@@ -18,6 +21,8 @@ struct ObjectMeasure {
     var mask: [Bool], mw: Int, mh: Int
     /// Параметри камери для зображення imageW × imageH.
     var fx: Float, fy: Float, cx: Float, cy: Float, imageW: Float, imageH: Float
+    /// Яскравість зображення lumaW × lumaH; порожня – отворів не шукаємо.
+    var luma: [UInt8] = [], lumaW = 0, lumaH = 0
 
     private func ray(_ x: Int, _ y: Int, _ w: Int, _ h: Int) -> SIMD3<Float> {
         let u = (Float(x) + 0.5) / Float(w) * imageW, v = (Float(y) + 0.5) / Float(h) * imageH
@@ -124,8 +129,17 @@ struct ObjectMeasure {
             return origin + e1 * x + e2 * y
         }
         let pixelArea = c * c * (imageW / Float(mw) / fx) * (imageH / Float(mh) / fy) * norm
+        // 6. Отвори: знайдені на зображенні кола переносимо на площину верху предмета.
+        let holes = luma.isEmpty ? [] : HoleFinder.find(luma, lumaW, lumaH, mask: mask, mw, mh).map { q -> Hole in
+            func spot(_ x: Float, _ y: Float) -> SIMD3<Float> {
+                let r = SIMD3<Float>((x / Float(lumaW) * imageW - cx) / fx, (y / Float(lumaH) * imageH - cy) / fy, 1)
+                return r * (c / (1 - plane.x * r.x - plane.y * r.y))
+            }
+            let p = spot(q.x, q.y), d = q.d / Float(lumaW) * imageW / fx * p.z
+            return Hole(center: p, d: d, ring: (0..<28).map { let a = Float($0) / 28 * 2 * .pi; return p + (e1 * cos(a) + e2 * sin(a)) * d / 2 })
+        }
         return Result(length: max(size.x, size.y), width: min(size.x, size.y), height: top,
-                      area: Float(count) * pixelArea, corners: corners)
+                      area: Float(count) * pixelArea, corners: corners, holes: holes)
     }
 
     /// Найменші квадрати, розв'язок за Крамером.

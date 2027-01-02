@@ -92,6 +92,8 @@ namespace Skan3D
             Need((await c.Sync(_ => { })).Count == 0, "повторно нічого не качає");
             File.Delete(got[0].Path);
             Need((await new Client(state) { Address = address, Key = c.Key, Folder = c.Folder }.Sync(_ => { })).Count == 0, "пам'ятає після перезапуску");
+            files["Предмет 2027-01-02 10-00-00\tmodel.stl"] = new byte[3000]; await c.Sync(_ => { }); files.Remove("Предмет 2027-01-02 10-00-00\tmodel.stl"); files["Кухоль 2027-01-02 10-00-00\tmodel.stl"] = new byte[3000];
+            Need((await c.Sync(_ => { })).Count == 0 && File.Exists(Path.Combine(c.Folder, "Кухоль 2027-01-02 10-00-00", "model.stl")) && !Directory.Exists(Path.Combine(c.Folder, "Предмет 2027-01-02 10-00-00")), "перейменований скан не качається вдруге"); files.Remove("Кухоль 2027-01-02 10-00-00\tmodel.stl");
             var up = Path.Combine(dir, "Деталь №1.stl");
             File.WriteAllBytes(up, new byte[700000]);
             await c.Upload(up);

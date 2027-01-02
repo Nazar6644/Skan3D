@@ -284,7 +284,8 @@ namespace Skan3D
         {
             var got = new List<Received>();
             var text = await Again(async () => { using (var r = await Ask("GET", "/scans")) return await r.Text(); });
-            var todo = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).Where(p => !(done.TryGetValue(p[0] + "/" + p[1], out var old) && old == p[2] + "|" + p[3])).ToList();
+            var list = text.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('\t')).ToList(); Renamed(list.Select(p => p[0]).Distinct().ToList());
+            var todo = list.Where(p => !(done.TryGetValue(p[0] + "/" + p[1], out var old) && old == p[2] + "|" + p[3])).ToList();
             long all = todo.Sum(p => long.Parse(p[2])), before = 0;
             for (int k = 0; k < todo.Count; k++)
             {
@@ -320,6 +321,20 @@ namespace Skan3D
                 got.Add(g); ready?.Invoke(g);
             }
             return got;
+        }
+
+        /// Скан перейменували на телефоні: дата в назві та сама, тому перейменовуємо й теку тут, а не качаємо вдруге.
+        void Renamed(List<string> now)
+        {
+            string Stamp(string n) { var m = System.Text.RegularExpressions.Regex.Match(Uri.UnescapeDataString(n), @" \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$"); return m.Success ? m.Value : null; }
+            var known = done.Keys.Select(k => k.Substring(0, k.IndexOf('/'))).Distinct().ToList(); bool any = false;
+            foreach (var old in known.Where(k => !now.Contains(k) && Stamp(k) != null))
+            {
+                var same = now.Where(n => !known.Contains(n) && Stamp(n) == Stamp(old)).ToList(); if (same.Count != 1) continue; string a = Uri.UnescapeDataString(old), b = Uri.UnescapeDataString(same[0]); if (Shelf?.Invoke(a) != null || Shelf?.Invoke(b) != null) continue;
+                string from = Path.Combine(Folder, Safe(a)), to = Path.Combine(Folder, Safe(b)); if (!Directory.Exists(from) || Directory.Exists(to)) continue; try { Directory.Move(from, to); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { continue; }
+                foreach (var k in done.Keys.Where(k => k.StartsWith(old + "/")).ToList()) { done[same[0] + k.Substring(old.Length)] = done[k]; done.Remove(k); } any = true;
+            }
+            if (any) try { File.WriteAllLines(statePath, done.Select(d => d.Key + "\t" + d.Value)); } catch (IOException) { }
         }
 
         /// Коротка відповідь телефона цілою: стан об'єктів, журнал робіт.

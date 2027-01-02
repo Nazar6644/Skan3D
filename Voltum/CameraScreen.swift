@@ -287,7 +287,7 @@ struct CameraScreen: View {
                 Image(systemName: close ? "bolt.fill" : d == nil ? "viewfinder" : "checkmark").font(.title2).foregroundStyle(close ? Ink.bad : Tone.petrol).frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(eye.look == nil ? "Наведи хрестик на стіну" : d == nil ? "Кабелів на цій стіні немає" : close ? "Тут кабель. Не свердли" : "До кабелю \(Int((d!.far * 100).rounded())) см").font(.headline).foregroundStyle(close ? Ink.bad : Tone.ink)
-                    Text(d == nil ? "Перевір шукачем проводки: план показує лише те, що в проєкті." : "Не свердли в червоній смузі. Перед свердлінням вимкни: \(name.lowercased()). Точність 1–2 см.").font(.subheadline).foregroundStyle(Tone.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(d == nil ? "Перевір шукачем проводки: план показує лише те, що в проєкті." : "Не свердли в червоній смузі. Перед свердлінням вимкни: \(name.lowercased()). Точність до 2 см.").font(.subheadline).foregroundStyle(Tone.soft).fixedSize(horizontal: false, vertical: true)
                 }
             }
             VStack(spacing: 2) {

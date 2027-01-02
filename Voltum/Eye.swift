@@ -277,22 +277,22 @@ import SwiftUI
     /// Розміри вибраної точки: від підлоги й від ближчого кута.
     private func dims(_ p: Pack.Point, _ r: Pack.Room) {
         let m = Self.paint(.white)
-        func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ text: String) {
+        func line(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ text: String, _ at: Float = 0.5) {
             sizes.addChildNode(Self.bar(a, b, 0.0025, m))
             for e in [a, b] { let s = SCNSphere(radius: 0.009); s.firstMaterial = m; let n = SCNNode(geometry: s); n.simdPosition = e; sizes.addChildNode(n) }
             let l = Self.label(text, .white, UIColor(red: 0.11, green: 0.17, blue: 0.16, alpha: 1))
-            l.simdPosition = (a + b) / 2
+            l.simdPosition = a + (b - a) * at
             sizes.addChildNode(l)
         }
         if let w = site.pack.wall(p.room, p.wall) {
             let o = w.inward * 0.006, left = p.x <= w.length / 2
-            line(Self.spot(p.at + o, p.h - p.t / 2), Self.spot(p.at + o, 0), Say.metres(p.h))
+            line(Self.spot(p.at + o, p.h - p.t / 2), Self.spot(p.at + o, 0), Say.metres(p.h), 0.4)
             line(Self.spot(p.at + o, p.h), Self.spot((left ? w.a : w.b) + o, p.h), Say.metres(left ? p.x : w.length - p.x))
         } else { for q in r.feet(p.at) { line(Self.spot(p.at, p.h - 0.004), Self.spot(q.at, p.h - 0.004), Say.metres(q.far)) } }
     }
 
     private func wire(_ r: Pack.Room) {
-        let fat = xray ? 0.007 : 0.004, red = Self.paint(UIColor(red: 0.86, green: 0.2, blue: 0.1, alpha: 0.2))
+        let fat = xray ? 0.007 : 0.004, red = Self.paint(UIColor(red: 0.86, green: 0.2, blue: 0.1, alpha: 0.34))
         for c in site.pack.cables where c.room == r.id {
             let m = Self.paint(Tone.raw(c.color).withAlphaComponent(0.95))
             for i in c.p.indices.dropFirst() {

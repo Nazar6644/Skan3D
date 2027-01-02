@@ -72,7 +72,8 @@ enum ScanMode: String, Identifiable, CaseIterable {
             ("square.and.arrow.up", "Збережеться план у PDF і DXF. Проєкт електрики роби у VOLTUM.")]
         case .measureObject: return [
             ("arrow.down.to.line", "Тримай телефон прямо над предметом, за 25–50 см."),
-            ("square.dashed", "Предмет має лежати на рівній однотонній поверхні.")]
+            ("square.dashed", "Предмет має лежати на рівній однотонній поверхні."),
+            ("circle.dashed", "Круглі отвори підпишуться самі: діаметр у міліметрах.")]
         }
     }
 }

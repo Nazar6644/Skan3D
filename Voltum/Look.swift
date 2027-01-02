@@ -66,12 +66,13 @@ struct Chip: View {
     let title: String
     let on: Bool
     var color: Color = Tone.petrol
+    var wide = false
     let tap: () -> Void
     var body: some View {
         Button(action: tap) {
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(on ? Tone.onPetrol : Tone.ink)
-                .padding(.horizontal, 13).frame(minHeight: 42)
+                .padding(.horizontal, 13).frame(maxWidth: wide ? .infinity : nil, minHeight: 42)
                 .background(on ? color : Tone.card, in: RoundedRectangle(cornerRadius: 12))
         }
         .accessibilityAddTraits(on ? .isSelected : [])
