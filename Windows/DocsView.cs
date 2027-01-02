@@ -64,6 +64,7 @@ namespace Skan3D
         {
             editing = s; box = new TextBox { Text = s.Value, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", Math.Max(9f, r.Height * 0.5f / U * 0.75f > 14 ? 14 : 10.5f)), BackColor = Ink.Field, ForeColor = Ink.Text, AccessibleName = s.Hint }; box.Width = (int)Math.Max(90 * U, Math.Min(r.Width, 420 * U)); box.Location = new Point((int)Math.Min(r.X - 3, Width - box.Width - 8), (int)(r.Y - 2)); box.KeyDown += (o, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Close0(true); Focus(); } else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Close0(false); Focus(); } }; box.LostFocus += (o, e) => Close0(true); Controls.Add(box); box.Focus(); box.SelectAll();
         }
+        public void Press0(string key) { var s = spots.FirstOrDefault(x => x.s.Key == key); if (s.s != null) Open0(s.s, s.r); }
         /// Для перевірки без миші.
         public bool Type0(string key, string value) => Edit?.Invoke(key, value) == true;
         void Close0(bool keep) { if (box == null) return; var b = box; var s = editing; box = null; editing = null; string v = b.Text.Trim(); Controls.Remove(b); b.Dispose(); if (keep && s != null && v != s.Value) Edit?.Invoke(s.Key, v); Invalidate(); }
