@@ -672,7 +672,7 @@ void EditBoard(Action<BoardSpec> a)
 
         // MARK: права панель
 
-        bool sideWait;
+        public Control SidePanel => panel; bool sideWait;
         /// Спершу видно відгук на кресленні, одразу за ним оновлюється бокова панель – один раз, скільки б змін не сталося за клацання.
         void Later() { if (!IsHandleCreated) { Side(); return; } if (sideWait) return; sideWait = true; BeginInvoke((Action)(() => { if (!sideWait || IsDisposed) return; Seen0(); Side(); })); }
         /// Одразу показує зміни на кресленні, не чекаючи панелі.

@@ -21,7 +21,11 @@ namespace Skan3D
         /// Скільки кадрів намалювала відеокарта і чому вимкнулася.
         public static double Code, Card; public static long Frames; public static string Why = "";
         public static bool Ready { get { if (tried) return !Dead; tried = true; try { var a = new Guid("06152247-6f50-465a-9245-118bfd3b6007"); var b = new Guid("b859ee5a-d838-4b5b-a2e8-1adc7d93db48"); int x = D2D1CreateFactory(1, ref a, IntPtr.Zero, out Draw), y = x < 0 ? x : DWriteCreateFactory(0, ref b, out Write); if (x < 0 || y < 0) Stop("фабрика 0x" + Math.Min(x, y).ToString("X8")); } catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) { Stop(e.GetType().Name); } return !Dead; } }
-        static void Style(Control c, bool buffer) => typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { ControlStyles.OptimizedDoubleBuffer, buffer });
+        static void Style1(Control c, ControlStyles s, bool on) => typeof(Control).GetMethod("SetStyle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(c, new object[] { s, on });
+        /// Opaque – щоб Windows не зафарбовувала поле тлом перед кадром: саме це видно як мерехтіння.
+        static void Style(Control c, bool buffer) { Style1(c, ControlStyles.OptimizedDoubleBuffer, buffer); Style1(c, ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint, true); Style1(c, ControlStyles.Opaque, !buffer && !Veil); }
+        /// Лише для перевірки: повертає зафарбовування тлом, щоб перевірка мерехтіння мала з чим порівняти.
+        public static bool Veil; public static void Veil0(Control c, bool on) { Veil = on; Style(c, false); Veil = false; }
         /// Поле малює відеокарта: власний буфер Windows йому не потрібен.
         public static void Take(Control c) { if (!Ready) return; Style(c, false); lock (taken) { if (taken.Count > 300) taken.RemoveAll(w => !w.TryGetTarget(out var x) || x.IsDisposed); } lock (taken) taken.Add(new WeakReference<Control>(c)); c.HandleDestroyed += (s, e) => { if (faces.TryGetValue(c, out var f)) { faces.Remove(c); f.Dispose(); } }; }
         /// Ніби відеокарта перезапустилася: поверхні всіх вікон створяться наново.
