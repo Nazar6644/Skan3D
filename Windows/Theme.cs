@@ -237,7 +237,7 @@ class Pick : ComboBox
         readonly string label; const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
         public Slot(string t, Control c, int w, Font f)
         {
-            DoubleBuffered = true; label = t; Font = f; Margin = new Padding(0, 0, 0, 3); c.Width = (int)(w * 0.55f); if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = t; int l = (int)(w * 0.44f), h = TextRenderer.MeasureText(t, f, new Size(l, 0), Wrap).Height; Size = new Size(w, Math.Max(h, c.Height + 2)); c.Location = new Point(l, Math.Max(0, (Height - c.Height) / 2)); Controls.Add(c);
+            DoubleBuffered = true; label = t; Font = f; Margin = new Padding(0, 0, 0, 3); if (c is Button bt) { bt.Font = f; int tall = bt.PreferredSize.Height; bt.AutoSize = false; bt.AutoEllipsis = true; bt.Height = tall; } c.Width = (int)(w * 0.55f); if (string.IsNullOrEmpty(c.AccessibleName)) c.AccessibleName = t; int l = (int)(w * 0.44f), h = TextRenderer.MeasureText(t, f, new Size(l, 0), Wrap).Height; Size = new Size(w, Math.Max(h, c.Height + 2)); c.Location = new Point(l, Math.Max(0, (Height - c.Height) / 2)); Controls.Add(c);
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); int l = (int)(Width * 0.44f); var z = TextRenderer.MeasureText(label, Font, new Size(l, 0), Wrap); TextRenderer.DrawText(e.Graphics, label, Font, new Rectangle(0, Math.Max(0, (Height - z.Height) / 2), l, Height), Ink.Soft, Wrap); }
     }
