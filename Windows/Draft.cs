@@ -21,7 +21,7 @@ namespace Skan3D
     /// Кімната чи двір, накреслені вручну. Pts – внутрішні кути за годинниковою стрілкою, пари x, y у метрах, спільні для всього проєкту.
     class DraftRoom
     {
-        public int Id, Floor = 1; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>(); public List<DraftThing> Things = new List<DraftThing>();
+        public int Id, Floor = 1, Split; public string Dir = "", At = "", Name = ""; public bool Yard; public double H = 2.7; public List<double> Pts = new List<double>(); public List<DraftHole> Holes = new List<DraftHole>(); public List<DraftThing> Things = new List<DraftThing>();
         internal int N => Pts.Count / 2; internal P2 P(int i) { i = (i % N + N) % N; return new P2(Pts[2 * i], Pts[2 * i + 1]); } internal void Put(int i, P2 p) { i = (i % N + N) % N; Pts[2 * i] = Math.Round(p.X, 4); Pts[2 * i + 1] = Math.Round(p.Y, 4); }
         internal int First => Room.First(Enumerable.Range(0, N).Select(i => (P(i), P(i + 1))).ToList()); internal int No(int e) => (e - First + N) % N + 1;
         internal double Len(int i) => (P(i + 1) - P(i)).Length; internal P2 U(int i) => (P(i + 1) - P(i)).Unit; internal double Signed { get { double s = 0; for (int i = 0; i < N; i++) s += P(i).Cross(P(i + 1)); return s / 2; } } internal double Area => Math.Abs(Signed);
@@ -61,6 +61,17 @@ namespace Skan3D
         public List<DraftRoom> Rooms = new List<DraftRoom>(); public double Thick = 0.12, H = 2.7; public string Back = ""; public double BackX, BackY, BackW = 10; public int Last;
         static JavaScriptSerializer Js() => new JavaScriptSerializer { MaxJsonLength = 200000000 }; public Draft Copy() => Js().Deserialize<Draft>(Js().Serialize(this)); public int Next() => ++Last;
 
+        /// Ділить кімнату перегородкою від a на стіні ea до b на стіні eb. Більша частина лишається тією самою кімнатою. Повертає нову або null, коли там отвір.
+        public DraftRoom Part(DraftRoom r, int ea, P2 a, int eb, P2 b)
+        {
+            r.Holes.RemoveAll(h => h.Slave); double xa = (a - r.P(ea)).Dot(r.U(ea)), xb = (b - r.P(eb)).Dot(r.U(eb)); var dir = (b - a).Unit; double sa = Thick / 2 / Math.Max(0.2, Math.Abs(r.U(ea).Cross(dir))), sb = Thick / 2 / Math.Max(0.2, Math.Abs(r.U(eb).Cross(dir))); if (xa - sa < 0.05 || xa + sa > r.Len(ea) - 0.05 || xb - sb < 0.05 || xb + sb > r.Len(eb) - 0.05 || r.Holes.Any(h => h.Edge == ea && h.X < xa + sa && h.X + h.W > xa - sa || h.Edge == eb && h.X < xb + sb && h.X + h.W > xb - sb)) return null;
+            int n = r.N; DraftRoom Half(int from, double x0, int to, double x1)
+            {
+                var q = new DraftRoom { Id = r.Id, Floor = r.Floor, H = r.H, Name = r.Name, Dir = r.Dir, At = r.At, Split = r.Split + 1 }; void Dot(P2 p) { q.Pts.Add(0); q.Pts.Add(0); q.Put(q.N - 1, p); } Dot(r.P(from) + r.U(from) * x0); var edge = new List<int> { from }; for (int i = (from + 1) % n; ; i = (i + 1) % n) { Dot(r.P(i)); edge.Add(i); if (i == to) break; } Dot(r.P(to) + r.U(to) * x1); foreach (var h in r.Holes) { int k = edge.IndexOf(h.Edge); if (k < 0 || h.Edge == from && h.X < x0 || h.Edge == to && h.X > x1) continue; var c = h.Copy(); c.Edge = k; if (h.Edge == from) c.X -= x0; q.Holes.Add(c); } q.Things = r.Things.Where(t => q.Inside(new P2(t.X, t.Y))).ToList(); return q;
+            }
+            var one = Half(ea, xa + sa, eb, xb - sb); var two = Half(eb, xb + sb, ea, xa - sa); if (one.Area < 0.4 || two.Area < 0.4) return null; if (two.Area > one.Area) { var t = one; one = two; two = t; } two.Id = Next(); two.Split = 0; int no = 1; while (Rooms.Any(z => z.Title == "Кімната " + no)) no++; two.Name = "Кімната " + no; Rooms[Rooms.IndexOf(r)] = one; Rooms.Insert(Rooms.IndexOf(one) + 1, two); return two;
+        }
+
         /// Двері між сусідніми кімнатами видно з обох боків.
         public void Pair()
         {
@@ -79,19 +90,26 @@ namespace Skan3D
         static string Text(DraftRoom d, string project)
         {
             object[] Holes(string kind) => d.Holes.Where(h => h.Kind == kind).Select(h => { var a = d.P(h.Edge) + d.U(h.Edge) * h.X; return Plane(a, a + d.U(h.Edge) * h.W, h.H, h.Bottom); }).ToArray();
-            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = d.Things.Select(t => new Dictionary<string, object> { ["name"] = t.Name, ["center"] = new[] { t.X, t.H / 2, t.Y }, ["axis"] = new[] { t.Ux, 0, t.Uy }, ["size"] = new[] { t.W, t.H, t.D } }).ToArray() });
+            return Js().Serialize(new Dictionary<string, object> { ["format"] = "skan3d-room", ["version"] = 1, ["drawn"] = true, ["yard"] = d.Yard, ["created"] = d.At, ["object"] = project, ["name"] = d.Title, ["floorY"] = 0, ["split"] = d.Split, ["photos"] = new object[0], ["walls"] = Enumerable.Range(0, d.N).Select(i => Plane(d.P(i), d.P(i + 1), d.H, 0)).ToArray(), ["doors"] = Holes("doors"), ["windows"] = Holes("windows"), ["openings"] = Holes("openings"), ["things"] = d.Things.Select(t => new Dictionary<string, object> { ["name"] = t.Name, ["center"] = new[] { t.X, t.H / 2, t.Y }, ["axis"] = new[] { t.Ux, 0, t.Uy }, ["size"] = new[] { t.W, t.H, t.D } }).ToArray() });
         }
+        static int SplitOf(string dir) { var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(dir, "kimnata.json"), Encoding.UTF8), "\"split\":(\\d+)"); return m.Success ? int.Parse(m.Groups[1].Value) : 0; }
         static string Bin(string root) => Path.Combine(root, "Прибрані кімнати");
         /// Записує креслення теками кімнат – такими самими, як надсилає телефон. Розетки й світло лишаються на своїх стінах. Повертає, чи щось змінилося.
         public static bool Sync(string root, string project, Draft plan, IEnumerable<string> gone)
         {
-            bool any = false;
+            bool any = false; var carried = new Dictionary<string, List<(Mark m, P2 at, double h)>>(); void Carry(DraftRoom to, Room from, Mark m) { if (!carried.TryGetValue(to.Dir, out var l)) carried[to.Dir] = l = new List<(Mark, P2, double)>(); l.Add((m.Copy(), from.Back(from.Spot(m)), m.Wall < 0 ? 0 : from.HeightOf(m))); }
+            // Перегородка відрізала частину кімнати разом з розетками: вони переходять у нову кімнату, а коли перегородку скасовано, повертаються.
+            P2 In(Room r, Mark m) { var p = r.Spot(m); if (m.Wall >= 0) { var w = r.Walls[m.Wall]; var u = (w.B - w.A).Unit; var n = new P2(-u.Y, u.X); p = r.Inside(p + n * 0.06) ? p + n * 0.06 : p - n * 0.06; } return r.Back(p); }
+            if (plan != null) foreach (var dir in plan.Rooms.Select(d => d.Dir).Concat(gone).Distinct().Where(d => d != "" && File.Exists(Path.Combine(root, d, "kimnata.json"))).ToList())
+                {
+                    var now = plan.Rooms.FirstOrDefault(d => d.Dir == dir); if (now != null && now.Split == SplitOf(Path.Combine(root, dir))) continue; var old = Room.Load(Path.Combine(root, dir)); if (!old.Drawn) continue; var off = new List<Mark>(); foreach (var m in old.Marks) { var p = In(old, m); if (now != null && now.Inside(p)) continue; var to = plan.Rooms.FirstOrDefault(d => d.Dir != dir && d.Floor == old.Floor && !d.Yard && d.Inside(p) && (now == null ? File.Exists(Path.Combine(root, d.Dir, "kimnata.json")) && d.Split != SplitOf(Path.Combine(root, d.Dir)) : true)); if (to != null) { Carry(to, old, m); off.Add(m); } } if (off.Count > 0) { old.Marks.RemoveAll(off.Contains); old.Save(); any = true; }
+                }
             foreach (var d in gone.Where(d => d != "" && Directory.Exists(Path.Combine(root, d)))) { Directory.CreateDirectory(Bin(root)); var to = Path.Combine(Bin(root), d); if (Directory.Exists(to)) Directory.Delete(to, true); Directory.Move(Path.Combine(root, d), to); any = true; }
             if (plan == null) return any;
             foreach (var d in plan.Rooms)
             {
                 var dir = Path.Combine(root, d.Dir); var file = Path.Combine(dir, "kimnata.json"); var back = Path.Combine(Bin(root), d.Dir); if (!Directory.Exists(dir) && Directory.Exists(back)) { Directory.Move(back, dir); any = true; }
-                var text = Text(d, project); var was = File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8) : null; Room old = null; if (was != null) old = Room.Load(dir); bool named = old != null && (old.Name ?? "") == d.Title && old.Floor == d.Floor && old.Object == project; if (was == text && named && !old.Walls.Any(w => w.Tape.HasValue)) continue; any = true;
+                var text = Text(d, project); var was = File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8) : null; Room old = null; if (was != null) old = Room.Load(dir); bool named = old != null && (old.Name ?? "") == d.Title && old.Floor == d.Floor && old.Object == project; if (!carried.ContainsKey(d.Dir) && (was == text || was != null && d.Split == 0 && was == text.Replace("\"split\":0,", "")) && named && !old.Walls.Any(w => w.Tape.HasValue)) continue; any = true; bool moved = was != null && d.Split != SplitOf(dir);
                 Directory.CreateDirectory(dir); File.WriteAllText(file + ".part", text, new UTF8Encoding(false)); if (File.Exists(file)) File.Delete(file); File.Move(file + ".part", file); var r = Room.Load(dir); var marks = new List<Mark>();
                 if (old != null) foreach (var m0 in old.Marks)
                     {
@@ -99,14 +117,18 @@ namespace Skan3D
                         {
                             var w = old.Walls[m.Wall];
                             // Кутів стільки ж – точка лишається на своїй стіні з тим самим відступом; інакше – там, де була на місці.
-                            if (old.Loop == r.Loop && m.Wall < r.Walls.Count) m.X = Math.Min(r.Walls[m.Wall].Scan, m.X * w.K); else { var p = old.Back(w.A + (w.B - w.A).Unit * (m.X * w.K)); var q = r.Walls.Where(x => x.Real).OrderBy(x => Far(r, x, p)).First(); m.Wall = q.Id; m.X = Math.Max(0, Math.Min(q.Scan, (p - r.Back(q.Sa)).Dot((r.Back(q.Sb) - r.Back(q.Sa)).Unit))); }
+                            if (!moved && old.Loop == r.Loop && m.Wall < r.Walls.Count) m.X = Math.Min(r.Walls[m.Wall].Scan, m.X * w.K); else { var p = old.Back(w.A + (w.B - w.A).Unit * (m.X * w.K)); var q = r.Walls.Where(x => x.Real).OrderBy(x => Far(r, x, p)).First(); m.Wall = q.Id; m.X = Math.Max(0, Math.Min(q.Scan, (p - r.Back(q.Sa)).Dot((r.Back(q.Sb) - r.Back(q.Sa)).Unit))); }
                         }
                         marks.Add(m);
                     }
+                if (moved) for (int i = 0; i < marks.Count; i++) if (marks[i].Wall < 0) { var p = old.Back(old.Spot(old.Marks[i])); Hang(r, marks[i], p); }
+                if (carried.TryGetValue(d.Dir, out var more)) foreach (var (m, p, h) in more) { if (m.Wall < 0) Hang(r, m, p); else { var q = r.Walls.Where(x => x.Real).OrderBy(x => Far(r, x, p)).First(); m.Wall = q.Id; m.X = Math.Max(0, Math.Min(q.Scan, (p - r.Back(q.Sa)).Dot((r.Back(q.Sb) - r.Back(q.Sa)).Unit))); m.Y = h; } while (marks.Any(x => x.Id == m.Id)) m.Id = marks.Max(x => x.Id) + 1; marks.Add(m); }
                 r.Marks = marks; foreach (var w in r.Walls) w.Tape = null; if (old != null) { r.Feed = old.Feed; r.Wet = old.Wet; } r.TapeHeight = null; r.Name = d.Title; r.Object = project; r.Floor = d.Floor; r.Solve(); r.Save();
             }
             return any;
         }
+        /// Світильник лишається над тим самим місцем підлоги.
+        static void Hang(Room r, Mark m, P2 p) { var x = r.Back(new P2(1, 0)); var y = r.Back(new P2(0, 1)); var q = new P2(p.Dot(x), p.Dot(y)); var b = r.Box(); m.X = Math.Round(Math.Max(0.02, Math.Min(0.98, (q.X - b.lo.X) / b.size.X)), 3); m.Y = Math.Round(Math.Max(0.02, Math.Min(0.98, (q.Y - b.lo.Y) / b.size.Y)), 3); }
         static double Far(Room r, Wall w, P2 p) { var a = r.Back(w.Sa); var b = r.Back(w.Sb); var u = (b - a).Unit; double x = Math.Max(0, Math.Min((b - a).Length, (p - a).Dot(u))); return (a + u * x - p).Length; }
         /// Забирає в креслення те, що кімнаті змінили деінде: назву, поверх, розміри за рулеткою.
         public void Pull(IEnumerable<Room> have)
@@ -119,7 +141,7 @@ namespace Skan3D
     class DraftView : Sheet
     {
         public Draft D = new Draft(); Draft temp; Draft Now => temp ?? D; public int Floor = 1; public Action<Draft> Commit; public event Action Changed; public event Action<string> Say; public Func<Bitmap> Under;
-        /// room, yard, poly, doors, windows, openings, scale; null – вибір.
+        /// room, yard, poly, cut, doors, windows, openings, scale; null – вибір.
         string tool; public string Tool { get => tool; set { tool = value; poly.Clear(); start = null; rule = null; Typed = ""; Invalidate(); } }
         public int SelRoom = -1, SelEdge = -1, SelHole = -1; P2? start; P2 here; double fixW, fixH; readonly List<P2> poly = new List<P2>(); (P2 a, P2 b)? rule; RectangleF world = new RectangleF(-1, -1, 14, 9); string grip; P2 from0; int vertex = -1;
         public DraftView() { Room = new Room(); FitHint = "Показати все креслення"; }
@@ -150,11 +172,11 @@ namespace Skan3D
 
         // MARK: розміри з клавіатури
 
-        public override string Ask => rule != null ? "Справжня довжина лінії" : start != null ? Second ? "Глибина" : "Ширина" : poly.Count > 0 ? "Довжина стіни" : tool != null ? null : H0r != null ? Second ? "Відступ від лівого кута" : "Ширина отвору" : SelEdge >= 0 ? "Довжина стіни" : null;
+        public override string Ask => rule != null ? "Справжня довжина лінії" : start != null ? Second ? "Глибина" : "Ширина" : poly.Count > 0 ? "Довжина стіни" : tool == "cut" ? "Відступ від лівого кута" : tool != null ? null : H0r != null ? Second ? "Відступ від лівого кута" : "Ширина отвору" : SelEdge >= 0 ? "Довжина стіни" : null;
         protected override void Exact(double cm)
         {
             double m = cm / 100; if (rule is (P2, P2) l) { double k = m / Math.Max(0.01, (l.b - l.a).Length); rule = null; tool = null; Edit(n => { n.BackX = l.a.X - (l.a.X - n.BackX) * k; n.BackY = l.a.Y - (l.a.Y - n.BackY) * k; n.BackW *= k; }); Whole(); Say?.Invoke("Масштаб підкладки виставлено"); return; }
-            if (m < 0.05) return; if (start != null) { if (Second) fixH = m; else fixW = m; Second = !Second; if (fixW > 0 && fixH > 0) Finish(); return; }
+            if (m < 0.05) return; if (tool == "cut") { Cut(m + Now.Thick / 2); return; } if (start != null) { if (Second) fixH = m; else fixW = m; Second = !Second; if (fixW > 0 && fixH > 0) Finish(); return; }
             if (poly.Count > 0) { var a = poly.Last(); var b = Straight(here); var u = (b - a).Length < 1e-6 ? new P2(1, 0) : (b - a).Unit; AddPoint(a + u * m); return; }
             if (H0r != null) { if (Second) EditHole(h => h.X = m); else EditHole(h => h.W = m); } else if (SelEdge >= 0) EditWall(m);
         }
@@ -164,6 +186,19 @@ namespace Skan3D
         static List<P2> Plain(List<P2> p) { var o = new List<P2>(); for (int i = 0; i < p.Count; i++) { var a = p[(i - 1 + p.Count) % p.Count]; var b = p[i]; var c = p[(i + 1) % p.Count]; if (Math.Abs((b - a).Unit.Cross((c - b).Unit)) > 0.01) o.Add(b); } return o.Count > 2 ? o : p; }
         /// Стіна, що креслиться: рівно по горизонталі чи вертикалі, із Shift – як завгодно.
         P2 Straight(P2 p) { if (poly.Count == 0 || (ModifierKeys & Keys.Shift) != 0) return p; if (poly.Count > 2 && (p - poly[0]).Length < 10 * U / S) return poly[0]; var a = poly.Last(); return Math.Abs(p.X - a.X) > Math.Abs(p.Y - a.Y) ? new P2(p.X, a.Y) : new P2(a.X, p.Y); }
+
+        /// Перегородка під мишею: від найближчої стіни рівно впоперек кімнати. off – точний відступ від лівого кута тієї стіни.
+        (DraftRoom r, int ea, P2 a, int eb, P2 b)? Chord(P2 p, double? off = null)
+        {
+            var r = Here.LastOrDefault(z => !z.Yard && z.Inside(p)); int ea = -1; double near = 1e9, xa = 0; if (r == null) { var (q, e, x) = EdgeAt(p, 12 * U / S); if (q == null || q.Yard) return null; r = q; ea = e; xa = x; } else for (int e = 0; e < r.N; e++) { var v = p - r.P(e); double x = v.Dot(r.U(e)), d = Math.Abs(v.Cross(r.U(e))); if (x < 0 || x > r.Len(e) || d >= near) continue; near = d; ea = e; xa = x; } if (ea < 0) return null; var u = r.U(ea); var n = new P2(-u.Y, u.X);
+            if (off != null) xa = off.Value; else { double best = 9 * U / S, to = Math.Round(xa / 0.05) * 0.05; foreach (var c in Here.SelectMany(q => Enumerable.Range(0, q.N).Select(q.P))) foreach (double t in new[] { 0, Now.Thick / 2, -Now.Thick / 2 }) { double x = (c - r.P(ea)).Dot(u) + t; if (x > 0.1 && x < r.Len(ea) - 0.1 && Math.Abs(x - xa) < best) { best = Math.Abs(x - xa); to = x; } } xa = to; }
+            if (xa <= 0 || xa >= r.Len(ea)) return null; var a = r.P(ea) + u * xa; int eb = -1; double far = 1e9; for (int e = 0; e < r.N; e++) { if (e == ea) continue; var w = r.U(e); double c = n.Cross(w); if (Math.Abs(c) < 0.05) continue; var v = r.P(e) - a; double t = v.Cross(w) / c, s = v.Cross(n) / c; if (t < 0.05 || s < 0 || s > r.Len(e) || t >= far) continue; far = t; eb = e; } if (eb < 0) return null; return (r, ea, a, eb, a + n * far);
+        }
+        void Cut(double? off = null)
+        {
+            if (!(Chord(aim ?? here, off) is var (r, ea, a, eb, b))) { Say?.Invoke("Клацни біля стіни, від якої піде перегородка"); return; } int id = r.Id; bool done = false; var n0 = D.Copy(); var x = n0.Rooms.FirstOrDefault(q => q.Id == id); if (x == null) return; DraftRoom made = n0.Part(x, ea, a, eb, b); done = made != null; if (!done) { Say?.Invoke("Тут перегородка впирається в двері, вікно або кут"); return; } Fresh(made); int nid = made.Id; Edit(n => { n.Rooms = n0.Rooms; n.Last = n0.Last; }); SelRoom = SelEdge = SelHole = -1; Typed = ""; Changed?.Invoke(); Say?.Invoke($"Готово: {Ink.One(n0.Rooms.First(q => q.Id == id).Area)} і {Ink.One(made.Area)} м². Двері постав інструментом «Двері»");
+        }
+        P2? aim; public void Aim(P2 p) { aim = here = p; Invalidate(); }
 
         // MARK: миша
 
@@ -208,10 +243,10 @@ namespace Skan3D
         }
         protected override void Pick(PointF m)
         {
-            var p = V(m); grip = null; if (tool == "poly") { here = p; AddPoint(Straight(Snap(p))); return; } if (tool == "room" || tool == "yard") { Say?.Invoke("Протягни мишею від одного кута до протилежного"); start = null; return; } if (tool == "scale") { Say?.Invoke("Протягни лінію вздовж відомого розміру"); rule = null; return; } if (tool != null) { Place(p); return; }
+            var p = V(m); grip = null; if (tool == "poly") { here = p; AddPoint(Straight(Snap(p))); return; } if (tool == "room" || tool == "yard") { Say?.Invoke("Протягни мишею від одного кута до протилежного"); start = null; return; } if (tool == "scale") { Say?.Invoke("Протягни лінію вздовж відомого розміру"); rule = null; return; } if (tool == "cut") { aim = p; Cut(); return; } if (tool != null) { Place(p); return; }
             Typed = ""; Second = false; var (hr, h) = HoleAt(p); var (r, e, _) = EdgeAt(p, 8 * U / S); if (h != null) { SelRoom = hr.Id; SelEdge = h.Edge; SelHole = h.Id; } else if (r != null) { SelRoom = r.Id; SelEdge = e; SelHole = -1; } else { SelRoom = Here.LastOrDefault(z => z.Inside(p))?.Id ?? -1; SelEdge = SelHole = -1; } Changed?.Invoke(); Invalidate();
         }
-        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button != MouseButtons.None) return; here = Snap(V(At(e.Location))); if (tool != null) { Cursor = Cursors.Cross; Invalidate(); } }
+        protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if (e.Button != MouseButtons.None) return; here = Snap(V(At(e.Location))); aim = V(At(e.Location)); if (tool != null) { Cursor = Cursors.Cross; Invalidate(); } }
         protected override RectangleF? Chosen { get { var r = R0; if (r == null || tool != null || temp != null || r.Floor != Floor) return null; if (SelEdge >= 0) { var m = (r.P(SelEdge) + r.P(SelEdge + 1)) * 0.5; if (H0r != null) m = r.P(SelEdge) + r.U(SelEdge) * (H0r.X + H0r.W / 2); var q = Px(m.X, m.Y); return new RectangleF(q.X - 12 * U, q.Y - 12 * U, 24 * U, 24 * U); } var c = Px(r.Mid.X, r.Mid.Y); return new RectangleF(c.X - 30 * U, c.Y - 20 * U, 60 * U, 40 * U); } }
 
         // MARK: малювання
@@ -241,6 +276,7 @@ namespace Skan3D
                 {
                     if (start != null) { var a = start.Value; var b = Corner0(); double x0 = Math.Min(a.X, b.X), x1 = Math.Max(a.X, b.X), y0 = Math.Min(a.Y, b.Y), y1 = Math.Max(a.Y, b.Y); var o = Px(x0, y0); g.DrawRectangle(pen, o.X, o.Y, (float)(x1 - x0) * S, (float)(y1 - y0) * S); Dim(new P2(x0, y0), new P2(x1, y0), new P2(0, -1), true); Dim(new P2(x0, y0), new P2(x0, y1), new P2(-1, 0), true); }
                     if (poly.Count > 0) { var b = Straight(here); var q = poly.Concat(new[] { b }).Select(Q).ToArray(); if (q.Length > 1) g.DrawLines(pen, q); var a = poly.Last(); if ((b - a).Length > 0.05) { var n = (b - a).Unit; Dim(a, b, new P2(n.Y, -n.X), true); } var z = Q(poly[0]); g.FillEllipse(Brushes.Orange, z.X - 5 * u, z.Y - 5 * u, 10 * u, 10 * u); } else if (tool != null && start == null && Boost <= 1) { var q = Q(here); g.DrawLine(pen, q.X - 7 * u, q.Y, q.X + 7 * u, q.Y); g.DrawLine(pen, q.X, q.Y - 7 * u, q.X, q.Y + 7 * u); }
+                    if (tool == "cut" && Boost <= 1 && Chord(aim ?? here) is var (cr, ce, ca, _, cb)) { using (var thick = new Pen(Color.FromArgb(150, Ink.Tape), Math.Max(3 * u, band)) { }) g.DrawLine(thick, Q(ca), Q(cb)); var cu = cr.U(ce); var side = new P2(-cu.Y, cu.X); double lx = (ca - cr.P(ce)).Dot(cu) - Now.Thick / 2, rx = cr.Len(ce) - lx - Now.Thick; if (lx > 0.1) Dim(cr.P(ce), cr.P(ce) + cu * lx, side, true); if (rx > 0.1) Dim(cr.P(ce + 1) - cu * rx, cr.P(ce + 1), side, true); }
                     if (rule is (P2, P2) l) g.DrawLine(pen, Q(l.a), Q(l.b));
                 }
                 if (all.Count == 0 && start == null && poly.Count == 0) using (var mid = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(tool == null ? "Вибери внизу «Кімната» і протягни мишею від кута до кута.\nТочний розмір набери цифрами: ширина, Enter, глибина, Enter." : "Протягни мишею від кута до кута", big, soft, new RectangleF(0, 0, Width, H0), mid);

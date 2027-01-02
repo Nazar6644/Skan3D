@@ -126,9 +126,12 @@ bpy.ops.wm.open_mainfile(filepath=src, load_ui=False, use_scripts=False)
 sc = bpy.context.scene
 k = sc.unit_settings.scale_length if sc.unit_settings.system != 'NONE' else 1.0
 dg = bpy.context.evaluated_depsgraph_get()
-items, data = [], []
+items, data, many = [], [], {}
 for inst in dg.object_instances:
     ob = inst.object
+    if inst.is_instance:
+        many[ob.name] = many.get(ob.name, 0) + 1
+        if many[ob.name] > 200: continue
     if ob.type not in {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META'}: continue
     src_ob = (inst.instance_object.original if inst.is_instance and inst.instance_object else ob.original)
     if not inst.show_self: continue
