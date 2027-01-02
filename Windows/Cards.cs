@@ -94,9 +94,9 @@ namespace Skan3D
 
         public void GoLive(bool on)
         {
-            if (on == (Live != null)) return; if (on) { Cancel(); Scheme = Whole = false; Live = new Live(Net); } else Live = null; if (pulse == null) { pulse = new Timer { Interval = 110 }; pulse.Tick += (s, e) => { if (Live == null || !Visible || Boost > 1 || !Live.Flows.Values.Any(f => f.On && f.I > 0.02)) return; beat = (beat + 1) % 1000; Invalidate(); }; } pulse.Enabled = on; Stale(); Changed?.Invoke();
+            if (on == (Live != null)) return; if (on) { Cancel(); Scheme = Whole = false; Live = new Live(Net); } else { Live = null; layer?.Dispose(); layer = null; } if (pulse == null) { pulse = new Timer { Interval = 110 }; pulse.Tick += (s, e) => { if (Live == null || !Visible || Boost > 1 || !Live.Flows.Values.Any(f => f.On && f.I > 0.02)) return; beat = (beat + 1) % 1000; beating = true; Invalidate(); beating = false; }; } pulse.Enabled = on; Stale(); Changed?.Invoke();
         }
-        protected override void Dispose(bool d) { if (d) pulse?.Dispose(); base.Dispose(d); }
+        protected override void Dispose(bool d) { if (d) { pulse?.Dispose(); layer?.Dispose(); } base.Dispose(d); }
         /// Чи йде проводом струм: дивимося на лінію або модуль на його кінцях.
         bool Busy(Wire w) => new[] { w.A, w.B }.Any(n => (n.StartsWith("c:") || n.StartsWith("d:")) && Live.Flows.TryGetValue(n.Substring(2, n.LastIndexOf(':') - 2), out var f) && f.On && f.I > 0.02) || new[] { w.A, w.B }.All(n => !n.StartsWith("m") || B.Mods.FirstOrDefault(m => m.Id == BoardNet.ModOf(n)) is Mod m && (Live.In(Net.Cur, m) > 0.02)) && new[] { w.A, w.B }.Any(n => n.StartsWith("m"));
         bool Alive(Wire w) => w.Pole != "L" || Live.Lit(Net.Cur, w.A) || Live.Lit(Net.Cur, w.B);

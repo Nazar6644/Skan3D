@@ -70,10 +70,10 @@ namespace Skan3D
             Draw.Kit = DrawKit; Draw.Near1 = DrawNear; Draw.Say += t => Say?.Invoke(t); Draw.Changed += () => { if (draw) Side(); }; Draw.Commit = d => Settings(() => set.Plan = d); Draw.Under = () => { try { using (var b = new Bitmap(Path.Combine(Folder, set.Plan.Back))) return new Bitmap(b); } catch (ArgumentException) { return null; } };
             Board.Kit = BoardKit; Board.Near1 = BoardActions; Board.Say += t => Say?.Invoke(t); Board.OpenPanel += ShowPanel; Board.Find += FindDot; Board.Rewire = Rewire; Plan.Lay = LayCable;
             Wall.Jogged = (m, d) => { var k = Net.DirOf(room) + "|" + m.Id; Settings(() => { if (!set.Ways.TryGetValue(k, out var w)) set.Ways[k] = w = new Way(); w.Jog = Math.Abs(d) < 0.02 ? 0 : d; }); Say?.Invoke("Спуск кабелю пересунуто"); };
-            Wall.Lifted = h => { Settings(() => set.Heights[Net.DirOf(room) + "|" + Wall.Wall.Id] = h); Say?.Invoke("Висота траси на цій стіні: " + Ink.M(h) + " м"); }; Board.Move = PutCables; Board.Slide = (q, at, first) => Settings(() => Spec0.PutBus(q, at, first)); Ask = t => MessageBox.Show(FindForm(), t, "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK; Room.Edited += OnRoom; Disposed += (s, e) => { Room.Edited -= OnRoom; Flush(); }; Board.Changed += Side; Board.Edit = EditBoard;
+            Wall.Lifted = h => { Settings(() => set.Heights[Net.DirOf(room) + "|" + Wall.Wall.Id] = h); Say?.Invoke("Висота траси на цій стіні: " + Ink.M(h) + " м"); }; Board.Move = PutCables; Board.Slide = (q, at, first) => Settings(() => Spec0.PutBus(q, at, first)); Ask = t => MessageBox.Show(FindForm(), t, "Щит", MessageBoxButtons.OKCancel) == DialogResult.OK; Room.Edited += OnRoom; Disposed += (s, e) => { Room.Edited -= OnRoom; Flush(); }; Board.Changed += Later; Board.Edit = EditBoard;
             rooms.SelectedIndexChanged += (s, e) => { if (!filling && rooms.SelectedIndex >= 0) Open(listed[rooms.SelectedIndex].folder); };
-            Chart.Changed += () => { Plan.SelLine = Chart.Sel; Side(); }; Plan.WantMenu += (m, at) => MarkMenu(Plan, m, at); Wall.Many = Plan.Many; Wall.WantMenu += (m, at) => MarkMenu(Wall, m, at); Board.WantMenu += BoardMenu;
-            Plan.Changed += () => { Recalc(); Tools(); Side(); }; Wall.Changed += () => { Recalc(); if (Wall.Tool != null && Wall.Tool != "measure") { Wall.Tool = null; Tools(); } Side(); };
+            Chart.Changed += () => { Plan.SelLine = Chart.Sel; Later(); }; Plan.WantMenu += (m, at) => MarkMenu(Plan, m, at); Wall.Many = Plan.Many; Wall.WantMenu += (m, at) => MarkMenu(Wall, m, at); Board.WantMenu += BoardMenu;
+            Plan.Changed += () => { Recalc(); Tools(); Later(); }; Wall.Changed += () => { Recalc(); if (Wall.Tool != null && Wall.Tool != "measure") { Wall.Tool = null; Tools(); } Later(); };
             Plan.OpenWall += () => ShowWall(Plan.Sel);
             Tools(); Side();
         }
@@ -665,10 +665,13 @@ void EditBoard(Action<BoardSpec> a)
 
         // MARK: права панель
 
+        bool sideWait;
+        /// Спершу видно відгук на кресленні, одразу за ним оновлюється бокова панель – один раз, скільки б змін не сталося за клацання.
+        void Later() { if (!IsHandleCreated) { Side(); return; } if (sideWait) return; sideWait = true; BeginInvoke((Action)(() => { if (!sideWait || IsDisposed) return; Side(); })); }
         public static double[] Lap = new double[4];
         void Side()
         {
-            var lap = System.Diagnostics.Stopwatch.StartNew(); void Mark0(int i) { Lap[i] += lap.Elapsed.TotalMilliseconds; lap.Restart(); } Ink.Hold(side, true); side.SuspendLayout(); Clear(side); side.RowStyles.Clear(); Mark0(0);
+            sideWait = false; var lap = System.Diagnostics.Stopwatch.StartNew(); void Mark0(int i) { Lap[i] += lap.Elapsed.TotalMilliseconds; lap.Restart(); } Ink.Hold(side, true); side.SuspendLayout(); Clear(side); side.RowStyles.Clear(); Mark0(0);
             Heads(); int wide = Wide0;
             void Text(string t, bool head = false, Color? c = null) => side.Controls.Add(new Label { Text = t, AutoSize = true, MaximumSize = new Size(wide, 0), ForeColor = c ?? (head ? Ink.Text : Ink.Soft), Font = new Font(head ? "Segoe UI Semibold" : "Segoe UI", head ? Font.Size + 2 : Font.Size), Margin = new Padding(0, head ? 2 : 1, 0, head ? 4 : 5) });
             void Row(string a, string b) => side.Controls.Add(new Duo(a, b, wide, Font));

@@ -69,9 +69,9 @@ namespace Skan3D
         public bool Lit(PanelNode n, string node) => wet.TryGetValue(n.Id, out var s) && s.Contains(BoardNet.Strip(node)); public double In(PanelNode n, Mod m) => new[] { 0, 1, 2 }.Max(p => Amps.TryGetValue(Id(n, m) + "/" + p, out var a) ? a : 0);
 
         /// Хто під напругою: від вводу, генератора й інвертора через замкнені модулі.
-        public void Solve()
+        public int Turns; public void Solve()
         {
-            Flows.Clear(); Amps.Clear(); wet.Clear(); Spread(); Phases = Torn && Net.Set.Phases == 3 ? Skew() : new[] { Volt, Volt, Volt }; foreach (var n in Net.Nodes.OrderBy(n => n.Depth)) Walk(n);
+            Turns++;             Flows.Clear(); Amps.Clear(); wet.Clear(); Spread(); Phases = Torn && Net.Set.Phases == 3 ? Skew() : new[] { Volt, Volt, Volt }; foreach (var n in Net.Nodes.OrderBy(n => n.Depth)) Walk(n);
             foreach (var n in Net.Nodes) foreach (var l in n.Lines) { var f = Flows[l.Key]; f.U = f.From == "мережа" ? PhaseU(l.Ph) : 230; if (!f.On || l.Feeder) continue; f.W = l.Dots.Where(IsOn).Sum(d => d.W) + (Heavy.TryGetValue(l.Key, out var h) ? h : 0); f.I = (l.Dots.Where(IsOn).Sum(d => d.Va) + (Heavy.TryGetValue(l.Key, out h) ? h : 0)) / 230; foreach (var (p, m) in f.Chain) { string k = Id(p, m) + "/" + l.Ph; Amps[k] = (Amps.TryGetValue(k, out var a) ? a : 0) + f.I; } }
             foreach (var n in Net.Nodes) foreach (var l in n.Lines.Where(l => l.Feeder)) { var f = Flows[l.Key]; f.I = Flows.Values.Where(x => x.Chain.Any(c => c.n == l.Feeds)).Select(x => x.I).DefaultIfEmpty(0).Sum(); f.W = f.I * 230; }
         }

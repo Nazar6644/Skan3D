@@ -119,8 +119,8 @@ namespace Skan3D
         /// Спокійне тло з крапками: видно, що полотно їздить і наближається.
         protected void Dots0(Graphics g)
         {
-            int step = (int)(22 * U); var key = (Ink.Line.ToArgb() ^ Ink.Paper.ToArgb() * 7, U); if (grain == null || grainOf != key) { grain?.Dispose(); using (var b = new Bitmap(step, step)) { using (var q = Graphics.FromImage(b)) { q.SmoothingMode = SmoothingMode.AntiAlias; q.Clear(Ink.Paper); using (var c = new SolidBrush(Ink.Line)) q.FillEllipse(c, step / 2f - 1.1f * U, step / 2f - 1.1f * U, 2.2f * U, 2.2f * U); } grain = new TextureBrush(b, WrapMode.Tile); } grainOf = key; }
-            grain.ResetTransform(); grain.TranslateTransform((int)Dx % step, (int)Dy % step); g.FillRectangle(grain, ClientRectangle);
+            int step = (int)(22 * U); var key = (Ink.Line.ToArgb() ^ Ink.Paper.ToArgb() * 7, U); if (grain == null || grainOf != key) { grain?.Dispose(); using (var b = new Bitmap(step, step, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) { using (var q = Graphics.FromImage(b)) { q.SmoothingMode = SmoothingMode.AntiAlias; q.Clear(Ink.Paper); using (var c = new SolidBrush(Ink.Line)) q.FillEllipse(c, step / 2f - 1.1f * U, step / 2f - 1.1f * U, 2.2f * U, 2.2f * U); } grain = new TextureBrush(b, WrapMode.Tile); } grainOf = key; }
+            grain.ResetTransform(); grain.TranslateTransform((int)Dx % step, (int)Dy % step); var was = g.SmoothingMode; g.SmoothingMode = SmoothingMode.None; g.CompositingMode = CompositingMode.SourceCopy; g.FillRectangle(grain, ClientRectangle); g.CompositingMode = CompositingMode.SourceOver; g.SmoothingMode = was;
         }
         protected Font F(float size, bool bold = false) => new Font(bold ? "Segoe UI Semibold" : "Segoe UI", size * Boost * Ink.Scale);
         protected void Empty(Graphics g, string t) { using (var f = F(12)) using (var b = new SolidBrush(Ink.Soft)) using (var s = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center }) g.DrawString(t, f, b, new RectangleF(40, 0, Math.Max(1, Width - 80), H0), s); }
