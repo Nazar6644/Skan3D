@@ -19,17 +19,17 @@ namespace Skan3D
         /// Розкладка, за якої все видно найбільшим: картки під щитом або праворуч, у кілька колонок; де тісно – лише заголовки.
         void Deal()
         {
-            cards.Clear(); deep = 0; cardL = 0; cardR = W; brief = false; if (!ShowLoads || Boost > 1 || Net == null || Net.Cur.Lines.Count == 0) return; var lines = Net.Cur.Lines.OrderBy(l => { int i = glands.FindIndex(g => g.l == l); return i < 0 ? 999 : i; }).ToList(); var all = lines.Select(Fill).ToList();
-            float vw = Math.Max(50, Width - PadL - 24 * U), vh = Math.Max(50, H0 - 24 * U); const float gap = 0.25f; (float s, bool right, int n, bool few, float w) best = (-1, false, 1, false, 5);
+            cards.Clear(); deep = 0; cardL = 0; cardR = W; brief = false; float edge0 = 0; if (!ShowLoads || Boost > 1 || Net == null || Net.Cur.Lines.Count == 0) return; var lines = Net.Cur.Lines.OrderBy(l => { int i = glands.FindIndex(g => g.l == l); return i < 0 ? 999 : i; }).ToList(); var all = lines.Select(Fill).ToList();
+            float vw = Math.Max(50, Width - PadL - 24 * U), vh = Math.Max(50, H0 - 24 * U); float keys = 46 * U * Ink.Scale; const float gap = 0.25f; (float s, bool right, int n, bool few, float w) best = (-1, false, 1, false, 5);
             // Висота рядка карток – за найвищою в ньому.
             float High(int n, bool few) { float h = 0; for (int i = 0; i < all.Count; i += n) h += Tall0(few ? 0 : all.Skip(i).Take(n).Max(q => q.Count)) + gap; return h; }
             foreach (bool few in new[] { false, true }) foreach (bool right in new[] { false, true }) for (int n = 1; n <= Math.Min(8, all.Count); n++)
             {
-                float w = right ? 4.9f : Math.Max(4.5f, Math.Min(6, (W - gap * (n - 1)) / n)), cw = n * w + gap * (n - 1), h = High(n, few), full = right ? W + 0.6f + cw : Math.Max(W, cw), tall = right ? Math.Max(total, h) : total + 0.55f + h, k = Math.Min(vw / (full + 0.7f), vh / (tall + 0.5f)); if (few) k = k * 0.8f - 1.5f * U; if (right) k *= 0.97f; if (k > best.s + 0.01f) best = (k, right, n, few, w);
+                float w = right ? 4.9f : Math.Max(4.5f, Math.Min(6, (W - gap * (n - 1)) / n)), cw = n * w + gap * (n - 1), h = High(n, few), full = right ? W + 0.6f + cw : Math.Max(W, cw), tall = right ? Math.Max(total, h) : total + 0.55f + h, k = Math.Min((right ? vw - keys : vw) / (full + 0.7f), vh / (tall + 0.5f)); if (few) k = k * 0.8f - 1.5f * U; if (right) k *= 0.97f; if (k > best.s + 0.01f) best = (k, right, n, few, w);
             }
             // Лишилося місце збоку – картки ширші, назви не обрізаються.
-            if (best.right) { float k = Math.Min(vw / (W + 0.6f + best.n * (best.w + gap) + 0.45f), vh / (Math.Max(total, High(best.n, best.few)) + 0.5f)), spare = vw / k - (W + 0.6f + best.n * (best.w + gap) + 0.45f); best.w += Math.Max(0, Math.Min(1.9f, spare / best.n)); }
-            brief = best.few; float wide = best.n * best.w + gap * (best.n - 1), x0 = best.right ? W + 0.6f : (W - wide) / 2, y = best.right ? 0 : total + 0.55f; cardL = Math.Min(0, x0); cardR = Math.Max(W, x0 + wide); bool one = !best.right && all.Count <= best.n;
+            if (best.right) { vw -= keys; float k = Math.Min(vw / (W + 0.6f + best.n * (best.w + gap) + 0.45f), vh / (Math.Max(total, High(best.n, best.few)) + 0.5f)), spare = vw / k - (W + 0.6f + best.n * (best.w + gap) + 0.45f); best.w += Math.Max(0, Math.Min(1.9f, spare / best.n)); edge0 = keys / Math.Max(1, k); }
+            brief = best.few; float wide = best.n * best.w + gap * (best.n - 1), x0 = best.right ? W + 0.6f : (W - wide) / 2, y = best.right ? 0 : total + 0.55f; cardL = Math.Min(0, x0); cardR = Math.Max(W, x0 + wide) + edge0; bool one = !best.right && all.Count <= best.n;
             for (int i = 0; i < all.Count; i += best.n)
             {
                 float h = Tall0(brief ? 0 : all.Skip(i).Take(best.n).Max(q => q.Count)); for (int k = 0; k < best.n && i + k < all.Count; k++) { var c = new Card0 { L = lines[i + k], R = new RectangleF(x0 + k * (best.w + gap), y, best.w, h) }; c.Wire = one && glands.Any(g => !g.top && g.l == c.L); if (!brief) { float at = y + HeadH; foreach (var q in all[i + k]) { q.R = new RectangleF(c.R.X + 0.12f, at, best.w - 0.24f, RowH - 0.06f); at += RowH; c.Items.Add(q); } } cards.Add(c); }

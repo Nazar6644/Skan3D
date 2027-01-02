@@ -220,6 +220,9 @@ namespace Skan3D
         /// Звичайно лінію бере щит своєї кімнати, далі – свого поверху, далі головний.
         PanelNode HomeOf(Dot d) => (d.M.Backup ? Nodes.FirstOrDefault(n => n.Res) : null) ?? Nodes.FirstOrDefault(n => n.Dot != null && n.Dot.R == d.R && !n.Low && !n.Res) ?? Nodes.FirstOrDefault(n => n.Dot != null && n.Dot.R.Floor == d.R.Floor && !n.Low && !n.Res) ?? Root;
 
+        /// Вимикач іде туди ж, куди світильники його кімнати.
+        PanelNode Lamps(Dot d) { if (d.Light || d.Socket || d.M.Backup) return HomeOf(d); var mates = Dots.Where(x => x.Light && x.R == d.R).ToList(); return mates.Count > 0 && mates.All(x => x.M.Backup) ? HomeOf(mates[0]) : HomeOf(d); }
+
         void Calc(PanelNode n)
         {
             foreach (var k in n.Kids) Calc(k);
@@ -245,8 +248,6 @@ namespace Skan3D
             var power = Dots.Where(d => d.Socket || d.Light || d.M.Kind == "Вимикач").ToList();
             var free = power.Where(d => Def(d.M) == null).ToList(); var sockets = free.Where(d => d.Socket).ToList();
             foreach (var n in Nodes) { var lamps = free.Where(d => !d.Socket && Lamps(d) == n).ToList(); if (lamps.Count > 0) Lines.Add(new Line { Key = "light|" + n.Id, Name = n == Root ? "Світло" : n.Res ? "Резерв, світло" : "Світло, " + (lamps.Select(d => d.R).Distinct().Count() == 1 ? lamps[0].R.Title : n.Name), Lit = true, Dots = lamps }); }
-            /// Вимикач іде туди ж, куди світильники його кімнати.
-            PanelNode Lamps(Dot d) { if (d.Light || d.M.Backup) return HomeOf(d); var mates = free.Where(x => x.Light && x.R == d.R).ToList(); return mates.Count > 0 && mates.All(x => x.M.Backup) ? HomeOf(mates[0]) : HomeOf(d); }
             bool Alone(Dot d) => d.A.Own || d.W > 3600;
             string Dir(Room r) => System.IO.Path.GetFileName(r.Folder ?? ""); foreach (var d in sockets.Where(Alone)) Lines.Add(new Line { Key = $"own|{Dir(d.R)}|{d.M.Id}", Name = d.Title + (Rooms.Count > 1 && sockets.Count(q => q.M.Load == d.M.Load) > 1 ? ", " + d.R.Title : ""), Own = true, Wet = d.A.Wet || d.R.IsWet, Dots = { d } });
             foreach (var g in sockets.Where(d => !Alone(d)).GroupBy(d => (r: d.R, res: d.M.Backup && Nodes.Any(n => n.Res))).Select(q => (Key: q.Key.r, q.Key.res, dots: q.ToList())))
@@ -275,7 +276,7 @@ namespace Skan3D
             }
             foreach (var l in Lines)
             {
-                Dress(l); l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.Cos = l.P > 0 ? l.P / l.Dots.Sum(d => d.Va) : 1; l.I = l.Pc / U / l.Cos; var homes = l.Dots.Select(HomeOf).Distinct().ToList();
+                Dress(l); l.P = l.Dots.Sum(d => d.W); l.Pc = l.Lit ? l.P : Together(l.Dots); l.Cos = l.P > 0 ? l.P / l.Dots.Sum(d => d.Va) : 1; l.I = l.Pc / U / l.Cos; var homes = l.Dots.Select(Lamps).Distinct().ToList();
                 l.Home = (Set.Where.TryGetValue(l.Key, out var w) ? Nodes.FirstOrDefault(n => n.Id == w) : null) ?? (homes.Count == 1 ? homes[0] : Root); l.Home.Lines.Add(l);
             }
             // Живлення іншого щита – теж лінія, окремим кабелем зі своїм автоматом.
